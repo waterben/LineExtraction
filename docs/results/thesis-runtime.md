@@ -18,15 +18,10 @@ OpenCV 3, so the Gradient rows below compare two machines. Since the thesis the 
 moved to C++20, fixed defects in the detectors and wrote the color morphological
 gradients anew, and OpenCV is now built by Bazel.
 
-The benchmarks ran in two rounds, since the first was built without the fast-math of the
-thesis and timed more than the work ([why](#why-some-are-slower)):
-
-| Benchmarks | Build | Runs | Middlebury scenes | Values |
-|---|---|---:|---:|---|
-| Split, Line fit, SegEval | `--config=release` | 10 | the thesis' 20 | [table](../../evaluation/performance/tables/zbook-2026-12-30-release/runtime-per-dataset.csv) |
-| GPU Conv, GPU FFT | `--config=release` | 50 | the thesis' 20 | same table |
-| Gradient, Segment, LSD | `-c opt`: `-O2`, no fast-math | 3 | all 27 | [table](../../evaluation/performance/tables/zbook-2026-12-30/runtime-per-dataset.csv) |
-
+Every benchmark is built with `--config=release`, which has the fast-math of the thesis, and
+uses the thesis' 20 Middlebury scenes. Splits, line fits and NFA tests ran 10 times, the GPU
+benchmarks 50 times, and Gradient, Segment, LSD, NMS, Threshold and SPE 3 times. All values
+are in [this table](../../evaluation/performance/tables/zbook-2026-12-30-release/runtime-per-dataset.csv).
 A value is the mean of the images' means, in ms. The thesis states 50 runs for its GPU
 tables and no number for the others. Its values are in
 [`thesis-runtime.csv`](../../evaluation/performance/tables/thesis-runtime.csv).
@@ -38,14 +33,14 @@ two times, itself the median over the four data sets. Above 1 is slower today.
 
 | Benchmark | Methods | Median now / thesis | Least | Most |
 |---|---:|---:|---:|---:|
-| Gradient | 28 | 0.52 | 0.09 | 1.19 |
+| Gradient | 28 | 0.38 | 0.09 | 1.17 |
 | GPU Conv | 12 | 1.02 | 0.67 | 1.24 |
 | GPU FFT | 3 | 0.90 | 0.60 | 0.97 |
-| Segment | 6 | 0.95 | 0.91 | 1.01 |
+| Segment | 6 | 0.87 | 0.84 | 0.93 |
 | SegEval | 3 | 0.91 | 0.81 | 1.06 |
 | Line fit | 4 | 1.02 | 0.50 | 1.10 |
 | Split | 16 | 1.03 | 0.97 | 4.14 |
-| LSD | 19 | 0.99 | 0.63 | 1.18 |
+| LSD | 19 | 0.92 | 0.62 | 1.30 |
 
 The thesis' rows with OpenCL have no value, since this OpenCV is built without it,
 and its row `LSD EL NFA` has no benchmark. Its row `PC` is set beside `PC LGF`,
@@ -55,37 +50,36 @@ The methods whose ratio is below 0.75 or above 1.33, in ms, as thesis → now:
 
 | Benchmark | Method | BSDS500 thesis → now | MDB-Q thesis → now | MDB-H thesis → now | MDB-F thesis → now |
 |---|---|---:|---:|---:|---:|
-| Gradient | Roberts (2x2) | 0.757 → 0.240 | 1.112 → 0.595 | 4.045 → 2.069 | 15.500 → 12.832 |
-| Gradient | Prewitt (3x3) | 0.560 → 0.215 | 0.824 → 0.477 | 2.950 → 1.994 | 11.530 → 9.452 |
-| Gradient | Scharr (3x3) | 0.437 → 0.211 | 0.764 → 0.506 | 2.944 → 2.004 | 11.510 → 9.546 |
-| Gradient | Sobel (3x3) | 0.354 → 0.198 | 0.664 → 0.441 | 2.631 → 1.768 | 10.461 → 8.952 |
-| Gradient | Sobel (5x5) | 1.111 → 0.595 | 2.202 → 1.372 | 8.686 → 5.380 | 34.574 → 23.233 |
-| Gradient | Sobel (7x7) | 1.680 → 0.310 | 3.366 → 0.749 | 13.357 → 3.066 | 52.521 → 12.829 |
-| Gradient | Sobel (9x9) | 2.391 → 0.351 | 4.707 → 0.893 | 18.547 → 3.624 | 71.819 → 14.284 |
-| Gradient | Gauss (3x3) | 0.861 → 0.165 | 1.786 → 0.374 | 7.371 → 1.320 | 28.706 → 10.472 |
-| Gradient | Gauss (5x5) | 1.278 → 0.220 | 2.582 → 0.523 | 10.241 → 1.957 | 40.923 → 12.905 |
-| Gradient | Gauss (7x7) | 1.753 → 0.265 | 3.433 → 0.632 | 13.923 → 2.573 | 55.302 → 13.806 |
-| Gradient | Gauss (9x9) | 2.137 → 0.304 | 4.285 → 0.776 | 17.339 → 3.069 | 69.031 → 14.450 |
-| Gradient | QF_StG (3x3) | 12.220 → 2.847 | 35.117 → 11.639 | 141.703 → 51.608 | 574.034 → 235.681 |
-| Gradient | QF_StG (5x5) | 13.524 → 2.976 | 37.830 → 11.931 | 152.428 → 53.083 | 614.626 → 244.210 |
-| Gradient | QF_StG (7x7) | 15.103 → 3.163 | 40.985 → 12.180 | 165.224 → 55.048 | 665.408 → 250.995 |
-| Gradient | QF_StG (9x9) | 16.555 → 3.298 | 43.926 → 12.708 | 177.610 → 56.040 | 713.872 → 251.626 |
-| Gradient | SQF PO (3x3) | 2.465 → 1.283 | 5.173 → 2.639 | 20.636 → 10.963 | 82.108 → 44.779 |
-| Gradient | SQF PO (5x5) | 6.615 → 3.304 | 13.719 → 7.121 | 54.606 → 29.447 | 217.830 → 119.256 |
-| Gradient | SQF PO (7x7) | 13.143 → 6.604 | 27.146 → 14.478 | 108.212 → 58.479 | 431.838 → 240.281 |
-| Gradient | PC ML | 323.536 → 148.993 | 1257.681 → 719.950 | 5540.054 → 3571.327 | 27748.375 → 17129.716 |
-| Gradient | Susan (37) | 6.714 → 4.551 | 11.401 → 8.185 | 40.061 → 27.147 | 139.590 → 92.746 |
-| Gradient | Susan (3x3) | 2.276 → 1.662 | 3.775 → 2.880 | 12.724 → 8.522 | 40.611 → 27.604 |
-| Gradient | RMG (3x3) | 62.640 → 11.931 | 120.940 → 25.573 | 471.932 → 100.862 | 1764.982 → 380.903 |
-| Gradient | RMG (5x5) | 527.752 → 41.789 | 1025.122 → 90.528 | 4006.871 → 366.143 | 15195.238 → 1411.340 |
-| Gradient | RCMG (3x3) | 105.740 → 23.893 | 219.280 → 54.200 | 866.868 → 217.718 | 3350.292 → 851.800 |
+| Gradient | Roberts (2x2) | 0.757 → 0.157 | 1.112 → 0.391 | 4.045 → 1.397 | 15.500 → 10.314 |
+| Gradient | Prewitt (3x3) | 0.560 → 0.142 | 0.824 → 0.312 | 2.950 → 1.259 | 11.530 → 7.543 |
+| Gradient | Scharr (3x3) | 0.437 → 0.132 | 0.764 → 0.332 | 2.944 → 1.297 | 11.510 → 7.460 |
+| Gradient | Sobel (3x3) | 0.354 → 0.137 | 0.664 → 0.322 | 2.631 → 1.002 | 10.461 → 7.043 |
+| Gradient | Sobel (5x5) | 1.111 → 0.533 | 2.202 → 1.215 | 8.686 → 4.640 | 34.574 → 21.261 |
+| Gradient | Sobel (7x7) | 1.680 → 0.227 | 3.366 → 0.533 | 13.357 → 2.145 | 52.521 → 11.127 |
+| Gradient | Sobel (9x9) | 2.391 → 0.279 | 4.707 → 0.639 | 18.547 → 2.766 | 71.819 → 12.429 |
+| Gradient | Gauss (3x3) | 0.861 → 0.164 | 1.786 → 0.424 | 7.371 → 1.360 | 28.706 → 10.472 |
+| Gradient | Gauss (5x5) | 1.278 → 0.223 | 2.582 → 0.519 | 10.241 → 1.970 | 40.923 → 12.341 |
+| Gradient | Gauss (7x7) | 1.753 → 0.268 | 3.433 → 0.677 | 13.923 → 2.603 | 55.302 → 13.304 |
+| Gradient | Gauss (9x9) | 2.137 → 0.303 | 4.285 → 0.788 | 17.339 → 3.128 | 69.031 → 14.301 |
+| Gradient | QF_StG (3x3) | 12.220 → 2.777 | 35.117 → 11.038 | 141.703 → 51.076 | 574.034 → 237.694 |
+| Gradient | QF_StG (5x5) | 13.524 → 2.915 | 37.830 → 11.824 | 152.428 → 52.493 | 614.626 → 241.467 |
+| Gradient | QF_StG (7x7) | 15.103 → 3.070 | 40.985 → 12.228 | 165.224 → 54.987 | 665.408 → 246.148 |
+| Gradient | QF_StG (9x9) | 16.555 → 3.222 | 43.926 → 12.629 | 177.610 → 55.903 | 713.872 → 246.701 |
+| Gradient | SQF PO (3x3) | 2.465 → 1.273 | 5.173 → 2.688 | 20.636 → 10.863 | 82.108 → 44.530 |
+| Gradient | SQF PO (5x5) | 6.615 → 3.284 | 13.719 → 7.063 | 54.606 → 29.677 | 217.830 → 116.471 |
+| Gradient | SQF PO (7x7) | 13.143 → 6.606 | 27.146 → 14.646 | 108.212 → 59.025 | 431.838 → 238.361 |
+| Gradient | PC ML | 323.536 → 143.604 | 1257.681 → 703.849 | 5540.054 → 3434.213 | 27748.375 → 17075.147 |
+| Gradient | Susan (37) | 6.714 → 4.487 | 11.401 → 8.114 | 40.061 → 26.547 | 139.590 → 89.391 |
+| Gradient | RMG (3x3) | 62.640 → 11.977 | 120.940 → 24.726 | 471.932 → 100.697 | 1764.982 → 371.233 |
+| Gradient | RMG (5x5) | 527.752 → 41.637 | 1025.122 → 88.342 | 4006.871 → 364.518 | 15195.238 → 1577.775 |
+| Gradient | RCMG (3x3) | 105.740 → 22.105 | 219.280 → 49.655 | 866.868 → 199.539 | 3350.292 → 774.838 |
 | GPU Conv | Conv CPU 7 | 0.098 → 0.059 | 0.148 → 0.097 | 0.382 → 0.264 | 0.824 → 0.888 |
 | GPU FFT | FFT Cuda NT | 0.328 → 0.150 | 0.430 → 0.257 | 1.122 → 0.736 | 3.085 → 1.830 |
 | Line fit | EigenCVFit | 0.969 → 0.487 | 1.638 → 0.819 | 6.021 → 3.001 | 19.751 → 9.745 |
 | Split | LSqr | 0.064 → 0.374 | 0.148 → 0.564 | 0.622 → 2.418 | 2.146 → 9.407 |
 | Split | ALSqr | 0.188 → 0.580 | 0.812 → 1.919 | 3.223 → 7.640 | 10.786 → 25.914 |
 | Split | PLSqr | 0.123 → 0.178 | 0.236 → 0.300 | 0.929 → 1.250 | 3.412 → 4.623 |
-| LSD | Lsd HoughP | 25.308 → 15.479 | 46.590 → 27.854 | 160.392 → 104.411 | 515.052 → 391.090 |
+| LSD | Lsd HoughP | 25.308 → 15.543 | 46.590 → 26.420 | 160.392 → 99.794 | 515.052 → 373.078 |
 
 ## Why some are slower
 
@@ -151,7 +145,7 @@ splits are to keep every point within 1 px of its line:
   ([133](https://github.com/waterben/LineExtraction/pull/133)). The fix keeps 2.5 % more
   segments and took 1.5 times as long. Parts too short to be accepted are now skipped,
   with the same segments, which makes it as fast as the old code: 1.19 ms against 1.31.
-- **Lsd Hough** takes 60 ms against 52 on BSDS500, and finds more of each line: it
+- **Lsd Hough** takes 68 ms against 52 on BSDS500, and finds more of each line: it
   searched for edges along the wrong direction before
   ([83](https://github.com/waterben/LineExtraction/pull/83),
   [89](https://github.com/waterben/LineExtraction/pull/89)). On a filled rectangle
@@ -177,8 +171,7 @@ that transforms more than one image.
 **Number of runs.** `Conv CPU 3` looks slower with few runs. The thesis' release takes
 0.026 ms on BSDS500 with 50 runs and 0.045 with 3.
 
-**Small differences.** `Lsd Burns`, `Lsd Burns NMS` and `Lsd Hough` take 1.1 to 1.2 times as
-long, measured without fast-math, whose share is not known. `Conv Cuda` with 3, 7 and 15
+**Small differences.** `Conv Cuda` with 3, 7 and 15
 taps takes 1.1 to 1.2 times as long in the median, and less on BSDS500. The cause is not
 known; its times also shift with what ran on the GPU before.
 
@@ -220,8 +213,11 @@ bazel build --config=release //evaluation/performance:eval_performance
 # above 0, or OpenCV runs without its AVX2 code
 nm -C bazel-bin/evaluation/performance/eval_performance | grep -c opt_AVX2
 # one benchmark at a time on an idle machine; the CSV files land in results/performance
-for name in Threshold NMS SPE "Line fit" Split Segment SegEval LSD Gradient; do
+for name in "Line fit" Split SegEval; do
   echo q | bazel-bin/evaluation/performance/eval_performance -lp -r 10 -f "$name"
+done
+for name in Threshold NMS SPE Segment LSD Gradient; do
+  echo q | bazel-bin/evaluation/performance/eval_performance -lp -r 3 -f "$name"
 done
 bazel run //evaluation/python:runtime_summary -- \
   summarize results/performance --out results/runtime-per-dataset.csv
@@ -234,18 +230,13 @@ The tables of this page come from the stored values:
 ```bash
 bazel run //evaluation/python:runtime_summary -- compare \
   evaluation/performance/tables/thesis-runtime.csv \
-  evaluation/performance/tables/zbook-2026-12-30/runtime-per-dataset.csv \
   evaluation/performance/tables/zbook-2026-12-30-release/runtime-per-dataset.csv
 bazel run //evaluation/python:runtime_summary -- builds \
   evaluation/performance/tables/zbook-2026-12-30-release/runtime-per-build.csv
 ```
 
 The GPU benchmarks, `-f "GPU Conv"` and `-f "GPU FFT"`, run in a build with
-[CUDA](../BAZEL.md#cuda), with `-r 50`. The rows of
-Gradient, Segment and LSD ran with `-r 3` on the 27 scenes that
-`prepare_mdb_benchmark.sh` keeps without its option, built with `-c opt` in place of
-`--config=release`, at [181](https://github.com/waterben/LineExtraction/pull/181).
-
+[CUDA](../BAZEL.md#cuda), with `-r 50`.
 `--thesis-scenes` keeps the thesis' 20 scenes.
 
 The other builds of today's code:
