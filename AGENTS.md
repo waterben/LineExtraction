@@ -63,7 +63,7 @@ Two facts change how to work here:
   are in `tools/bazel/python/requirements.in`, locked by `make bindings-lock`.
   The Python stack imports them by name: `make bindings-env` copies each
   extension and its stub into the gitignored `build/bindings/` and names that
-  directory in the `.venv`.
+  directory, and `python/`, in the `.venv`.
 - **A committed file never carries a release's version.** Every version a
   file declares is `0.0.0`; `.github/workflows/release.yml` stamps the
   release's own into what it builds, and the `v<YYYY.MM.DD.N>` tag is the

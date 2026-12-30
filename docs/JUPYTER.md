@@ -4,10 +4,11 @@ Interactive Jupyter Notebooks for learning and exploring the LineExtraction libr
 
 ## Prerequisites
 
-1. **Python Bindings built** — the native C++ modules must be compiled first:
+1. **Python Bindings built** — the native C++ modules must be compiled and made
+   importable first (the setup does it too):
 
    ```bash
-   bazel build //libs/...
+   python3 -m tools.ci.targets run bindings-env
    ```
 
 2. **Python environment active** — the `.venv` must be set up (includes Jupyter):
@@ -103,26 +104,25 @@ scroll the controls or plots inside their panes.
 
 ## Module Import Path
 
-The Python bindings are native C++ shared libraries built by Bazel. The notebook automatically adds the Bazel output directories to `sys.path`:
+The Python bindings are native C++ shared libraries built by Bazel.
+`bindings-env` copies them into `build/bindings/` and names that folder and
+`python/` in the `.venv`, so a notebook on the `.venv` kernel imports them by
+name:
 
 ```python
-import sys, pathlib
-
-workspace = pathlib.Path.cwd()
-# ... (handled in notebook cell 1)
-
 import le_imgproc
 import le_edge
 import le_geometry
 import le_eval
 import le_lsd
 import le_algorithm
+from lsfm.data import TestImages
 ```
 
-If imports fail, make sure you have built the bindings:
+If imports fail, build the bindings again:
 
 ```bash
-bazel build //libs/...
+python3 -m tools.ci.targets run bindings-env
 ```
 
 ## Environment Setup
@@ -168,11 +168,11 @@ Or copy the URL from the terminal output (with token) and paste it into your Win
 
 ### "Module not found: le_imgproc"
 
-The native bindings are not on `sys.path`. Ensure:
+The environment does not know the native bindings. Ensure:
 
-1. You built the bindings: `bazel build //libs/...`
-2. The notebook's first code cell ran successfully (it adds paths automatically)
-3. You are using the correct Python kernel (`.venv`)
+1. You built them: `python3 -m tools.ci.targets run bindings-env`
+2. You are using the correct Python kernel (`.venv`)
+3. You restarted the kernel after building
 
 ### "No kernel found"
 
@@ -202,27 +202,9 @@ jupyter lab --port 8889
 
 ## Creating New Notebooks
 
-Place new notebooks under `examples/notebooks/`. A shorter first cell, which leaves the
-paths to `lsfm.notebook.setup_notebook()`, is in the
-[README of the `lsfm` package](../python/lsfm/README.md#lsfmnotebook). The import pattern for
-the bindings, written out, is:
-
-```python
-import sys, pathlib
-
-# Find workspace root (parent of examples/)
-workspace = pathlib.Path.cwd()
-while workspace.name != "LineExtraction" and workspace != workspace.parent:
-    workspace = workspace.parent
-
-# Add Bazel output paths
-for lib in ["imgproc", "edge", "geometry", "eval", "lsd", "lfd", "algorithm"]:
-    p = workspace / f"bazel-bin/libs/{lib}/python"
-    if p.exists():
-        sys.path.insert(0, str(p))
-
-import le_imgproc, le_edge, le_geometry, le_eval, le_lsd, le_lfd, le_algorithm
-```
+Place new notebooks under `examples/notebooks/` and import the packages by
+name, without editing `sys.path`. The rules a committed notebook follows are
+in [Notebooks](development/notebooks.md).
 
 ## Further Reading
 
