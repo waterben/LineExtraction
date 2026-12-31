@@ -110,6 +110,9 @@ class FallbackRunfiles : public Runfiles {
   std::filesystem::path base_path_;
 };
 
+// The declarations in Runfiles document these; Doxygen would otherwise list every parameter twice.
+/// @cond
+
 /// @brief Create a Runfiles instance.
 ///
 /// Uses the Bazel runfiles library where it is available and initializes. Otherwise the fallback resolves paths
@@ -170,5 +173,7 @@ inline std::unique_ptr<Runfiles> Runfiles::CreateForTest(const std::filesystem::
   }
   return std::make_unique<FallbackRunfiles>(base);
 }
+
+/// @endcond
 
 }  // namespace lsfm
