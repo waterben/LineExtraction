@@ -89,3 +89,12 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   `BAZEL_FLAGS=--config=release` fails for `bindings-env`, since
   `tools/bazel/python/bridge.py` passes the flags to `bazel query` too, which does
   not know the config. The reports pass `--compilation_mode=opt` instead.
+- **Update Rerun.** The Python and C++ SDKs stand at 0.29.2, and 0.47.0 was
+  released on 2026-12-16. The releases in between change the API; 0.34 removed the
+  Python `rerun.recording` module, for one
+  ([migration guides](https://rerun.io/docs/reference/migration/migration-0-34)).
+  Move both SDKs together: `pyproject.toml` with `uv.lock`,
+  `tools/bazel/python/requirements.in` with its lock file, the `rerun_sdk` archive
+  and its patch in `MODULE.bazel`, `docs/LICENSES.md` and the version in
+  [the Rerun guide](../RERUN.md). CI does not build the C++ demo, so build and run
+  `//examples/other:rerun_cpp_demo` by hand.
