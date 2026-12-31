@@ -200,6 +200,7 @@ def benchmark_scene(
     min_length: float = 25.0,
     max_reproj: float = 10.0,
     ratio: float = 0.75,
+    cross_check: bool = True,
     disparity: np.ndarray | None = None,
     calib: dict[str, Any] | None = None,
 ) -> SceneResult:
@@ -226,6 +227,8 @@ def benchmark_scene(
     :param ratio: Largest share the distance of a match may be of the second
         best one; 1 keeps every match.
     :type ratio: float
+    :param cross_check: Keep only matches that are the best of both lines.
+    :type cross_check: bool
     :param disparity: Ground truth disparity of the left image, or ``None``.
     :type disparity: numpy.ndarray or None
     :param calib: Calibration of the scene, needed with ``disparity``.
@@ -243,6 +246,9 @@ def benchmark_scene(
         ratio_threshold=ratio,
         merge_enabled=False,
     )
+    # not an argument above, so that the program runs on an older library too
+    if hasattr(config, "cross_check"):
+        config.cross_check = cross_check
     sr = reconstruct_lines_stereo(
         img_left, img_right, cam_left, cam_right, config=config
     )
@@ -446,6 +452,11 @@ def main() -> None:
         help="Ratio test of the matches; 1 switches it off.",
     )
     parser.add_argument(
+        "--no-cross-check",
+        action="store_true",
+        help="Keep matches whose right line has a closer left candidate.",
+    )
+    parser.add_argument(
         "--csv",
         type=str,
         default=None,
@@ -526,6 +537,7 @@ def main() -> None:
                 min_length=args.min_length,
                 max_reproj=args.max_reproj,
                 ratio=args.ratio,
+                cross_check=not args.no_cross_check,
                 disparity=disparity,
                 calib=calib,
             )

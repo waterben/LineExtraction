@@ -52,6 +52,9 @@ class StereoConfig:
     :type min_length: float
     :param ratio_threshold: Lowe's ratio test threshold for matching.
     :type ratio_threshold: float
+    :param cross_check: Keep a match only if its left line is also the closest
+        candidate of its right line.
+    :type cross_check: bool
     :param use_stereo_filter: Use epipolar stereo filter.
     :type use_stereo_filter: bool
     :param use_rotation_filter: Use global rotation consistency filter.
@@ -77,6 +80,7 @@ class StereoConfig:
 
     min_length: float = 25.0
     ratio_threshold: float = 0.75
+    cross_check: bool = True
     use_stereo_filter: bool = True
     use_rotation_filter: bool = True
     stereo_max_distance: float = 10000.0
@@ -270,8 +274,14 @@ def reconstruct_lines_stereo(
         rot_filter = le_lfd.GlobalRotationFilter()
         rot_filter.train(segs_l, segs_r)
 
+    # the cross check needs every candidate, the ratio test the best two
+    candidates = matcher.knn(len(segs_r) if config.cross_check else 2)
+    kept = _ratio_test(candidates, config.ratio_threshold)
+    if config.cross_check:
+        kept = _cross_check(kept, candidates)
+
     pairs: list[tuple[int, int]] = []
-    for m in _ratio_test(matcher.knn(2), config.ratio_threshold):
+    for m in kept:
         if rot_filter is not None and rot_filter.filter(m.query_idx, m.match_idx):
             continue
         pairs.append((m.query_idx, m.match_idx))
@@ -371,6 +381,27 @@ def _ratio_test(candidates: list, threshold: float) -> list:
         if len(matches) < 2 or matches[0].distance <= threshold * matches[1].distance:
             kept.append(matches[0])
     return kept
+
+
+def _cross_check(matches: list, candidates: list) -> list:
+    """Keep the matches whose right line has no closer left candidate.
+
+    :param matches: The ``DMatch`` objects to check, at most one per query line.
+    :type matches: list
+    :param candidates: The ``DMatch`` objects of all candidate pairs.
+    :type candidates: list
+    :return: The matches that are the best of both of their lines, in the order
+        given. Each right line is in one of them at most.
+    :rtype: list
+    """
+    closest: dict[int, tuple[float, int]] = {}
+    for match in candidates:
+        if not np.isfinite(match.distance):
+            continue
+        found = (match.distance, match.query_idx)
+        if match.match_idx not in closest or found < closest[match.match_idx]:
+            closest[match.match_idx] = found
+    return [m for m in matches if closest[m.match_idx][1] == m.query_idx]
 
 
 def _segments_to_f64(segments: list) -> list:

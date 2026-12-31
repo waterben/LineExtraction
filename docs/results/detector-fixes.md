@@ -1,14 +1,14 @@
 ---
-question: Do the Hough detectors find more of a line since they search across it, and does LsdEL with its test against chance keep more lines since the fix?
-answer: Yes. LsdHough detects 38 % of the marked length of the York Urban photos instead of 18 %, with a higher precision. LsdEL with the test keeps 1 % more segments, and its scores stay as they were.
-measured: 2026-12-30
+question: Do the Hough detectors find more of a line since they search across it, does LsdEL with its test against chance keep more lines since the fix, and what does keeping the second strong neighbor of an edge change?
+answer: LsdHough detects 38 % of the marked length of the York Urban photos instead of 18 %, with a higher precision. LsdEL with the test keeps 1 % more segments, and its scores stay as they were. The second neighbor changes the segments of LsdEL by 0.02 % and no score that matters.
+measured: 2026-12-31
 machine: any
 data: The 102 York Urban photos with every line marked (Cho, Yuille and Lee)
 program: evaluation/changes/src/detector_length_eval.cpp
 ---
 # Detector Fixes Report
 
-Two fixes changed which segments detectors find.
+Three fixes changed which segments detectors find.
 
 - `LsdHough` and `LsdLd` searched for edges along a line. They search across it
   now ([89](https://github.com/waterben/LineExtraction/pull/89)). Before that,
@@ -17,6 +17,9 @@ Two fixes changed which segments detectors find.
 - `LsdEL` with `EL_USE_NFA` tests a segment against chance and splits it at a break.
   The split dropped the part in front of the break
   ([133](https://github.com/waterben/LineExtraction/pull/133)).
+- Where an edge turned to one side, edge linking and patterns meant to keep a strong
+  pixel on the other side as a new start. On one of the two sides they never did.
+  [The second strong neighbor](#the-second-strong-neighbor) has the values.
 
 Every detector runs with its defaults on each photo, and `CoverageMeasure` compares the
 segments with the marked lines by the length they share. **Precision** is the share of
@@ -53,6 +56,30 @@ probabilistic Hough transform, which the second change did not touch.
 | after 133 | 297,370 | 4,473,771 | 0.459 | 0.781 | 0.579 |
 | now | 297,370 | 4,473,771 | 0.459 | 0.781 | 0.579 |
 
+## The second strong neighbor
+
+`LsdEL` with its defaults on the same photos, before (`c35ba982`) and after:
+
+| Detector | State | Segments | Total length, px | Precision | Recall | F1 |
+|---|---|---:|---:|---:|---:|---:|
+| `LsdEL` | before | 448,888 | 5,554,749 | 0.389 | 0.809 | 0.525 |
+| | after | 448,998 | 5,555,639 | 0.389 | 0.809 | 0.525 |
+| `LsdEL` with the test against chance | before | 297,370 | 4,473,771 | 0.459 | 0.781 | 0.579 |
+| | after | 297,425 | 4,474,283 | 0.459 | 0.781 | 0.578 |
+
+With the [shipped presets](detector-scores.md#presets), the F1 of `LsdEL`, `LsdEP` and
+the 15 variants of `LsdEL` on the 51 test photos moves by 0.001 at most, and the lines
+per photo by 1 % at most. A new search of their presets on the training photos gave the
+same parameters for 16 of the 17 detectors. For `LsdEL SQLGF Even` it gave others, which
+score no better on the test photos (F1 of "balanced" 0.554 against 0.561), so the
+presets stay as they were.
+
+The walkers pick the next pixel by its direction first. They compare magnitudes only
+where no neighbor has a fitting one, which is why the lines change so little.
+`EsdDrawing`, which compares magnitudes at every step, takes part in no line detector
+and was not measured here;
+[its test](../../libs/edge/tests/test_edge_second_neighbor.cpp) shows the change.
+
 ## Reading
 
 - The gain of `LsdHough` comes from searching across the line (89): it finds twice the
@@ -82,4 +109,19 @@ with the two headers of the measure from this checkout. Put the commit in place 
     --overlay libs/algorithm/include/algorithm/accuracy_measure.hpp \
     --overlay libs/algorithm/include/algorithm/ground_truth.hpp \
     82841ad4 //evaluation/changes:detector_length_eval -- --truth $truth $photos
+```
+
+The values of the second strong neighbor come from the same program, at the commit
+before the fix, and from the preset tools of the
+[detector scores](detector-scores.md#how-to-reproduce), which also search the presets:
+
+```bash
+./tools/scripts/benchmark_at_commit.sh --overlay evaluation/changes \
+    c35ba982 //evaluation/changes:detector_length_eval -- --truth $truth $photos
+D=$PWD/resources/datasets
+git show c35ba982:resources/presets/lsd_presets.json > /tmp/presets.json
+york="--ground-truth $D/ground_truth/york_urban_lines_test_gt.csv --image-dir $photos --measure coverage"
+bazel run -c opt //evaluation/python:optimize_presets -- $york --jobs 4 --score /tmp/presets.json
+./tools/scripts/benchmark_at_commit.sh --no-overlay c35ba982 \
+    //evaluation/python:optimize_presets -- $york --jobs 4 --score /tmp/presets.json
 ```

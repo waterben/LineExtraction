@@ -16,6 +16,7 @@ import le_geometry
 from lsfm.reconstruction import (
     StereoConfig,
     _merge_colinear_3d,
+    _cross_check,
     _ratio_test,
     reconstruct_lines_stereo,
 )
@@ -124,6 +125,32 @@ def test_the_ratio_test_keeps_the_matches_that_stand_out() -> None:
     # line 0 stands out, line 1 does not, line 2 has no second candidate
     assert [(m.query_idx, m.match_idx) for m in kept] == [(0, 1), (2, 6)]
     assert len(_ratio_test(candidates, 1.0)) == 3
+
+
+def test_the_cross_check_gives_a_right_line_to_its_closest_left_line() -> None:
+    def match(query: int, train: int, distance: float) -> SimpleNamespace:
+        return SimpleNamespace(query_idx=query, match_idx=train, distance=distance)
+
+    # lines 0 and 1 both pick right line 4; line 2 is alone with right line 6
+    best = [match(0, 4, 2.0), match(1, 4, 1.0), match(2, 6, 3.0)]
+    candidates = [*best, match(0, 5, 2.5), match(3, 6, float("nan"))]
+
+    kept = _cross_check(best, candidates)
+
+    assert [(m.query_idx, m.match_idx) for m in kept] == [(1, 4), (2, 6)]
+
+
+def test_no_right_line_is_in_two_matches() -> None:
+    result = reconstruct_lines_stereo(
+        _image(0),
+        _image(DISPARITY),
+        _camera(0.0),
+        _camera(1.0),
+        StereoConfig(ratio_threshold=1.0),
+    )
+
+    assert result.matches is not None and len(result.matches) >= 8
+    assert len(set(result.matches[:, 1].tolist())) == len(result.matches)
 
 
 def test_a_merged_line_keeps_the_precision_of_its_parts() -> None:

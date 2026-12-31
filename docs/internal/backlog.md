@@ -5,15 +5,6 @@ executes it and is ticked off (removed) in that same change.
 
 ## Detectors
 
-- **Edge drawing forgets a second strong neighbor.** When `EsdDrawing` and
-  the edge linking and pattern detectors turn to one side of an edge, they mean to keep the pixel on the
-  other side as a new start if it is stronger than the one straight ahead
-  (`vp > v` in `edge/edge_drawing.hpp`, `edge/edge_linking.hpp` and
-  `edge/edge_pattern.hpp`). The comparison comes after the value it needs is
-  overwritten, so it is never true for one of the two sides. A fix changes the
-  lines of `LsdEL` and `LsdEP`: measure them against the ground truth and
-  search their presets again.
-
 ## Documentation and results
 
 What the library does beyond the thesis is to stand in this repository, with what
@@ -63,12 +54,10 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
 ## Other
 
 - **Wrong matches in `reconstruct_lines_stereo`.** The stereo filter allows any
-  positive disparity, so wrong matches are triangulated. About a fifth of the kept
-  lines are more than 5 % off in depth
-  ([report](../results/reconstruction-benchmark.md)).
-- **The rotation filter rejects fewer wrong pairs** than before it was written new,
-  for example 36 % instead of 55 % at 45°
-  ([report](../results/line-matching.md#rotation-filter)).
+  positive disparity, and 15 % of the kept lines are still more than 5 % off in depth
+  ([report](../results/reconstruction-benchmark.md#the-cross-check)). In a trial on the
+  same scenes, asking the disparity of a match to agree with that of its neighbors gave
+  90 % right lines instead of 85 %, and lost about 200 of 3,500 right ones.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth
@@ -77,7 +66,3 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   photos of `setup_york_urban.sh` differ from those of
   `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with
   the latter's.
-- **LBD gives non-finite descriptor values** for a segment shorter than one pixel,
-  and by the same code for any segment whose support region has no gradient:
-  the last normalization in `lfd/FeatureDescriptorLBD.hpp` divides by the norm
-  without a guard, unlike the two before it.

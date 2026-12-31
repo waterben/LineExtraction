@@ -271,12 +271,13 @@ class EsdLinking : public EsdBase<MT, index_type> {
         addedSeeds_.push_back(nidxn);
 #endif
       } else {
+#ifndef NO_ADDED_SEEDS
+        // before v takes the value of the chosen side: the other side is kept if it beats the pixel straight ahead
+        if (vp > v) addedSeeds_.push_back(nidxp);
+#endif
         v = vn;
         nidx = nidxn;
         dirn = fixDir<NUM_DIR>(dirn);
-#ifndef NO_ADDED_SEEDS
-        if (vp > v) addedSeeds_.push_back(nidxp);
-#endif
       }
     } else if (vp > v) {
       v = vp;
