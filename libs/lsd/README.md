@@ -541,10 +541,16 @@ space. An `X` can be accidental too; `types` tells it.
 overlapping rectangles (blur 0.7 px, gray-value noise of 0 and 5): at least 90 %
 of the validated junctions are real, and at least 90 % of the known ones that
 stand 10 px or more from the next are found within 2 px. Three further sets of 48
-such scenes gave 96 to 98 % and 92 to 97 %. Of all known junctions 80 to 86 % were
-found: closer together, the edges between them are too short for the detector to
-report. The mean squared error, normalized by the reported covariance, was 2.2 to
-2.5 where 2 is exact.
+such scenes, each with both noise levels, give 96.5 to 98.4 % and 91.5 to 96.7 %.
+Of all known junctions 79 to 88 % are found: closer together, the edges between
+them are too short for the detector to report. The mean squared error, normalized
+by the reported covariance, is 2.2 to 2.5 where 2 is exact.
+`LineGraph.ReportsFurtherRenderedScenes` prints these figures:
+
+```bash
+bazel test //libs/lsd:test_line_graph --test_output=all \
+    --test_filter=LineGraph.ReportsFurtherRenderedScenes
+```
 
 On photos the graph finds about half of the junctions that the annotated
 segments imply: 48.5 % on Wireframe and 55.0 % on York Urban, within 3 px. Only

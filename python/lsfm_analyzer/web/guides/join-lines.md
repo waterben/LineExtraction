@@ -1,32 +1,9 @@
 # Join broken lines
 
-Detectors often split one edge into several short pieces. This tool merges pieces
-that lie nearly on one line.
+<!-- help:include ../../../../resources/help/join-lines.md -->
 
-## When two lines are joined
-
-All of these have to hold:
-
-```
-max_dist: the nearest two ends
-    A =====●    ●===== B
-
-angle_error: the angle between A and B
-
-distance_error: how far B's middle lies beside A
-    A ===================
-                  |
-            B =====
-
-parallel_error: the gap along A
-    A =====   gap   ===== B
-```
-
-With `use_gradient`, a pair whose gap is larger than `parallel_error` is still
-joined if the gradient along the connection is strong enough. The angle, distance
-and end checks still apply.
-
-The pairs are merged over and over until none is left.
+In the values below, `max_dist` is the end distance and `use_gradient` switches
+the gradient on.
 
 ## Steps
 

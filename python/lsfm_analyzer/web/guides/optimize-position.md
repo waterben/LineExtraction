@@ -1,15 +1,6 @@
 # Optimize position
 
-Refines lines to sub-pixel accuracy. It searches over two degrees of freedom, a
-shift along the normal and a rotation about the center, for the position with the
-highest mean gradient magnitude along the line.
-
-```
-  detected line    o=================o
-  search           shift it and turn it
-  best position  o=================o
-                 (highest mean gradient)
-```
+<!-- help:include ../../../../resources/help/optimize-position.md -->
 
 ## Steps
 
@@ -17,11 +8,8 @@ highest mean gradient magnitude along the line.
 2. Set how far a line may move, `shift` and `rotation`. Tick `selected_only` to
    optimize the selected line alone.
 3. Press **Run**. The run is a step: **Undo** takes it back.
-4. Check the line's [profile](line-profile.md): the peak should be sharper and at
-   0. The [surface](quality-surface.md) shows the position it went to.
-
-A larger range lets a line that sits far off reach the true edge, but also lets
-it jump to a neighboring one.
+4. Check the line's [profile](line-profile.md). The
+   [surface](quality-surface.md) shows the position it went to.
 
 ## Values
 

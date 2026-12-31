@@ -4,10 +4,6 @@ High-level intuitive parameter tuning for LSD detectors.
 
 [← Back to Line Analyzer](../../README.md)
 
-## Overview
-
-Provides high-level detector parameter tuning via 4 percentage sliders and 2 adaptive factors. Translates intuitive settings into concrete detector parameters via [`DetectorProfile`](../../../../libs/algorithm/README.md#detectorprofile) from `libs/algorithm`, eliminating the need to understand individual low-level parameters.
-
 ## How It Works
 
 With all sliders at 50%, a detector gets its "Balanced" preset. From there, each slider moves its detector-specific parameters toward one value at 0% and another one at 100%. For example, for LSD CC:
@@ -20,32 +16,19 @@ With all sliders at 50%, a detector gets its "Balanced" preset. From there, each
   Precision:  split_error_distance   6       3.25     1       (higher = closer to the edge)
 ```
 
-The adaptive factors (Contrast, Noise) multiply threshold-like parameters so the same slider position adapts to different image characteristics.
+The adaptive factors (Contrast, Noise) multiply threshold-like parameters so the same slider position adapts to different image characteristics. The mapping is [`DetectorProfile`](../../../../libs/algorithm/README.md#detectorprofile) of `libs/algorithm`.
 
-## Profile Sliders (0–100%)
+<!-- help:include ../../../../resources/help/profile-sliders.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [profile-sliders.md](../../../../resources/help/profile-sliders.md).
+<!-- help:end-ignore -->
 
-| Slider | Description | Default |
-|------|-------------|---------|
-| **Detail** | Detection granularity. Higher → more segments including fine features | 50% |
-| **Gap Tolerance** | How tolerant the detector is of gaps in edge chains | 50% |
-| **Min Length** | Minimum segment length. Higher → discard shorter segments | 50% |
-| **Precision** | Sub-pixel precision emphasis. Higher → tighter fitting tolerances | 50% |
+<!-- help:include ../../../../resources/help/image-properties.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [image-properties.md](../../../../resources/help/image-properties.md).
+<!-- help:end-ignore -->
 
-## Adaptive Factors
-
-| Factor | Description | Default |
-|--------|-------------|---------|
-| **Contrast** | Multiplier for contrast-dependent thresholds. > 1 raises, < 1 lowers | 1.0 |
-| **Noise** | Multiplier for noise-related thresholds. Increase for noisy images | 1.0 |
-
-## Image Properties (auto-updated)
-
-Displays computed image characteristics when an image is loaded:
-
-- **Contrast** — Michelson contrast of the source image
-- **Noise Level** — Estimated noise standard deviation
-- **Edge Density** — Fraction of edge pixels relative to total pixels
-- **Dynamic Range** — Ratio of usable intensity range to theoretical maximum
+The panel shows the properties of the loaded image.
 
 ## Buttons
 

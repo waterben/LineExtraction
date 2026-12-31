@@ -2,6 +2,12 @@
 
 package(default_visibility = ["//visibility:public"])
 
+# The help texts both Line Analyzers show
+filegroup(
+    name = "help",
+    srcs = glob(["help/*.md"]),
+)
+
 # Single test image - windmill
 filegroup(
     name = "windmill",

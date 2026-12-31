@@ -241,7 +241,8 @@ img { max-width: 100%; }
       closeList();
       closeOrderedList();
       closeBlockquote();
-      // Don't close table on blank lines (some tables have them).
+      // A blank line ends a table, so that two tables one after the other stay two.
+      closeTable();
       continue;
     }
 

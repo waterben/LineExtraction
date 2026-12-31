@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <random>
 #include <stdexcept>
@@ -179,6 +180,30 @@ void score(const Graph& graph, const std::vector<cv::Point2d>& known, cv::Size s
     ++total.separate;
     if (point_used[k]) ++total.separate_found;
   }
+}
+
+/// The junctions found on scenes of five overlapping rectangles, drawn from a seed, blurred by 0.7 px and with
+/// gray-value noise of the given standard deviation.
+Score renderedScenes(std::uint32_t seed, int scenes, double noise) {
+  const cv::Size size(320, 260);
+  Score total;
+  std::mt19937 rng(seed);
+  std::uniform_real_distribution<double> uniform(0, 1);
+  for (int scene = 0; scene != scenes; ++scene) {
+    std::vector<Polygon> polygons;
+    std::vector<int> grays{30 + cvRound(40 * uniform(rng))};
+    for (int i = 0; i != 5; ++i) {
+      const cv::Point2d center(50 + 220 * uniform(rng), 50 + 160 * uniform(rng));
+      const double width = 40 + 70 * uniform(rng), height = 40 + 70 * uniform(rng);
+      polygons.push_back(rectangle(center, width, height, 180 * uniform(rng)));
+      grays.push_back((i % 2 == 0 ? 170 : 90) + cvRound(60 * uniform(rng)));
+    }
+    Detector detector;
+    if (noise > 0) detector.value({lsfm::NV("nms_th_low", 0.02), lsfm::NV("nms_th_high", 0.04)});
+    detector.detect(render(polygons, grays, size, 0.7, noise, static_cast<std::uint64_t>(scene) + 1));
+    score(Builder().build(detector), visibleJunctions(polygons), size, 2, total);
+  }
+  return total;
 }
 
 /// The only junction of a graph of hand-made segments, tested without gradients.
@@ -420,25 +445,8 @@ TEST(LineGraph, TakesSegmentsWithSwappedEndPoints) {
 }
 
 TEST(LineGraph, FindsRenderedCorners) {
-  const cv::Size size(320, 260);
   for (double noise : {0.0, 5.0}) {
-    Score total;
-    std::mt19937 rng(21);
-    std::uniform_real_distribution<double> uniform(0, 1);
-    for (int scene = 0; scene != 12; ++scene) {
-      std::vector<Polygon> polygons;
-      std::vector<int> grays{30 + cvRound(40 * uniform(rng))};
-      for (int i = 0; i != 5; ++i) {
-        const cv::Point2d center(50 + 220 * uniform(rng), 50 + 160 * uniform(rng));
-        const double width = 40 + 70 * uniform(rng), height = 40 + 70 * uniform(rng);
-        polygons.push_back(rectangle(center, width, height, 180 * uniform(rng)));
-        grays.push_back((i % 2 == 0 ? 170 : 90) + cvRound(60 * uniform(rng)));
-      }
-      Detector detector;
-      if (noise > 0) detector.value({lsfm::NV("nms_th_low", 0.02), lsfm::NV("nms_th_high", 0.04)});
-      detector.detect(render(polygons, grays, size, 0.7, noise, static_cast<std::uint64_t>(scene) + 1));
-      score(Builder().build(detector), visibleJunctions(polygons), size, 2, total);
-    }
+    const Score total = renderedScenes(21, 12, noise);
     SCOPED_TRACE(testing::Message() << "noise " << noise << ", precision " << total.precision() << ", recall "
                                     << total.recall() << ", of separate junctions " << total.separateRecall()
                                     << ", mean normalized squared error " << total.meanNormalizedError() << ", known "
@@ -450,6 +458,21 @@ TEST(LineGraph, FindsRenderedCorners) {
     // two coordinates, so 2 if the covariance is right
     EXPECT_GE(total.meanNormalizedError(), 1);
     EXPECT_LE(total.meanNormalizedError(), 4);
+  }
+}
+
+// Prints the figures of libs/lsd/README.md for three further sets of scenes.
+TEST(LineGraph, ReportsFurtherRenderedScenes) {
+  std::printf("| Set | Noise | Precision | Recall | Of separate junctions | Normalized squared error |\n");
+  std::printf("| ---: | ---: | ---: | ---: | ---: | ---: |\n");
+  for (const std::uint32_t seed : {1U, 2U, 3U}) {
+    for (const double noise : {0.0, 5.0}) {
+      const Score total = renderedScenes(seed, 48, noise);
+      std::printf("| %u | %.0f | %.1f %% | %.1f %% | %.1f %% | %.2f |\n", seed, noise, 100 * total.precision(),
+                  100 * total.recall(), 100 * total.separateRecall(), total.meanNormalizedError());
+      EXPECT_GE(total.precision(), 0.9);
+      EXPECT_GE(total.separateRecall(), 0.9);
+    }
   }
 }
 

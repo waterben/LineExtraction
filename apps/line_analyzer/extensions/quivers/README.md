@@ -2,21 +2,12 @@
 
 Displays gradient vector fields as arrow overlays on the image plot. Useful for visually inspecting the direction and magnitude of image gradients at each pixel (or block of pixels).
 
-## How It Works
+<!-- help:include ../../../../resources/help/arrows.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [arrows.md](../../../../resources/help/arrows.md).
+<!-- help:end-ignore -->
 
-The quiver overlay samples the gradient field on a regular grid (controlled by **Pixel Area**), computes arrow direction and optionally magnitude-scaled length, then renders all arrows as a single `QCPCurve` plottable with NaN-separated segments and inline arrowheads.
-
-```
-Gradient Field (Gx, Gy)           Quiver Overlay (arrows on image)
-┌─────────────────────┐           ┌─────────────────────┐
-│  →  →  ↗  ↑  ↖     │           │                     │
-│  →  →  ↗  ↑  ↖     │    ──→    │   →  ↗  ↑           │
-│  →  →  →  ↗  ↑     │  (apply)  │   →  →  ↗           │
-│  ↘  →  →  →  ↗     │           │   ↘  →  →           │
-│  ↓  ↘  →  →  →     │           │                     │
-└─────────────────────┘           └─────────────────────┘
-    full resolution                downsampled (Pixel Area = 3)
-```
+**Pixel Area** is the size of a block.
 
 ## Visualization Modes
 

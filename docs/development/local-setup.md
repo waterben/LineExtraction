@@ -59,8 +59,8 @@ Bazel builds and tests the Python bindings against its own hermetic CPython,
 the version `.python-version` names, which it downloads on first use.
 `make bindings-env` makes them importable from the uv environment as well: it
 copies each extension and its `.pyi` stub into the gitignored
-`build/bindings/` and names that directory in a `.pth` file in the `.venv`,
-which `uv sync` leaves alone. Recreating the `.venv` removes it; running the
+`build/bindings/` and names that directory, and `python/`, in a `.pth` file in
+the `.venv`, which `uv sync` leaves alone. Recreating the `.venv` removes it; running the
 target again restores it.
 `make bindings-env` makes each extension importable from the uv
 environment.

@@ -1345,9 +1345,10 @@ The page at the server's address is one view on one session:
   them all: getting started, the detector, the profile sliders, editing lines,
   the three line tools, the line profile, the quality surface, the gradient
   arrows, comparing and searching, the scores, the inspector, matching two
-  pictures and the 3D lines. They are adapted from the guides of the Qt
-  [Line Analyzer](../../apps/line_analyzer/README.md), by the same authors, and
-  are MIT licensed like the rest of the package.
+  pictures and the 3D lines. What holds for both, they share with the help of
+  the Qt [Line Analyzer](../../apps/line_analyzer/README.md): the texts in
+  [resources/help](../../resources/help/), which are MIT licensed like the rest
+  of the package.
 - **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
   preset and each of the detector's parameters, whose tooltips say what they do.
   `detector` offers every [detector](#detectors) of the session, the added ones
@@ -1649,6 +1650,9 @@ page itself there, the elements of the [views](#views-on-their-own) in
 in `compare.ts`, and what they show with in the other modules. The guides are
 the Markdown files in `web/guides/`, which the bundle holds as text;
 `markdown.ts` draws the part of Markdown they use, and `guides.ts` lists them.
+A line `<!-- help:include path -->` in a guide stands for a text of
+[resources/help](../../resources/help/), which the Qt Line Analyzer includes the
+same way.
 A test holds the values and defaults the tools' guides state to the tools. The
 committed
 `static/viewer.js`, which
@@ -2014,7 +2018,7 @@ browser gives it no context at all.
   address alone and has no logins.
 - A front end that lost its server does not connect again by itself.
 - `th_dir` of `LsdFBW` costs about 20 ms at 2 megapixels, several times what
-  `mag` costs.
+  `mag` costs. The [benchmark](#speed) prints both.
 - The `dir` layer is computed by the display path only where a layer is shown; a
   value read at a pixel and a profile of `dir` compute the whole float
   direction once, about 40 ms at 2 megapixels.
@@ -2076,7 +2080,7 @@ image and four cores, with `LsdEL`:
 | `line_graph`, about 80,000 nodes | 590 ms |
 
 The line graph's time is `le_lsd.LineGraphBuilder`'s own; on
-`resources/windmill.jpg`, 2,726 lines, it is about 30 ms. It holds the
+`resources/windmill.jpg`, 2,726 lines with `LsdEL`, it is about 30 ms. It holds the
 session's lock, so with `line graph` switched on a click on a large image with
 very many lines waits for it. The switch is off at first.
 
@@ -2102,10 +2106,6 @@ A click on **Detect**, with `LsdEL` and a blur of 0.6:
 | --- | --- | --- |
 | `resources/windmill.jpg` | 2,529 | 49 ms |
 | The same, tiled 4 x 4 | 40,509 | 197 ms |
-
-On 2026-12-25, on another machine, the page took 29 and 142 ms here where the Qt
-application, built optimized, took about 160 and 7,900 ms. No program repeats the
-application's times.
 
 A click on a line of the table to its drawn plot, the median of 20 clicks:
 
@@ -2142,7 +2142,8 @@ itself does next to nothing:
 | Marks of 100,000 segments | 267 ms |
 
 With those 100,000 segments, panning stays at one frame in 17 ms and draws them
-anew, in about 0.2 s, once the view rests.
+anew, in about 0.2 s, once the view rests. `page_timings --only tools` prints this
+table and the panning.
 
 ## Tests
 

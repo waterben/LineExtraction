@@ -1,9 +1,9 @@
 ---
 question: How many line matches between two views are right, and what did the rewrites of the matchers change?
 answer: The pairwise matcher is now 4 to 8 times as fast as before the rewrites and finds lines again in rotated views, where it found 7 % to 13 % at 45° and 90°. The rewritten rotation filter rejects fewer wrong pairs than the old one.
-measured: 2026-12-28
+measured: 2026-12-30
 machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt, one thread
-data: BSDS500 validation set (100 photos) with changed copies, and the 15 training pairs of Middlebury at quarter size
+data: BSDS500 validation set (100 photos) with changed copies, the 15 training pairs of Middlebury at quarter size, and the 102 York Urban photos for the larger movements
 program: evaluation/changes/src/line_matching_eval.cpp
 ---
 # Line Matching Report
@@ -22,9 +22,9 @@ The versions:
 
 | Version | State of the library | Change after it |
 |---|---|---|
-| A | before [104](https://github.com/waterben/LineExtraction/pull/104) | fixes of the stereo and motion matchers |
-| B | after 104 | [117](https://github.com/waterben/LineExtraction/pull/117), the pairwise matcher and the rotation filter written new |
-| C | after 117 | [127](https://github.com/waterben/LineExtraction/pull/127), the pairwise matcher again |
+| A | `f710dba5`, before [104](https://github.com/waterben/LineExtraction/pull/104) | fixes of the stereo and motion matchers |
+| B | `3f72cd01`, after 104 | [117](https://github.com/waterben/LineExtraction/pull/117), the pairwise matcher and the rotation filter written new |
+| C | `58c48383`, after 117 | [127](https://github.com/waterben/LineExtraction/pull/127), the pairwise matcher again |
 | now | December 2026 | |
 
 ## Results
@@ -45,7 +45,7 @@ Precision / found:
 | tilted | 0.852 / 0.847 | 0.856 / 0.854 | 0.917 / 0.817 | 0.866 / 0.867 |
 | stereo pairs | 0.776 / 0.570 | 0.781 / 0.621 | 0.823 / 0.552 | 0.784 / 0.678 |
 
-Milliseconds per pair of images:
+Milliseconds per pair of images, measured on 2026-12-28:
 
 | Case | A | B | C | now |
 |---|---:|---:|---:|---:|
@@ -72,12 +72,20 @@ The matcher is told the true movement of the shifted copy:
 | shift 40 px | 0.999 / 0.978 | 0.998 / 0.978 |
 | shift 40 px, largest distance 40 px | 0.999 / 0.978, the setting was ignored | 0.999 / 0.973 |
 
-On 51 photos of York Urban, [113](https://github.com/waterben/LineExtraction/pull/113),
-which keeps line sampling inside the image, changed little: with a movement of 20 px,
-25,776 right matches (88.6 %) became 25,695 (88.5 %), and with (-100, -60) px 4,480
-(83.8 %) became 4,427 (84.0 %). Before it, the large movements stopped with an error on
-49 to 51 of the photos. These figures are from the pull request and were not measured
-again.
+[113](https://github.com/waterben/LineExtraction/pull/113) keeps line sampling inside
+the image. On larger movements, two views cut out of each of the 102 York Urban photos,
+each with noise of 5 gray values, matched with the true movement:
+
+| Movement | Stopped before | Right / precision before | Stopped now | Right / precision now |
+|---|---:|---:|---:|---:|
+| 20 px, four directions | 0 | 71,617 / 0.910 | 0 | 71,530 / 0.907 |
+| (-100, -60) px | 0 | 13,134 / 0.882 | 0 | 12,968 / 0.884 |
+| (100, 60) px | 102 | none | 0 | 12,731 / 0.886 |
+| (100, -60) px | 102 | none | 0 | 12,751 / 0.885 |
+| (-100, 60) px | 100 | 205 / 0.823 | 0 | 12,515 / 0.882 |
+
+"Stopped" counts the photos on which the matcher ended with an error. Before is commit
+`97eb9d9e`.
 
 ### Rotation filter
 
@@ -112,11 +120,38 @@ disparity maps come from `./tools/scripts/setup_mdb_dataset.sh`.
 
 ```bash
 bazel run -c opt //evaluation/changes:line_matching_eval -- \
-    --photos /path/to/BSDS500/data/images/val \
     --middlebury $PWD/resources/datasets/MDB/MiddEval3-Q \
     --disparity $PWD/resources/datasets/MDB/MiddEval3-Q
 ```
 
-The program uses the public classes alone. The values of the older versions are those
-of the same program built at those commits, where the old pairwise matcher needs ARPACK
-and SuperLU.
+The program uses the public classes alone, so the values of the older versions are those
+of the same program built at their commits. For C:
+
+```bash
+data=$PWD/resources/datasets/MDB/MiddEval3-Q
+./tools/scripts/benchmark_at_commit.sh 58c48383 \
+    //evaluation/changes:line_matching_eval -- --middlebury $data --disparity $data
+```
+
+Before 117 the pairwise matcher needs ARPACK and SuperLU, and linking needs the system's
+ARPACK, LAPACK and BLAS (`libarpack2-dev`, `liblapack-dev` and `libblas-dev` on Ubuntu).
+For B, and with `f710dba5` for A:
+
+```bash
+./tools/scripts/benchmark_at_commit.sh \
+    --overlay evaluation/changes \
+    --overlay evaluation/changes/old/line_matching.BUILD:evaluation/changes/BUILD.bazel \
+    3f72cd01 //evaluation/changes:line_matching_eval -- --middlebury $data --disparity $data
+```
+
+The larger movements of the motion matcher come from two views cut out of each York
+Urban photo, which `./tools/scripts/setup_york_urban_lines.sh` downloads:
+
+```bash
+photos=$PWD/resources/datasets/YorkUrban/images
+bazel run -c opt //evaluation/changes:line_matching_eval -- --motion-crops $photos
+./tools/scripts/benchmark_at_commit.sh \
+    --overlay evaluation/changes \
+    --overlay evaluation/changes/old/line_matching.BUILD:evaluation/changes/BUILD.bazel \
+    97eb9d9e //evaluation/changes:line_matching_eval -- --motion-crops $photos
+```
