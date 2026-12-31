@@ -159,6 +159,7 @@ class ValueManager {
   }
 
   /// @brief The object as the functors take it. They only change it when they are given a value.
+  /// @return This object, without const
   ValueManager& mutableSelf() const {
     return const_cast<ValueManager&>(*this);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
   }

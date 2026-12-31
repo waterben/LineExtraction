@@ -354,6 +354,10 @@ struct SubPixelEstimator {
   ///
   /// Interpolation gives fractions, also where the magnitude map holds integers, so the values are not converted
   /// back to MT first.
+  /// @param p Magnitude at the central position
+  /// @param p_m Magnitude in negative direction
+  /// @param p_p Magnitude in positive direction
+  /// @return Sub-pixel displacement offset
   static inline FT interpolated(FT p, FT p_m, FT p_p) { return Estimator<FT, FT>::estimate(p, p_m, p_p); }
 
   /// @brief Apply estimator to three magnitude values.
