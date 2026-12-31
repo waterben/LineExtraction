@@ -54,7 +54,8 @@ If you want to test without C++ Rerun, simply do not build `//examples/other:rer
 
 ## Installing the Rerun Viewer
 
-The Rerun viewer version must match the SDK version used in the project (`>= 0.29.0`).
+The Rerun viewer version must match the SDK version used in the project, 0.29.2. A newer
+viewer is not guaranteed to read what this SDK logs, so pin the version in every case below.
 
 **Recommended — install via pip (matches the Python SDK already in the project):**
 
@@ -62,7 +63,7 @@ The Rerun viewer version must match the SDK version used in the project (`>= 0.2
 # Activate the project venv first
 source .venv/bin/activate
 
-pip install rerun-sdk
+uv pip install rerun-sdk==0.29.2
 
 # Verify version
 rerun --version
@@ -71,15 +72,17 @@ rerun --version
 **Alternative — via cargo (Rust toolchain required):**
 
 ```bash
-cargo install rerun-cli --locked
+cargo install rerun-cli@0.29.2 --locked
 ```
 
 **Alternative — download the pre-built binary:**
 
 ```bash
-# Example for 0.29.2; adjust for the latest release
-curl -L https://github.com/rerun-io/rerun/releases/download/0.29.2/rerun-cli--linux-x64.tar.gz \
-  | tar xz -C ~/.local/bin
+# Linux x86_64; the release page lists the other platforms
+mkdir -p ~/.local/bin
+curl -fL -o ~/.local/bin/rerun \
+  https://github.com/rerun-io/rerun/releases/download/0.29.2/rerun-cli-0.29.2-x86_64-unknown-linux-gnu
+chmod +x ~/.local/bin/rerun
 ```
 
 ---
