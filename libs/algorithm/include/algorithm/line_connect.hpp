@@ -145,11 +145,11 @@ class LineConnect : public ValueManager {
   }
 
  private:
-  FT max_radius_;    ///< Maximum endpoint distance for connection candidates.
-  FT accuracy_;      ///< Sampling step along the connecting path.
-  FT threshold_;     ///< Minimum average gradient magnitude for connection.
-  FT max_angle_;     ///< Maximum angle difference in degrees (0 = disabled).
-  FT max_distance_;  ///< Maximum distance of an endpoint from the joined line.
+  FT max_radius_;    ///< @brief Maximum endpoint distance for connection candidates.
+  FT accuracy_;      ///< @brief Sampling step along the connecting path.
+  FT threshold_;     ///< @brief Minimum average gradient magnitude for connection.
+  FT max_angle_;     ///< @brief Maximum angle difference in degrees (0 = disabled).
+  FT max_distance_;  ///< @brief Maximum distance of an endpoint from the joined line.
 
   /// @brief Register parameters with ValueManager.
   void init() {
