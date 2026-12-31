@@ -170,18 +170,14 @@ class QuadratureS : public Quadrature<IT, GT, FT, FT, FT> {
 
   /// @brief Initialize option manager entries.
   void init() {
-    this->add("grad_kernel_size", std::bind(&QuadratureS<IT, GT, FT, P>::valueKernelSize, this, std::placeholders::_1),
+    this->add("grad_kernel_size", &QuadratureS<IT, GT, FT, P>::valueKernelSize,
               "Kernel size for Quadrature-Operators.");
-    this->add("grad_kernel_spacing",
-              std::bind(&QuadratureS<IT, GT, FT, P>::valueKernelSpacing, this, std::placeholders::_1),
+    this->add("grad_kernel_spacing", &QuadratureS<IT, GT, FT, P>::valueKernelSpacing,
               "Spacing for a single step for Quadrature-Operators.");
-    this->add("grad_kernel_scale",
-              std::bind(&QuadratureS<IT, GT, FT, P>::valueKernelScale, this, std::placeholders::_1),
+    this->add("grad_kernel_scale", &QuadratureS<IT, GT, FT, P>::valueKernelScale,
               "Upscale for Quadrature-Operators (e.g. for converting to short).");
-    this->add("grad_scale", std::bind(&QuadratureS<IT, GT, FT, P>::valueScale, this, std::placeholders::_1),
-              "Coarsest scale for filter.");
-    this->add("grad_muls", std::bind(&QuadratureS<IT, GT, FT, P>::valueMuls, this, std::placeholders::_1),
-              "Multiply for coarsed scale.");
+    this->add("grad_scale", &QuadratureS<IT, GT, FT, P>::valueScale, "Coarsest scale for filter.");
+    this->add("grad_muls", &QuadratureS<IT, GT, FT, P>::valueMuls, "Multiply for coarsed scale.");
 
     QuadratureS::create_kernels();
   }

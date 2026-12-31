@@ -32,10 +32,8 @@ class RamerSplit : public ValueManager {
   int min_len_;
 
   void init() {
-    this->add("split_error_distance", std::bind(&RamerSplit<FT, PT, MERGE>::valueDistance, this, std::placeholders::_1),
-              "Error distance.");
-    this->add("split_min_length", std::bind(&RamerSplit<FT, PT, MERGE>::valueMinLength, this, std::placeholders::_1),
-              "Minimal length (number of pixels).");
+    this->add("split_error_distance", &RamerSplit<FT, PT, MERGE>::valueDistance, "Error distance.");
+    this->add("split_min_length", &RamerSplit<FT, PT, MERGE>::valueMinLength, "Minimal length (number of pixels).");
   }
 
  public:
@@ -470,7 +468,7 @@ struct SimpleSplitCheck {
                            const PT& last,
                            FT max_len,
                            FT dist_high,
-                           mat_type mag_max,
+                           float_type mag_max,
                            const cv::Mat& data) {
     static_cast<void>(max_point);
     static_cast<void>(first);
@@ -526,7 +524,7 @@ struct ExtSplitCheck {
                            const PT& last,
                            FT max_len,
                            FT dist_high,
-                           mat_type mag_max,
+                           float_type mag_max,
                            const cv::Mat& data) {
     if (max_h <= dist_low * norm) return false;
 
@@ -535,7 +533,7 @@ struct ExtSplitCheck {
 
     // get mean magnitude of area
     const MT* pmag = &data.at<MT>(getY(max_point) - 1, getX(max_point) - 1);
-    const std::ptrdiff_t row = data.cols;
+    const std::ptrdiff_t row = static_cast<std::ptrdiff_t>(data.step1());
     FT f1 = static_cast<FT>(pmag[0] + pmag[1] + pmag[2] + pmag[row] + pmag[row + 1] + pmag[row + 2] + pmag[2 * row] +
                             pmag[2 * row + 1] + pmag[2 * row + 2]) /
             static_cast<FT>(mag_max);
@@ -584,7 +582,7 @@ struct NoMerge {
                            float_type max_len,
                            float_type dist_low,
                            float_type dist_high,
-                           mat_type mag_max,
+                           float_type mag_max,
                            const cv::Mat& data) {
     static_cast<void>(points);
     static_cast<void>(max_len);
@@ -632,7 +630,7 @@ struct SimpleMerge {
                     float_type max_len,
                     float_type dist_low,
                     float_type dist_high,
-                    mat_type mag_max,
+                    float_type mag_max,
                     const cv::Mat& data) {
     if (in.size() < 2) {
       if (!in.empty()) out.push_back(in[0]);
@@ -712,16 +710,13 @@ class ExtRamerSplit : public ValueManager {
  private:
   float_type dist_low_, dist_high_, max_len_;
   int min_len_;
-  mat_type mag_max_;
+  float_type mag_max_;
   cv::Mat mag_;
 
   void init() {
-    this->add("split_error_distance", std::bind(&ExtRamerSplit<MT>::valueDistanceLow, this, std::placeholders::_1),
-              "Lower error distance.");
-    this->add("split_min_length", std::bind(&ExtRamerSplit<MT>::valueMinLength, this, std::placeholders::_1),
-              "Minimal length (number of pixels).");
-    this->add("split_high_error_distance",
-              std::bind(&ExtRamerSplit<MT>::valueDistanceHigh, this, std::placeholders::_1), "Upper error distance.");
+    this->add("split_error_distance", &ExtRamerSplit<MT>::valueDistanceLow, "Lower error distance.");
+    this->add("split_min_length", &ExtRamerSplit<MT>::valueMinLength, "Minimal length (number of pixels).");
+    this->add("split_high_error_distance", &ExtRamerSplit<MT>::valueDistanceHigh, "Upper error distance.");
   }
 
  public:
@@ -843,7 +838,7 @@ class ExtRamerSplit : public ValueManager {
   template <class GRAD, class NMS>
   void setup(const GRAD& grad, const NMS& nms) {
     mag_ = grad.magnitude();
-    mag_max_ = nms.magMax() * 7;  // * 0.75 * 9; //*9 normalize sum
+    mag_max_ = static_cast<float_type>(nms.magMax()) * 7;  // * 0.75 * 9; //*9 normalize sum
     max_len_ = l2_norm<float_type>(point_type(mag_.cols, mag_.rows)) / 3;
   }
 
@@ -854,7 +849,7 @@ class ExtRamerSplit : public ValueManager {
   /// @param esource Edge source that has processed an image
   void setup(const EdgeSourceI& esource) {
     mag_ = esource.magnitude();
-    mag_max_ = static_cast<mat_type>(esource.magnitudeMax() * 7);  // * 0.75 * 9; //*9 normalize sum
+    mag_max_ = static_cast<float_type>(esource.magnitudeMax() * 7);  // * 0.75 * 9; //*9 normalize sum
     max_len_ = l2_norm<float_type>(point_type(mag_.cols, mag_.rows)) / 3;
   }
 
@@ -1212,11 +1207,8 @@ class LeastSquareSplit : public ValueManager {
   int min_len_, mode_;
 
   void init() {
-    this->add("split_error_distance",
-              std::bind(&LeastSquareSplit<FT, PT, LINE_MODE, FIT>::valueDistance, this, std::placeholders::_1),
-              "Error distance.");
-    this->add("split_min_length",
-              std::bind(&LeastSquareSplit<FT, PT, LINE_MODE, FIT>::valueMinLength, this, std::placeholders::_1),
+    this->add("split_error_distance", &LeastSquareSplit<FT, PT, LINE_MODE, FIT>::valueDistance, "Error distance.");
+    this->add("split_min_length", &LeastSquareSplit<FT, PT, LINE_MODE, FIT>::valueMinLength,
               "Minimal length (number of pixels).");
   }
 
@@ -1675,11 +1667,8 @@ class AdaptiveLeastSquareSplit : public ValueManager {
   int min_len_, mode_;
 
   void init() {
-    this->add("split_error_distance",
-              std::bind(&AdaptiveLeastSquareSplit<FT, PT, FIT>::valueDistance, this, std::placeholders::_1),
-              "Error distance.");
-    this->add("split_min_length",
-              std::bind(&AdaptiveLeastSquareSplit<FT, PT, FIT>::valueMinLength, this, std::placeholders::_1),
+    this->add("split_error_distance", &AdaptiveLeastSquareSplit<FT, PT, FIT>::valueDistance, "Error distance.");
+    this->add("split_min_length", &AdaptiveLeastSquareSplit<FT, PT, FIT>::valueMinLength,
               "Minimal length (number of pixels).");
   }
 

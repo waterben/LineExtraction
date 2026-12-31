@@ -78,18 +78,11 @@ class EsdLinking : public EsdBase<MT, index_type> {
     rvdmap = dmap - 4;
     fwdmap = dmap;
 
-    this->add("edge_min_pixels",
-              std::bind(&EsdLinking<MT, NUM_DIR, USE_CORNER_RULE>::valueMinPixel, this, std::placeholders::_1),
+    this->add("edge_min_pixels", &EsdLinking<MT, NUM_DIR, USE_CORNER_RULE>::valueMinPixel,
               "Minimal number of support pixels.");
-    this->add("edge_max_gap",
-              std::bind(&EsdLinking<MT, NUM_DIR, USE_CORNER_RULE>::valueMaxGap, this, std::placeholders::_1),
-              "Maximum pixel number of gaps.");
-    this->add("edge_mag_mul",
-              std::bind(&EsdLinking<MT, NUM_DIR, USE_CORNER_RULE>::valueMagMul, this, std::placeholders::_1),
-              "Magnitude multiplicator.");
-    this->add("edge_mag_th",
-              std::bind(&EsdLinking<MT, NUM_DIR, USE_CORNER_RULE>::valueMagThreshold, this, std::placeholders::_1),
-              "Magnitude threshold.");
+    this->add("edge_max_gap", &EsdLinking<MT, NUM_DIR, USE_CORNER_RULE>::valueMaxGap, "Maximum pixel number of gaps.");
+    this->add("edge_mag_mul", &EsdLinking<MT, NUM_DIR, USE_CORNER_RULE>::valueMagMul, "Magnitude multiplicator.");
+    this->add("edge_mag_th", &EsdLinking<MT, NUM_DIR, USE_CORNER_RULE>::valueMagThreshold, "Magnitude threshold.");
   }
 
   EsdLinking(const EsdLinking&) = delete;

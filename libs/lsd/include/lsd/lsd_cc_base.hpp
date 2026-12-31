@@ -131,15 +131,11 @@ class LsdCCBase : public LsdExt<FT, LPT, PT> {
   /// @param th_high Upper gradient threshold (normalized, range 0-1, e.g., 0.012 ~ 3/255)
   LsdCCBase(FT th_low = static_cast<FT>(0.004), FT th_high = static_cast<FT>(0.012))
       : th_low_(th_low), th_high_(th_high) {
-    this->addManager(grad_);
-    this->addManager(fit_);
+    this->addMember(&LsdCCBase::grad_);
+    this->addMember(&LsdCCBase::fit_);
 
-    this->add("nms_th_low",
-              std::bind(&LsdCCBase<FT, LPT, PT, GRAD, FIT>::valueThresholdLow, this, std::placeholders::_1),
-              "Lower threshold.");
-    this->add("nms_th_high",
-              std::bind(&LsdCCBase<FT, LPT, PT, GRAD, FIT>::valueThresholdHigh, this, std::placeholders::_1),
-              "Upper threshold.");
+    this->add("nms_th_low", &LsdCCBase<FT, LPT, PT, GRAD, FIT>::valueThresholdLow, "Lower threshold.");
+    this->add("nms_th_high", &LsdCCBase<FT, LPT, PT, GRAD, FIT>::valueThresholdHigh, "Upper threshold.");
   }
 
   //! @brief Get or set the lower threshold for Non-Maxima Suppression.

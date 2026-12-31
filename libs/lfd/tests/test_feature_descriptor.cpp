@@ -487,3 +487,13 @@ TEST_F(LbdDescriptorTest, NearConstantGradientNoNaN) {
     }
   }
 }
+
+// A matrix of the right size but another element type cannot hold the descriptors.
+TEST_F(FeatureDescriptorTest, CreateMatReplacesAMatrixOfAnotherType) {
+  Mat descriptors(static_cast<int>(test_lines.size()), 4, CV_8U, cv::Scalar(0));
+
+  mat_descriptor->createMat(test_lines, descriptors);
+
+  ASSERT_EQ(descriptors.type(), CV_32F);
+  EXPECT_FLOAT_EQ(descriptors.ptr<float>(0)[2], 1.0f);
+}

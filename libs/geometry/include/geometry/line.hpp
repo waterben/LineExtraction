@@ -398,7 +398,7 @@ class Line {
   /// @brief Transform point from world coordinates to line coordinates.
   /// @param v Point.
   /// @return Point in line coordinates.
-  inline point_type world2line(const point_type& v) const { world2line(getX(v), v[1]); }
+  inline point_type world2line(const point_type& v) const { return world2line(getX(v), getY(v)); }
 
   /// @brief Transform point from world coordinates to line coordinates with offset.
   /// @param v Point.
@@ -430,7 +430,7 @@ class Line {
   /// @brief Check if lines intersect (not parallel).
   /// @param l Other line.
   /// @return True if the lines are not parallel.
-  inline bool intersection(const Line& l) const { return !isParallel(l, LIMITS<FT>::eps()); }
+  inline bool intersection(const Line& l) const { return !isParallel(l); }
 
   /// @brief Compute intersection point with another line.
   /// @param l Other line.

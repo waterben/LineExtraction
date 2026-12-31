@@ -117,16 +117,12 @@ class SusanGradient : public Gradient<uchar, GT, MT, DT> {
         dx_(),
         dy_(),
         dir_() {
-    this->add("grad_brightness_th",
-              std::bind(&SusanGradient<GT, MT, DT, DO>::brightnessTh, this, std::placeholders::_1),
-              "Brightness threshold [0-256].");
-    // this->add("distance_th", std::bind(&SusanGradient<GT,MT,DT,DO>::distanceTh,this,std::placeholders::_1),"Distance
+    this->add("grad_brightness_th", &SusanGradient<GT, MT, DT, DO>::brightnessTh, "Brightness threshold [0-256].");
+    // this->add("distance_th", &SusanGradient<GT,MT,DT,DO>::distanceTh,"Distance
     // threshold [0-256]."); this->add("form",
-    // std::bind(&SusanGradient<GT,MT,DT,DO>::form,this,std::placeholders::_1),"form of the LUT [2,6].");
-    this->add("grad_small_kernel", std::bind(&SusanGradient<GT, MT, DT, DO>::smallKernel, this, std::placeholders::_1),
-              "Use small kernel size.");
-    this->add("grad_max_no", std::bind(&SusanGradient<GT, MT, DT, DO>::maxNo, this, std::placeholders::_1),
-              "Maximum number for edges (2650).");
+    // &SusanGradient<GT,MT,DT,DO>::form,"form of the LUT [2,6].");
+    this->add("grad_small_kernel", &SusanGradient<GT, MT, DT, DO>::smallKernel, "Use small kernel size.");
+    this->add("grad_max_no", &SusanGradient<GT, MT, DT, DO>::maxNo, "Maximum number for edges (2650).");
 
     susan_impl::SusanCore<GT, MT>::init_lut(bp_, bt_);
   }

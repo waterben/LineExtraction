@@ -150,10 +150,8 @@ class UniformSegmentSampler : public SegmentSampler<PT> {
   /// @param dist Sampling distance (pixels between samples)
   /// @param mp Minimum number of points for a valid segment
   UniformSegmentSampler(int dist = 10, int mp = 15) : dist_(std::max(dist, 1)), min_points_(mp) {
-    this->add("distance", std::bind(&UniformSegmentSampler<PT>::valueDistance, this, std::placeholders::_1),
-              "Sampling distance.");
-    this->add("min_points", std::bind(&UniformSegmentSampler<PT>::valueMinPoints, this, std::placeholders::_1),
-              "Minimum number of points.");
+    this->add("distance", &UniformSegmentSampler<PT>::valueDistance, "Sampling distance.");
+    this->add("min_points", &UniformSegmentSampler<PT>::valueMinPoints, "Minimum number of points.");
   }
 
   /// @brief Get or set the sampling distance through the ValueManager interface.
@@ -255,12 +253,9 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
         last_(-1),
         err_dist_(std::max(err, 0.0F)),
         tmpPoints_() {
-    this->add("max_dist", std::bind(&AdaptiveSegmentSampler<PT>::valueMaxDistance, this, std::placeholders::_1),
-              "Maximal sampling distance.");
-    this->add("min_points", std::bind(&AdaptiveSegmentSampler<PT>::valueMinPoints, this, std::placeholders::_1),
-              "Minimum number of points.");
-    this->add("err_dist", std::bind(&AdaptiveSegmentSampler<PT>::valueErrorDistance, this, std::placeholders::_1),
-              "Error distance for adaptive splitting.");
+    this->add("max_dist", &AdaptiveSegmentSampler<PT>::valueMaxDistance, "Maximal sampling distance.");
+    this->add("min_points", &AdaptiveSegmentSampler<PT>::valueMinPoints, "Minimum number of points.");
+    this->add("err_dist", &AdaptiveSegmentSampler<PT>::valueErrorDistance, "Error distance for adaptive splitting.");
   }
 
   /// @brief Get or set the sampling distance through the ValueManager interface.

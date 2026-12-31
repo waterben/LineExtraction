@@ -197,8 +197,9 @@ class Pose {
   /// @param m 4x4 transformation matrix.
   /// @return Reference to this pose.
   inline Pose<FT>& transform(const Matx44<FT>& m) {
-    trans_ = matxMul(m, trans_);
-    rot_ = matxMulDir(m, rot_);
+    const Matx33<FT> rot_m(m.template block<3, 3>(0, 0));
+    trans_ = Vec3<FT>(rot_m * trans_ + m.template block<3, 1>(0, 3));
+    rot_ = rodrigues(Matx33<FT>(rot_m * rodrigues(rot_)));
     updateInternals();
     return *this;
   }

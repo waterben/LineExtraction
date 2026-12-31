@@ -13,6 +13,7 @@ which give the commands and the data.
 | `finite_math_eval` | Loops that call `atan2`, `sin` and `cos`, and others that GCC vectorizes only with finite math | [Finite math](../../docs/results/finite-math.md) |
 | `detector_length_eval` | Length and coverage of the lines of the Hough and EL detectors | [Detector fixes](../../docs/results/detector-fixes.md) |
 | `edge_count_eval` | Edge pixels of zero crossings and of Sobel filters of several sizes | [Edge pixels](../../docs/results/edge-pixels.md) |
+| `header_defects_eval` | Sub-pixel offsets from integer magnitudes, and two ways of denoising color photos | [Header defects](../../docs/results/header-defects.md) |
 
 Run one with `bazel run -c opt //evaluation/changes:<target> -- <arguments>`.
 `line_matching_eval` takes the photos of BSDS500, and `rcmg_eval` one of them, from what

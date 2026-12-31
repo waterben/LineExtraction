@@ -77,15 +77,13 @@ class LsdEP : public LsdExt<FT, LPT, PT> {
   mutable typename LsdBase<FT, LPT>::ImageData imageData_{};
 
   void init() {
-    this->addManager(esource_);
-    this->addManager(edge_);
-    this->addManager(split_);
-    this->addManager(fit_);
+    this->addMember(&LsdEP::esource_);
+    this->addMember(&LsdEP::edge_);
+    this->addMember(&LsdEP::split_);
+    this->addMember(&LsdEP::fit_);
 
-    this->add(
-        "line_flags",
-        std::bind(&LsdEP<FT, LPT, CORNER_RULE, PT, ESOURCE, SPE, SPLIT, FIT>::valueFlags, this, std::placeholders::_1),
-        "Flags for line detector: 0 - none, 2 - use precise sub pixel estimation");
+    this->add("line_flags", &LsdEP<FT, LPT, CORNER_RULE, PT, ESOURCE, SPE, SPLIT, FIT>::valueFlags,
+              "Flags for line detector: 0 - none, 2 - use precise sub pixel estimation");
   }
 
   using LsdBase<FT, LPT>::endPoints_;
