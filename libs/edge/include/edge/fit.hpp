@@ -17,7 +17,9 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/value_manager.hpp>
 
+#include <cmath>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 
@@ -127,12 +129,20 @@ inline void covariance(const PT* beg, const PT* end, FT& sx, FT& sy, FT& sxy, FT
 /// @brief Scale the normal of a fitted line to unit length.
 /// Points without a main direction, such as a single pixel or a square ring, give no normal. They get a vertical one:
 /// every line through their center fits them equally well.
+/// For float the length is computed in double, where no square of a float overflows or vanishes. That gives the bits
+/// of std::hypot without the library call, which costs more than a tenth of a whole split.
 /// @tparam FT Floating-point type for calculations
 /// @param nx x-component of the normal
 /// @param ny y-component of the normal
 template <class FT>
 inline void normalizeFit(FT& nx, FT& ny) {
-  const FT norm = static_cast<FT>(hypot(nx, ny));
+  FT norm;
+  if constexpr (std::is_same_v<FT, float>) {
+    const double x = nx, y = ny;
+    norm = static_cast<FT>(std::sqrt(x * x + y * y));
+  } else {
+    norm = static_cast<FT>(hypot(nx, ny));
+  }
   if (norm > 0) {
     nx /= norm;
     ny /= norm;

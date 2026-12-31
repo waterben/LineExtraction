@@ -60,12 +60,11 @@ def test_the_report_lists_only_what_differs() -> None:
 
 def test_the_report_holds_the_measured_tables() -> None:
     text = REPORT.read_text(encoding="utf-8")
-    now = read(TABLES / "zbook-2026-12-30" / "runtime-per-dataset.csv") | read(
-        TABLES / "zbook-2026-12-30-release" / "runtime-per-dataset.csv"
-    )
+    now = read(TABLES / "zbook-2026-12-30-release" / "runtime-per-dataset.csv")
     for table in report(read(TABLES / "thesis-runtime.csv"), now).split("\n\n"):
         assert table in text
-    assert builds(TABLES / "zbook-2026-12-30-release" / "runtime-per-build.csv") in text
+    for name in ("runtime-per-build.csv", "runtime-split-speedups.csv"):
+        assert builds(TABLES / "zbook-2026-12-30-release" / name) in text
 
 
 if __name__ == "__main__":

@@ -42,6 +42,8 @@ BUILDS = {
     "thesis with fixes": "Thesis code with the fix",
     "today release": "Today, release",
     "today safe": "Today, safe",
+    "before": "Before",
+    "after": "After",
 }
 
 #: The methods ``builds`` prints.
@@ -164,22 +166,28 @@ def report(before: Table, after: Table) -> str:
 
 
 def builds(path: Path) -> str:
-    """The Markdown table of the builds in a CSV file, as BSDS500 / MDB-Q."""
+    """The Markdown table of the builds in a CSV file, as BSDS500 / MDB-Q.
+
+    It has a column for each build of :data:`BUILDS` in the file, and a row for each
+    method of :data:`BUILD_METHODS` in it.
+    """
     with path.open(newline="") as handle:
         cells = {
             (row["build"], row["method"]): f"{float(row['BSDS500']):.3f}"
             f" / {float(row['MDB-Q']):.3f}"
             for row in csv.DictReader(handle)
         }
+    columns = [build for build in BUILDS if any(build == b for b, _ in cells)]
     lines = [
-        "| Method | " + " | ".join(BUILDS.values()) + " |",
-        "|---|" + "---:|" * len(BUILDS),
+        "| Method | " + " | ".join(BUILDS[build] for build in columns) + " |",
+        "|---|" + "---:|" * len(columns),
     ]
     lines += [
         f"| {method} | "
-        + " | ".join(cells.get((build, method), "has none") for build in BUILDS)
+        + " | ".join(cells.get((build, method), "has none") for build in columns)
         + " |"
         for method in BUILD_METHODS
+        if any(method == m for _, m in cells)
     ]
     return "\n".join(lines)
 
