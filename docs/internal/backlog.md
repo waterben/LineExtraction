@@ -58,10 +58,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   ([report](../results/reconstruction-benchmark.md#the-cross-check)). In a trial on the
   same scenes, asking the disparity of a match to agree with that of its neighbors gave
   90 % right lines instead of 85 %, and lost about 200 of 3,500 right ones.
-- **The `wheel` target builds no wheel.** `python3 -m tools.ci.targets run wheel`
-  (`.agents/project.toml`) looks for `py_wheel` rules under the C++ roots alone,
-  `libs`, while every wheel is in `//python`, so it finds none. A release is not
-  affected: `tools/release/build.sh` searches `//python` too.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth
@@ -70,10 +66,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   photos of `setup_york_urban.sh` differ from those of
   `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with
   the latter's.
-- **The bindings cannot be built with `--config=release`.**
-  `BAZEL_FLAGS=--config=release` fails for `bindings-env`, since
-  `tools/bazel/python/bridge.py` passes the flags to `bazel query` too, which does
-  not know the config. The reports pass `--compilation_mode=opt` instead.
 - **Update Rerun.** The Python and C++ SDKs are far behind: 0.47.0 was
   released on 2026-12-16. The releases in between change the API; 0.34 removed the
   Python `rerun.recording` module, for one

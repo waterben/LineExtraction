@@ -136,11 +136,13 @@ def test_runs_the_bazel_it_is_given_and_shows_its_errors(
             str(tmp_path / ".venv"),
             "--dest",
             str(tmp_path / "build" / "bindings"),
-            "--config=ci",
+            "--config=release",
         ]
     )
     (command, kwargs), *_ = calls
-    assert command[:3] == ["/opt/bazelisk", "query", "--config=ci"]
+    assert command[:2] == ["/opt/bazelisk", "query"]
+    # `bazel query` refuses a configuration that only `build` defines.
+    assert "--config=release" not in command
     # Bazel's own error, say from a broken BUILD file, reaches the terminal.
     assert "capture_output" not in kwargs
     assert "stderr" not in kwargs

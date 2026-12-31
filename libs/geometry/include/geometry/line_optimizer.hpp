@@ -345,8 +345,11 @@ void run_cppoptlib(Solver& solver,
     stop.gradient_norm = 0;
   }
   stop.num_iterations = static_cast<std::size_t>(iterations);
+  // Minimize evaluates the start itself; value and gradient are given as zero
+  // only so that the state it copies holds no uninitialized numbers.
+  const cppoptlib::function::FunctionState<double, 2> initial(start, 0.0, Eigen::Vector2d::Zero());
   try {
-    static_cast<void>(solver.Minimize(function, cppoptlib::function::FunctionState(start)));
+    static_cast<void>(solver.Minimize(function, initial));
   } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): handled, see below.
     // As with LBFGS++: the best point evaluated so far is the result.
   }
