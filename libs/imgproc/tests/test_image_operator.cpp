@@ -86,13 +86,13 @@ TEST(ImageOperatorTest, Pipeline) {
 }
 
 #ifdef HAVE_OPENCV_PHOTO
-// A color image takes OpenCV's filter for color images, which denoises brightness and color apart.
-TEST(ImageOperatorTest, FastNlMeansDenoisesAColorImageAsColor) {
+// The channels of a color image are denoised together, not as brightness and color.
+TEST(ImageOperatorTest, FastNlMeansDenoisesTheChannelsTogether) {
   cv::Mat img(32, 32, CV_8UC3);
   cv::theRNG().state = 42;
   cv::randu(img, cv::Scalar::all(0), cv::Scalar::all(255));
   cv::Mat expected;
-  cv::fastNlMeansDenoisingColored(img, expected, 10.f, 10.f, 7, 21);
+  cv::fastNlMeansDenoising(img, expected, 10.f, 7, 21);
 
   cv::Mat actual = img.clone();
   lsfm::FastNlMeansOperator(10.f).apply(actual);

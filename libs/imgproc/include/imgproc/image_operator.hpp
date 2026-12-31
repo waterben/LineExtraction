@@ -557,13 +557,11 @@ class FastNlMeansOperator : public ImageOperator {
   virtual ~FastNlMeansOperator() {}
 
   /// @brief Denoise the image with non-local means.
+  ///
+  /// The channels of a color image are compared and averaged together. OpenCV's cv::fastNlMeansDenoisingColored,
+  /// which splits brightness from color first, removed less noise at the same strength.
   /// @param[in,out] img Image to denoise.
-  virtual void apply(cv::Mat& img) {
-    if (img.channels() == 3)
-      cv::fastNlMeansDenoisingColored(img, img, h_, h_, tmpWinSize_, searchWinSize_);
-    else
-      cv::fastNlMeansDenoising(img, img, h_, tmpWinSize_, searchWinSize_);
-  }
+  virtual void apply(cv::Mat& img) { cv::fastNlMeansDenoising(img, img, h_, tmpWinSize_, searchWinSize_); }
 
   using ImageOperator::apply;
   using ImageOperator::name;
