@@ -91,6 +91,8 @@ class Options {
     virtual void set_switch() const = 0;
     virtual bool is_required() const = 0;
     virtual bool has_default() const = 0;
+    /// @brief The default value as --help shows it.
+    /// @return The value as text, empty where an option has none.
     virtual std::string default_text() const { return std::string(); }
     virtual void apply_default() const = 0;
     virtual bool expects_value() const = 0;
@@ -115,6 +117,8 @@ class Options {
     void set_switch() const override { throw options_error("Option --" + long_name + " expects a value"); }
     bool is_required() const override { return required; }
     bool has_default() const override { return has_def; }
+    /// @brief The default string of the option.
+    /// @return The string, empty where the option has no default.
     std::string default_text() const override { return def_value; }
     void apply_default() const override {
       if (has_def) target = def_value;
