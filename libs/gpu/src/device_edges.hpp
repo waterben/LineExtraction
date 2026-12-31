@@ -73,9 +73,11 @@ class DeviceEdges {
   virtual void link(LinkedMap map, cv::Mat& out) = 0;
 
   /// @brief Count the squared magnitudes of the last image as `ThresholdOtsu` does.
+  /// @param lower The magnitude at which the first bin begins.
   /// @param scale The bins per unit of magnitude, positive and finite.
   /// @param single_precision True to compute the bin in `float`, false in `double`.
   /// @param[in,out] bins The counts; the size says how many bins there are, at most `kMaxDeviceBins`.
+  /// @param[out] tops The largest magnitude in each bin, 0 for an empty one.
   virtual void histogram(
       double lower, double scale, bool single_precision, std::vector<std::size_t>& bins, std::vector<int>& tops) = 0;
 
