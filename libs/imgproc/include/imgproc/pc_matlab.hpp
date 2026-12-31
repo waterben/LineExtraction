@@ -41,29 +41,29 @@ namespace lsfm {
 /// @see PCLgf Alternative Log-Gabor implementation
 template <class IT>
 class PCMatlab : public PhaseCongruency<IT, double, double, double, double>, public PhaseCong {
-  double k_;              ///< Noise threshold multiplier.
-  double cutOff_;         ///< Frequency spread weighting cutoff.
-  double g_;              ///< Frequency spread weighting gain.
-  double deviationGain_;  ///< Frequency deviation penalty.
-  double noiseMethod_;    ///< Noise estimation method.
+  double k_;              ///< @brief Noise threshold multiplier.
+  double cutOff_;         ///< @brief Frequency spread weighting cutoff.
+  double g_;              ///< @brief Frequency spread weighting gain.
+  double deviationGain_;  ///< @brief Frequency deviation penalty.
+  double noiseMethod_;    ///< @brief Noise estimation method.
 
-  cv::Mat e_;       ///< Even filter response.
-  cv::Mat ox_;      ///< Odd X component.
-  cv::Mat oy_;      ///< Odd Y component.
-  cv::Mat pc_;      ///< Phase congruency result.
-  cv::Mat energy_;  ///< Local energy.
+  cv::Mat e_;       ///< @brief Even filter response.
+  cv::Mat ox_;      ///< @brief Odd X component.
+  cv::Mat oy_;      ///< @brief Odd Y component.
+  cv::Mat pc_;      ///< @brief Phase congruency result.
+  cv::Mat energy_;  ///< @brief Local energy.
 
-  mutable cv::Mat_<double> odd_;    ///< Cached odd magnitude.
-  mutable cv::Mat_<double> dir_;    ///< Cached direction.
-  mutable cv::Mat_<double> phase_;  ///< Cached phase.
+  mutable cv::Mat_<double> odd_;    ///< @brief Cached odd magnitude.
+  mutable cv::Mat_<double> dir_;    ///< @brief Cached direction.
+  mutable cv::Mat_<double> phase_;  ///< @brief Cached phase.
 
-  mutable bool dir_done_;    ///< Direction computed flag.
-  mutable bool phase_done_;  ///< Phase computed flag.
-  mutable bool odd_done_;    ///< Odd magnitude computed flag.
+  mutable bool dir_done_;    ///< @brief Direction computed flag.
+  mutable bool phase_done_;  ///< @brief Phase computed flag.
+  mutable bool odd_done_;    ///< @brief Odd magnitude computed flag.
 
-  Range<double> energyRange_;  ///< Valid energy range.
-  Range<double> oddRange_;     ///< Valid odd response range.
-  Range<double> evenRange_;    ///< Valid even response range.
+  Range<double> energyRange_;  ///< @brief Valid energy range.
+  Range<double> oddRange_;     ///< @brief Valid odd response range.
+  Range<double> evenRange_;    ///< @brief Valid even response range.
 
   /// @brief Calculate maximum response ranges for normalization.
   void max_response() {
@@ -105,19 +105,31 @@ class PCMatlab : public PhaseCongruency<IT, double, double, double, double>, pub
   }
 
  public:
-  typedef IT img_type;         ///< Input image type.
-  typedef double grad_type;    ///< Gradient type (always double).
-  typedef double mag_type;     ///< Magnitude type.
-  typedef double energy_type;  ///< Energy type.
-  typedef double dir_type;     ///< Direction type.
-  typedef double phase_type;   ///< Phase type.
+  /// @brief Input image type.
+  typedef IT img_type;
+  /// @brief Gradient type (always double).
+  typedef double grad_type;
+  /// @brief Magnitude type.
+  typedef double mag_type;
+  /// @brief Energy type.
+  typedef double energy_type;
+  /// @brief Direction type.
+  typedef double dir_type;
+  /// @brief Phase type.
+  typedef double phase_type;
 
-  typedef Range<IT> IntensityRange;      ///< Intensity value range.
-  typedef Range<double> GradientRange;   ///< Gradient value range.
-  typedef Range<double> MagnitudeRange;  ///< Magnitude value range.
-  typedef Range<double> EnergyRange;     ///< Energy value range.
-  typedef Range<double> DirectionRange;  ///< Direction value range.
-  typedef Range<double> PhaseRange;      ///< Phase value range.
+  /// @brief Intensity value range.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range.
+  typedef Range<double> GradientRange;
+  /// @brief Magnitude value range.
+  typedef Range<double> MagnitudeRange;
+  /// @brief Energy value range.
+  typedef Range<double> EnergyRange;
+  /// @brief Direction value range.
+  typedef Range<double> DirectionRange;
+  /// @brief Phase value range.
+  typedef Range<double> PhaseRange;
 
   /// @brief Construct MATLAB-compatible Phase Congruency detector.
   /// @param nscale Number of filter scales (default: 4).

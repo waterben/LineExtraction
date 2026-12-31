@@ -20,7 +20,6 @@
 #  include <opencv2/core/cuda.hpp>
 
 #  include <chrono>
-#  include <cmath>
 #  include <cstddef>
 #  include <cstdint>
 #  include <cstring>
@@ -122,7 +121,7 @@ struct DeviceLineChains::Impl {
   IntArray<PointRange> ranges{};
   IntArray<FittedRange> segments{};
   cv::cuda::GpuMat packed{};
-  std::vector<int> pixels{};  // of each of the last image's segments, 0 for one without a line
+  std::vector<int> pixels{};  // of each of the last image's segments
 };
 
 DeviceLineChains::DeviceLineChains(int device) : impl_(std::make_unique<Impl>(device)) {}
@@ -224,7 +223,7 @@ LineChains DeviceLineChains::find(const cv::Mat& image,
 
     device.pixels.reserve(out.segments.size());
     for (const FittedRange& segment : out.segments) {
-      device.pixels.push_back(std::isfinite(segment.nx) ? segment.range.end - segment.range.begin : 0);
+      device.pixels.push_back(segment.range.end - segment.range.begin);
     }
   }
   if (times != nullptr) *times = measured;

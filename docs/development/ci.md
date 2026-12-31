@@ -102,6 +102,38 @@ tree. The scheduled runs share a group of their own, and a manual run has one pe
 branch: a push cannot replace either while it waits, and a manual run on
 another branch cannot cancel a manual run on `main`.
 
+## The front end's checks
+
+The front end of `lsfm_analyzer` is TypeScript under
+`python/lsfm_analyzer/web/`, entered at `viewer.ts`, and the one module esbuild
+makes of it is committed under `python/lsfm_analyzer/static/`. `make web` builds it through
+Bazel (`//python/lsfm_analyzer:viewer_bundle`), with the esbuild `MODULE.bazel`
+pins for Linux and macOS, and copies it there.
+
+`make web-check`, in the gate's types step, checks the types with the `tsc`
+`tools/typescript/package.json` pins, which `make setup-deps` installs, builds
+the module, and fails, naming the file, where a script under `static/` differs
+from the build's output, is missing there or has no source.
+
+`make test-browser`, in the gate's tests step, drives the page in Chromium,
+Firefox and WebKit, one after the other, against the real server
+(`python/lsfm_analyzer/tests/test_browser.py`), and the notebook widget in a
+JupyterLab of its own (`python/lsfm_analyzer/tests/test_jupyterlab.py`). It
+builds the bindings and runs the tests with `LSFM_BROWSER_TESTS=1`, the browser
+named by `LSFM_BROWSER`. Before a browser's tests it launches Playwright's
+build of it once, and only where that fails, as on a fresh CI runner, installs
+it with the system packages it needs
+(`playwright install --with-deps <browser>`, which runs `apt` and uses `sudo`
+where the user is not root). Where a browser is usable already, nothing is
+installed. `make test-browser INSTALL_FLAGS=` downloads a missing browser
+without the system packages, and `make test-browser BROWSERS=chromium` runs one
+browser alone. A headless Firefox draws WebGL only with a display, so without
+one its tests run under `xvfb-run`, which the system packages include. The
+tests of a page from a public address run in Chromium alone, which has the
+switches to stand for one. In a plain `pytest` run, such as `make test-py`,
+the browser tests skip; with `LSFM_BROWSER_TESTS=1` a missing browser or
+binding fails them.
+
 ## The slow jobs
 
 A slow job is a job of `ci.yml` beside the gate, named by a `[jobs.<name>]`
@@ -162,13 +194,20 @@ red full run to fix: `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`.
 The `sanitizers` skill (`.agents/skills/sanitizers/SKILL.md`) says how to read
 a finding. `make check` does not include them.
 
-CI runs them only in a full run, in `sanitizers.yml`: on `ci.yml`'s monthly
-cron, by hand, and on a pull request labeled `ci:full`, draft or ready. A
+A large C++ pull request, one that changes more than 500 lines under `libs/`,
+is a reason to run them by hand before the merge. An agent that opens or grows
+one says so and gives the command:
+`gh workflow run sanitizers.yml --ref <branch> -f sanitizer=all`.
+
+CI runs them only in a full run, in `sanitizers.yml`: monthly, on the 1st at
+03:17 UTC, by hand, and on a pull request labeled `ci:full`, draft or ready. A
 person who wants one run dispatches it, naming the choice:
 `gh workflow run sanitizers.yml --ref <branch> -f sanitizer=asan`. The choices
 are `all`, the default, which runs AddressSanitizer and UndefinedBehaviorSanitizer,
 `asan`, `ubsan` and `tsan`; ThreadSanitizer runs only when it is chosen. The
-workflow has no push trigger and no path filter. An agent does not start such a
+workflow has no push trigger and no path filter. It is the one scheduled
+workflow that is turned on here; GitHub disables it after 60 days without
+activity in the repository. An agent does not start such a
 run itself: it proposes the exact command to the person and says what the run
 costs, and the rule is in [AGENTS.md](../../AGENTS.md#commits-pushes-and-pull-requests).
 A pull request labeled `ci:skip` skips it even when it is labeled `ci:full`.
@@ -942,8 +981,7 @@ and maps every target those lists name in `.agents/project.toml`'s
 `test-cpp = "bazel test {BAZEL_FLAGS:} //..."`.
 A new repository gets both from `init --build bazel`, which leaves out the
 `make` module: it writes the template's mapping of every target its
-selection has, and the gate steps its Makefile would have printed
-([Scaffold](scaffold.md#modules)).
+selection has, and the gate steps its Makefile would have printed.
 `lint-shell` reads its scripts from `tools/quality/shell-scripts.txt`, with
 or without a Makefile, and the setup action, the cloud-session setup, the
 bootstrap script, the dev container and the dev image check run every target

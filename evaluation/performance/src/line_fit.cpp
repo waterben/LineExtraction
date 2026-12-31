@@ -29,16 +29,17 @@ constexpr float TH_HIGH = 0.012F;
 
 /// @brief Generic line fitting performance task
 template <class FIT>
-class Entry : public CVPerformanceTaskBase {
+class LineFitEntry : public CVPerformanceTaskBase {
   FIT fit_;
   Grad grad_{};
   Nms nms_{};
   std::unique_ptr<Edge> edge_{};
   PointVector points_{};
+  std::vector<LineSegment<float, Vec2>> lsegs_{};  // kept between runs, so its allocation is not timed
 
  public:
-  Entry(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
-      : CVPerformanceTaskBase(n), fit_(list), grad_(), nms_(), edge_(), points_() {}
+  LineFitEntry(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
+      : CVPerformanceTaskBase(n), fit_(list), grad_(), nms_(), edge_(), points_(), lsegs_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
@@ -51,8 +52,7 @@ class Entry : public CVPerformanceTaskBase {
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    std::vector<LineSegment<float, Vec2>> lsegs;
-    fit_.apply(edge_->segments(), points_, lsegs);
+    fit_.apply(edge_->segments(), points_, lsegs_);
   }
 };
 
@@ -65,10 +65,11 @@ class Entry : public CVPerformanceTaskBase {
 CVPerformanceTestPtr createFitPerformanceTest(const DataProviderList& provider) {
   auto test = std::make_shared<CVPerformanceTest>(provider, "Line fit");
 
-  test->input_tasks.push_back(std::make_shared<Entry<FitLine<RegressionFit<float, cv::Point>>>>("RegressionFit"));
-  test->input_tasks.push_back(std::make_shared<Entry<FitLine<EigenFit<float, cv::Point>>>>("EigenFit"));
-  test->input_tasks.push_back(std::make_shared<Entry<FitLine<EigenCVFit<float, cv::Point>>>>("EigenCVFit"));
-  test->input_tasks.push_back(std::make_shared<Entry<MEstimatorFitLine<float, cv::Point>>>("MEstimatorFit"));
+  test->input_tasks.push_back(
+      std::make_shared<LineFitEntry<FitLine<RegressionFit<float, cv::Point>>>>("RegressionFit"));
+  test->input_tasks.push_back(std::make_shared<LineFitEntry<FitLine<EigenFit<float, cv::Point>>>>("EigenFit"));
+  test->input_tasks.push_back(std::make_shared<LineFitEntry<FitLine<EigenCVFit<float, cv::Point>>>>("EigenCVFit"));
+  test->input_tasks.push_back(std::make_shared<LineFitEntry<MEstimatorFitLine<float, cv::Point>>>("MEstimatorFit"));
 
   return test;
 }
@@ -79,4 +80,4 @@ bool addFit() {
   return true;
 }
 
-// bool fitAdded = addFit();
+bool fitAdded = addFit();

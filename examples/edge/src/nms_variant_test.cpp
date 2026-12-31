@@ -17,6 +17,7 @@
 #include <opencv2/imgproc.hpp>
 #include <opencv2/imgproc/types_c.h>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -48,7 +49,7 @@ void showNMS(const std::string& name, NMS& nms) {
   emapImg.setTo(cv::Vec3b(0, 150, 255), emap == 1);    // orange
   emapImg.setTo(cv::Vec3b(0, 0, 255), emap == 0);      // red
 
-  imshow("nms " + name, emapImg);
+  showImage("nms " + name, emapImg);
 }
 
 int main(int argc, char** argv) {
@@ -107,7 +108,7 @@ int main(int argc, char** argv) {
   fast8_nmsf.processD(sobelfd);
   showNMS("fast8_nmsf dir full", fast8_nmsf);
 
-  waitKey();
+  waitForKey();
 
   sobel.process(src);
   fast4_nmsi.process(sobel);
@@ -131,7 +132,7 @@ int main(int argc, char** argv) {
   fast4_nmsf.processD(sobelfd);
   showNMS("fast4_nmsf dir full", fast4_nmsf);
 
-  waitKey();
+  waitForKey();
 
   sobel.process(src);
   precise8i_nms.process(sobel);
@@ -144,7 +145,7 @@ int main(int argc, char** argv) {
   precise8i_nms.processD(sobeld);
   showNMS("precise8i_nms dir full", precise8i_nms);
 
-  waitKey();
+  waitForKey();
 
   sobelf.process(src);
   precise8l_nms.process(sobelf);
@@ -157,7 +158,7 @@ int main(int argc, char** argv) {
   precise8l_nms.processD(sobelfd);
   showNMS("precise8l_nms dir full", precise8l_nms);
 
-  waitKey();
+  waitForKey();
 
   sobelf.process(src);
   precise8lcv_nms.process(sobelf);
@@ -170,7 +171,7 @@ int main(int argc, char** argv) {
   precise8lcv_nms.processD(sobelfd);
   showNMS("precise8lcv_nms dir full", precise8lcv_nms);
 
-  waitKey();
+  waitForKey();
 
   sobelf.process(src);
   precise8c_nms.process(sobelf);
@@ -183,7 +184,7 @@ int main(int argc, char** argv) {
   precise8c_nms.processD(sobelfd);
   showNMS("precise8c_nms dir full", precise8c_nms);
 
-  waitKey();
+  waitForKey();
 
   sobelf.process(src);
   precise4l_nms.process(sobelf);
@@ -196,7 +197,7 @@ int main(int argc, char** argv) {
   precise4l_nms.processD(sobelfd);
   showNMS("precise4l_nms dir full", precise4l_nms);
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }

@@ -8,11 +8,14 @@ This module exposes the image filter interface hierarchy to Python:
 
 - **Core types**: `Range`, `Value`, `ValueManager`, `FilterData`
 - **Abstract interfaces**: `FilterI`, `GradientI`, `LaplaceI`
-- **Gradient filters**: `SobelGradient`, `ScharrGradient`, `PrewittGradient`
+- **Gradient filters**: `SobelGradient`, `ColorSobelGradient`, `ScharrGradient`, `PrewittGradient`
 - **Laplacian filters**: `LaplaceSimple`, `LoG`, `LaplaceCV`
 - **Extra gradients**: `RCMGradientColor` and `RCMGradient` (robust color morphological gradient), and `SusanGradient` in the separate module `le_imgproc_contrib`, because it wraps third-party code that is not MIT licensed
 - **Image operators**: `NoOp`, `GaussianBlurOperator`, `MedianBlurOperator`, `BlurOperator`, `BilateralOperator`, `FastNlMeansOperator`, `GaussianNoiseOperator`, `UniformNoiseOperator`, `ResizeOperator`, `RotateOperator`, `ScaleOperator`, `TranslateOperator`, `PipelineOperator`
 - **Quadrature filters**: `QuadratureG2`, `QuadratureLGF`, `QuadratureS`, `QuadratureSF`
+- **Display mapping**: `to_display`, any single-channel array to 8 bit, and
+  `direction_to_display`, the gradient direction to 8 bit
+- **Gradient arrows**: `gradient_arrows` and `angle_arrows`, one arrow per block of pixels
 
 Images are passed as NumPy arrays and automatically converted to/from `cv::Mat` via [cvnp](https://github.com/pthom/cvnp) — a Pybind11 type-caster that uses shared memory (zero-copy) for the conversion.
 
@@ -62,7 +65,7 @@ grad = le_imgproc.SobelGradient()
 grad.process(img)
 
 # Access results
-magnitude = grad.magnitude()  # numpy array (int32)
+magnitude = grad.magnitude()  # numpy array (float32)
 direction = grad.direction()  # numpy array (float32)
 gx = grad.gx()  # X-gradient (int16)
 gy = grad.gy()  # Y-gradient (int16)
@@ -78,11 +81,25 @@ results = grad.results()  # {"gx": FilterData, "gy": ..., "mag": ..., "dir": ...
 | Class | Description | Parameters |
 |-------|-------------|------------|
 | `SobelGradient` | Sobel derivative gradient (3x3, 5x5, 7x7) | `grad_kernel_size` |
+| `ColorSobelGradient` | Sobel gradient of all channels of a color image combined | `grad_kernel_size` |
 | `ScharrGradient` | Scharr derivative gradient (3x3, more accurate) | — |
 | `PrewittGradient` | Prewitt derivative gradient (3x3) | — |
-| `le_imgproc_contrib.SusanGradient` | SUSAN edge/corner gradient | `grad_kernel_size`, `grad_susan_t` |
+| `le_imgproc_contrib.SusanGradient` | SUSAN edge/corner gradient | `grad_brightness_th`, `grad_small_kernel`, `grad_max_no` |
 | `RCMGradientColor` | Robust Color Morphological Gradient (3-channel) | `grad_mask_size`, `grad_rejection`, `grad_color_norm` |
 | `RCMGradient` | Robust Morphological Gradient (1-channel) | `grad_mask_size`, `grad_rejection`, `grad_norm_type` |
+
+`ColorSobelGradient` finds an edge between two colors of the same brightness,
+which the gray image does not show. It binds `lsfm::ColorSobelDerivative`, see
+[Color Gradient](../README.md#color-gradient):
+
+```python
+color = np.full((100, 100, 3), 100, np.uint8)
+color[:, 50:] = (100, 60, 178)  # BGR, about the gray value of the left half
+
+grad = le_imgproc.ColorSobelGradient()
+grad.process(color)  # (rows, cols, channels) in, one-channel gradient out
+magnitude = grad.magnitude()
+```
 
 ### Laplacian Operators
 
@@ -103,22 +120,102 @@ results = grad.results()  # {"gx": FilterData, "gy": ..., "mag": ..., "dir": ...
 
 ### Image Operators
 
-| Class | Description | Parameters |
-|-------|-------------|------------|
+An operator takes its parameters when it is constructed.
+
+| Class | Description | Arguments |
+|-------|-------------|-----------|
 | `ImageOperator` | Abstract base class for operators | — |
 | `NoOp` | Identity (pass-through) operator | — |
-| `GaussianBlurOperator` | Gaussian blur | `op_sigma`, `op_kernel_size` |
-| `MedianBlurOperator` | Median blur | `op_kernel_size` |
-| `BlurOperator` | Simple box blur | `op_kernel_size` |
-| `BilateralOperator` | Bilateral edge-preserving filter | `op_d`, `op_sigma_color`, `op_sigma_space` |
-| `FastNlMeansOperator` | Non-local means denoising | `op_h`, `op_template_size`, `op_search_size` |
-| `GaussianNoiseOperator` | Add Gaussian noise | `op_mean`, `op_stddev` |
-| `UniformNoiseOperator` | Add uniform random noise | `op_lower`, `op_upper` |
-| `ResizeOperator` | Resize image | `op_width`, `op_height` |
-| `RotateOperator` | Rotate image around pivot | `op_angle`, `op_pivot_x`, `op_pivot_y` |
-| `ScaleOperator` | Scale image around pivot | `op_scale`, `op_pivot_x`, `op_pivot_y` |
-| `TranslateOperator` | Translate (shift) image | `op_tx`, `op_ty` |
+| `GaussianBlurOperator` | Gaussian blur | `sigma`, `ksize_w`, `ksize_h`, or `kernel_size` alone |
+| `MedianBlurOperator` | Median blur | `ksize` |
+| `BlurOperator` | Simple box blur | `kernel_size` |
+| `BilateralOperator` | Bilateral edge-preserving filter | `d`, `sigma_color`, `sigma_space` |
+| `FastNlMeansOperator` | Non-local means denoising | `h`, `template_window_size`, `search_window_size` |
+| `GaussianNoiseOperator` | Add Gaussian noise | `sigma`, `mean` |
+| `UniformNoiseOperator` | Add uniform random noise | `lower`, `upper` |
+| `ResizeOperator` | Resize image | `width`, `height`, `interpolation` |
+| `RotateOperator` | Rotate image around pivot | `angle`, `pivot_x`, `pivot_y`, `interpolation` |
+| `ScaleOperator` | Scale image around pivot | `scale`, `pivot_x`, `pivot_y`, `interpolation` |
+| `TranslateOperator` | Translate (shift) image | `dx`, `dy`, `interpolation` |
 | `PipelineOperator` | Chain multiple operators sequentially | — |
+
+## Display Mapping
+
+`to_display(array)` maps a data layer, such as a gradient or a segment map, to
+8 bit so that it can be shown as a gray image:
+
+```python
+image, lowest, highest = le_imgproc.to_display(grad.magnitude())
+```
+
+`image` is a new `uint8` array of the same size, in which 0 stands for `lowest`
+and 255 for `highest`, linearly in between. The array has one channel of
+`uint8`, `int8`, `uint16`, `int16`, `int32`, `float32` or `float64`; another
+type or shape, or an empty array, raises a `ValueError`.
+
+- A constant array becomes all 0, and `lowest` equals `highest`.
+- NaN and infinity do not count for the range. NaN and `-inf` become 0, `+inf`
+  becomes 255. An array without a finite value has the range `(0, 0)`.
+
+## Direction for Display
+
+`direction_to_display(gx, gy)` gives what `to_display` gives of the direction
+`atan2(gy, gx)` in radians, pixel for pixel and with the same range, without
+computing that `float64` array first
+([how](../../../docs/concepts/direction-display.md)):
+
+```python
+image, lowest, highest = le_imgproc.direction_to_display(grad.gx(), grad.gy())
+```
+
+`gx` and `gy` are `int16` arrays of one size with one channel, as the Sobel,
+Scharr and Prewitt gradients of 8 bit images give them; another type or size, or
+an empty array, raises a `ValueError`. It releases the interpreter lock and uses
+OpenCV's threads.
+
+## Gradient Arrows
+
+`gradient_arrows(gx, gy, magnitude, cell, threshold, scaled)` gives one arrow
+per block of `cell` x `cell` pixels, along the block's mean gradient:
+
+```python
+grad = le_imgproc.SobelGradient()
+grad.process(img)
+arrows = le_imgproc.gradient_arrows(
+    grad.gx(), grad.gy(), grad.magnitude(), cell=8, threshold=10, scaled=True
+)  # float32 (n, 4): x1, y1, x2, y2
+```
+
+Pixel (x, y) is centered at (x, y). A block cut by the right or lower border
+averages the pixels it has. It is kept if its mean magnitude is above the
+threshold and its mean gradient is not zero. The arrow runs from center - v to
+center + v, pointing from dark to bright; v is the mean gradient over the largest
+mean-gradient length of all blocks, or over its own length with `scaled=False`,
+times `cell / 2`. The three arrays have one size and one channel of `int16`,
+`int32`, `float32` or `float64`; another type or size, or a cell below 1, raises
+a `ValueError`.
+
+`angle_arrows(angle, weight, cell, threshold, scaled)` does the same for an
+angle of each pixel, such as the phase of a quadrature filter:
+
+```python
+quad = le_imgproc.QuadratureG2()
+quad.process(img)
+arrows = le_imgproc.angle_arrows(
+    quad.phase(), quad.energy(), cell=8, threshold=10, scaled=True
+)
+```
+
+A block's angle is that of the sum of its pixels' unit vectors, each weighted by
+its weight, so angles on both sides of a full turn do not cancel. The mean weight
+takes the place of the magnitude for the threshold and of the gradient's length
+for the arrow's. An angle of 0 points right, pi / 2 down. `angle` is `float32` or
+`float64`, `weight` at least 0.
+
+`gradient_arrows`, `angle_arrows` and `process` of the Sobel, color Sobel, Scharr
+and Prewitt gradients release the Python interpreter lock while they work, so other
+threads keep running. Do not change the arrays or use the same gradient object from
+another thread meanwhile.
 
 ## Type Presets
 
@@ -174,12 +271,24 @@ grad = le_imgproc.SobelGradient()
 
 # List all parameters
 params = grad.values()  # dict {name: Value}
+texts = grad.descriptions()  # dict {name: str}, with the same keys
 
 # Get/set specific parameter
 grad.set_int("grad_kernel_size", 5)
 val = grad.get_value("grad_kernel_size")
 print(val.get_int())  # 5
+
+# Read a value without knowing its type beforehand
+print(val.type_name)  # int
+print(val.value)  # 5, a plain Python int
 ```
+
+A `Value` has two read-only properties. `type_name` is `"float"`, `"int"`,
+`"bool"`, `"str"`, or `"none"` for an unset value. `value` is the content as a
+plain Python `float`, `int`, `bool` or `str`, and `None` for an unset value. The
+typed getters such as `get_int()` raise if the value holds another type.
+
+Reading a name that is not registered raises a `KeyError`. Setting one is ignored.
 
 ## Build & Test
 
@@ -202,7 +311,6 @@ bazel test //libs/imgproc/python/...
 ```
 python/
 ├── src/
-│   ├── ndarray_converter.hpp        # cv::Mat <-> numpy type caster
 │   ├── filter_binding.hpp           # Binding function declarations
 │   ├── filter_binding.cpp           # Core types + gradient bindings
 │   ├── laplace_binding.cpp          # Laplacian filter bindings
@@ -225,7 +333,7 @@ python/
 
 - **`project_pybind_library`** (`imgproc_python_pybind`): Reusable C++ binding code linked by other modules
 - **`project_pybind_module`** (`le_imgproc`): The actual Python extension (`.so`)
-- **Trampoline classes**: Enable Python subclassing of `FilterI`, `GradientI`, `LaplaceI`
+- **Trampoline classes**: Enable Python subclassing of `FilterI`, `GradientI`, `LaplaceI`. Call `super().__init__()` and override methods under their Python names, such as `magnitude_range`
 - **Zero-copy conversion**: Uses `cvnp` for bidirectional `cv::Mat` ↔ numpy conversion
 - **Preset templates**: Each concrete class is instantiated for multiple type combinations
 

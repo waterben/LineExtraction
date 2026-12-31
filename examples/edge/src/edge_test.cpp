@@ -16,6 +16,7 @@
 #include <imgproc/image_operator.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -76,7 +77,7 @@ void showEdge(EDGE& edge, const cv::Mat& src, const std::string& name, bool circ
     }
   });
 
-  imshow("edge " + name, edgeImg);
+  showImage("edge " + name, edgeImg);
 }
 
 
@@ -96,7 +97,7 @@ int main(int argc, char** argv) {
   //  noise.apply(src);
   GaussianBlur(src, src, cv::Size(5, 5), 0.6);
 
-  imshow("img", src);
+  showImage("img", src);
 
   float th_low = 0.004f, th_high = 0.012f;
   DerivativeGradient<uchar, short, int, float, SobelDerivative, QuadraticMagnitude> sobel;
@@ -132,7 +133,7 @@ int main(int argc, char** argv) {
   testEdge(sobel, nms, patternc, "patternc");
   showEdge(patternc, src, "patternc");
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }

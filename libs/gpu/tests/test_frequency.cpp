@@ -565,6 +565,8 @@ TEST(SwitchedPhaseCongruency, ABadSpecIsRefused) {
     spec = pc_spec(kind);
     spec.scales = 0;
     refused(spec);
+    spec.scales = 17;
+    refused(spec);
     refused(pc_spec(kind, std::numeric_limits<double>::quiet_NaN()));
     refused(pc_spec(kind, std::numeric_limits<double>::infinity()));
     // Negative values other than -1 and -2 mean nothing.

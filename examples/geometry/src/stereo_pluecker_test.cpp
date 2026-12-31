@@ -13,6 +13,8 @@
 #include <geometry/stereocv.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <iostream>
 #include <map>
@@ -170,7 +172,8 @@ cv::Mat drawGeometry(const vector<LineSegment2<FT>>& edges1L,
   return ret;
 }
 
-int main() {
+int main(int /*argc*/, char** argv) {
+  lsfm::TestImages::init(argv[0]);
   // camera parameters
   Vec3<FT> originL(-1, 0, 10);
   Vec3<FT> originR(1, 0, 10);
@@ -309,8 +312,8 @@ int main() {
     stereoP.triangulate(resLLSP, resRLSP, lineSegmentsP);
     camLP.project(lineSegmentsP, resbLLSP);
     camRP.project(lineSegmentsP, resbRLSP);
-    //   imshow("Pluecker segments", drawGeometry(resLLSP, resRLSP, resbLLSP, resbRLSP,img));
-    imshow("Pluecker segments", drawGeometry(resbLLSP, img));
+    //   showImage("Pluecker segments", drawGeometry(resLLSP, resRLSP, resbLLSP, resbRLSP,img));
+    showImage("Pluecker segments", drawGeometry(resbLLSP, img));
     FT ssdL = 0, ssdR = 0, ssd3 = 0;
     for (size_t i = 0; i != resLLSP.size(); ++i) {
       ssdL += resbLLSP[i].error(resLLSP[i]);
@@ -322,9 +325,9 @@ int main() {
       cout << "Pluecker, segments - ssd3: " << ssd3 << ", ssd L: " << ssdL << ", ssd R: " << ssdR << endl;
 
 #ifdef WIN32
-    key = cv::waitKey();
+    key = waitForKey();
 #else
-    key = cv::waitKey() % 256;
+    key = waitForKey() % 256;
 #endif
   }
 

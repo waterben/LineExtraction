@@ -4,49 +4,31 @@ High-level intuitive parameter tuning for LSD detectors.
 
 [← Back to Line Analyzer](../../README.md)
 
-## Overview
-
-Provides high-level detector parameter tuning via 4 percentage sliders and 2 adaptive factors. Translates intuitive settings into concrete detector parameters via [`DetectorProfile`](../../../../libs/algorithm/README.md#detectorprofile) from `libs/algorithm`, eliminating the need to understand individual low-level parameters.
-
 ## How It Works
 
-The 4 sliders are mapped to detector-specific parameters through linear interpolation. For example, for LSD FGioi:
+With all sliders at 50%, a detector gets its "Balanced" preset. From there, each slider moves its detector-specific parameters toward one value at 0% and another one at 100%. For example, for LSD CC:
 
 ```
-  Slider:       0% ──────── 50% ──────── 100%
-              │                          │
-  Detail:     quant_error  3.0 ──────── 0.5   (inverted: more detail = stricter)
-  Gap tol:    max_gap      1   ──────── 20    (more tolerance = larger gaps)
-  Min length: min_length   30  ──────── 3     (inverted: higher slider = shorter OK)
-  Precision:  refine       0   ──────── 1     (0=off, 1=on)
+  Slider:                             0% ──── 50% ──── 100%
+  Detail:     nms_th_high            0.20    0.158    0.041   (more detail = lower thresholds)
+  Gap tol:    edge_max_gap           0       5        10      (more tolerance = larger gaps)
+  Min length: edge_min_pixels        5       28       56      (higher = short edges are dropped)
+  Precision:  split_error_distance   6       3.25     1       (higher = closer to the edge)
 ```
 
-The adaptive factors (Contrast, Noise) multiply threshold-like parameters so the same slider position adapts to different image characteristics.
+The adaptive factors (Contrast, Noise) multiply threshold-like parameters so the same slider position adapts to different image characteristics. The mapping is [`DetectorProfile`](../../../../libs/algorithm/README.md#detectorprofile) of `libs/algorithm`.
 
-## Profile Sliders (0–100%)
+<!-- help:include ../../../../resources/help/profile-sliders.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [profile-sliders.md](../../../../resources/help/profile-sliders.md).
+<!-- help:end-ignore -->
 
-| Slider | Description | Default |
-|------|-------------|---------|
-| **Detail** | Detection granularity. Higher → more segments including fine features | 50% |
-| **Gap Tolerance** | How tolerant the detector is of gaps in edge chains | 50% |
-| **Min Length** | Minimum segment length. Higher → discard shorter segments | 50% |
-| **Precision** | Sub-pixel precision emphasis. Higher → tighter fitting tolerances | 50% |
+<!-- help:include ../../../../resources/help/image-properties.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [image-properties.md](../../../../resources/help/image-properties.md).
+<!-- help:end-ignore -->
 
-## Adaptive Factors
-
-| Factor | Description | Default |
-|--------|-------------|---------|
-| **Contrast** | Multiplier for contrast-dependent thresholds. > 1 raises, < 1 lowers | 1.0 |
-| **Noise** | Multiplier for noise-related thresholds. Increase for noisy images | 1.0 |
-
-## Image Properties (auto-updated)
-
-Displays computed image characteristics when an image is loaded:
-
-- **Contrast** — Michelson contrast of the source image
-- **Noise Level** — Estimated noise standard deviation
-- **Edge Density** — Fraction of edge pixels relative to total pixels
-- **Dynamic Range** — Ratio of usable intensity range to theoretical maximum
+The panel shows the properties of the loaded image.
 
 ## Buttons
 
@@ -78,7 +60,7 @@ Displays computed image characteristics when an image is loaded:
 2. **Open the Detector Profile panel.**
 3. **Drag the sliders** (Detail, Gap Tolerance, Min Length, Precision) to desired positions (0–100%).
 4. **Adjust adaptive factors** (Contrast, Noise) if the image has unusual characteristics:
-   - Set *Contrast Factor* > 1 for low-contrast images (raises detection thresholds).
+   - Set *Contrast Factor* < 1 for low-contrast images (lowers detection thresholds, as their edges are weak).
    - Set *Noise Factor* > 1 for noisy images (raises noise-related thresholds).
 5. **Click "Apply to Detector"** and **"Process"** to see the effect.
 6. **Repeat** until the visual result is satisfactory.
@@ -104,7 +86,7 @@ Quickly tune detector parameters without understanding the low-level options. Re
 
 LSD CC, LSD CP, LSD Burns, LSD FBW, LSD FGioi, LSD EDLZ, LSD EL, LSD EP, LSD HoughP.
 
-Variant detectors (e.g., LSD EL QFSt Odd, LSD EL SUSAN) share the base detector's profile mapping.
+Variant detectors (e.g., LSD EL QFSt Odd, LSD EL SUSAN) share the base detector's profile mapping, scaled so that 50% on every slider gives the variant its own "Balanced" preset.
 
 See the [Algorithm Library documentation](../../../../libs/algorithm/README.md#detectorprofile) for the full slider-to-parameter mapping tables for all 9 detectors.
 

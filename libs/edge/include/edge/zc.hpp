@@ -65,25 +65,45 @@ namespace lsfm {
 //     -pi/8 to -3pi/8 = 1 up right
 
 
+/// @brief Linear index type for image pixels.
 typedef size_t index_type;
+/// @brief Vector of linear indices.
 typedef std::vector<index_type> IndexVector;
 
 
+/// @brief Tell whether a Laplacian value counts as zero.
+///
+/// @tparam T Value type
+/// @param v Value to test
+/// @return True if the value is exactly zero
 template <class T>
 inline bool eps_zero(T v) {
   // return std::abs(v) < 2;
   return v == 0;
 }
 
+/// @brief Tell whether a float Laplacian value counts as zero.
+///
+/// @param v Value to test
+/// @return True if the magnitude of the value is below 0.001
 inline bool eps_zero(float v) { return std::abs(v) < 0.001f; }
 
+/// @brief Tell whether a double Laplacian value counts as zero.
+///
+/// @param v Value to test
+/// @return True if the magnitude of the value is below 0.001
 inline bool eps_zero(double v) { return std::abs(v) < 0.001; }
 
 /// @brief No-op nearest crossing check (does nothing).
 /// @tparam LT Laplacian element type
 template <class LT>
 struct NCC_NONE {
-  /// @brief No-op test (never swaps indices).
+  /// @brief Leave the two indices as they are.
+  ///
+  /// @param idx1 Index of the first pixel of the crossing
+  /// @param idx2 Index of the second pixel of the crossing
+  /// @param l1 Laplacian at the first pixel
+  /// @param l2 Laplacian at the second pixel
   static inline void test(size_t& idx1, size_t& idx2, LT l1, LT l2) {
     static_cast<void>(idx1);
     static_cast<void>(idx2);
@@ -97,6 +117,12 @@ struct NCC_NONE {
 /// @tparam LT Laplacian element type
 template <class LT>
 struct NCC_BASIC {
+  /// @brief Order the two indices so that the first is the pixel closer to zero.
+  ///
+  /// @param idx1 Index of the first pixel of the crossing, swapped with idx2 if its value is farther from zero
+  /// @param idx2 Index of the second pixel of the crossing
+  /// @param l1 Laplacian at idx1
+  /// @param l2 Laplacian at idx2
   static inline void test(size_t& idx1, size_t& idx2, LT l1, LT l2) {
     if (std::abs(l1) > std::abs(l2)) std::swap(idx1, idx2);
   }
@@ -110,7 +136,13 @@ struct NCC_BASIC {
 /// @tparam DT Direction/gradient element type
 template <class LT, class DT>
 struct EZCMap8 {
+  /// @brief Number of directions of the direction map.
   static constexpr int NUM_DIR = 8;
+  /// @brief Quantize a normalized gradient into one of 8 directions.
+  ///
+  /// @param dmap Output direction, 0 to 7
+  /// @param xs Normalized gradient in x direction
+  /// @param ys Normalized gradient in y direction
   static inline void map(char& dmap, DT xs, DT ys) {
     // we are within +-pi/8 at x
     if (std::abs(xs) > static_cast<DT>(0.923879533)) {
@@ -126,6 +158,11 @@ struct EZCMap8 {
     }
   }
 
+  /// @brief Quantize a gradient that is not normalized into one of 8 directions.
+  ///
+  /// @param dmap Output direction, 0 to 7
+  /// @param xs Step of the Laplacian in x direction
+  /// @param ys Step of the Laplacian in y direction
   static inline void mapDiff(char& dmap, LT xs, LT ys) {
     if (xs == 0) {
       dmap = (ys > 0 ? 4 : 0);
@@ -155,6 +192,9 @@ struct EZCMap8 {
       FastZC8<LT,DT>::process(l,low,high,seeds,dmap);
   }*/
 
+  /// @brief Get the identifier of this quantizer, used in operator names.
+  ///
+  /// @return '8'
   static inline char type() { return '8'; }
 };
 
@@ -165,8 +205,14 @@ struct EZCMap8 {
 /// @tparam DT Direction/gradient element type
 template <class LT, class DT>
 struct EZCMap4 {
+  /// @brief Number of directions of the direction map.
   static constexpr int NUM_DIR = 4;
 
+  /// @brief Quantize a normalized gradient into one of 4 directions.
+  ///
+  /// @param dmap Output direction, 0 to 3
+  /// @param xs Normalized gradient in x direction
+  /// @param ys Normalized gradient in y direction
   static inline void map(char& dmap, DT xs, DT ys) {
     // we are within +-pi/8 at x
     if (std::abs(xs) > static_cast<DT>(0.923879533)) {
@@ -179,6 +225,11 @@ struct EZCMap4 {
     }
   }
 
+  /// @brief Quantize a gradient that is not normalized into one of 4 directions.
+  ///
+  /// @param dmap Output direction, 0 to 3
+  /// @param xs Step of the Laplacian in x direction
+  /// @param ys Step of the Laplacian in y direction
   static inline void mapDiff(char& dmap, LT xs, LT ys) {
     if (xs == 0) {
       dmap = 0;
@@ -206,6 +257,9 @@ struct EZCMap4 {
       FastZC4<LT,DT>::process(l,low,high,seeds,dmap);
   }*/
 
+  /// @brief Get the identifier of this quantizer, used in operator names.
+  ///
+  /// @return '4'
   static inline char type() { return '4'; }
 };
 
@@ -439,9 +493,25 @@ template <class GT,
           template <class, class> class Interpolate = LinearInterpolator,
           template <class, class> class P = Polar>
 struct PreciseZC {
+  /// @brief Number of directions of the direction map.
   static constexpr int NUM_DIR = EM<LT, FT>::NUM_DIR;
 
-  // compute zero crossing by given derivative maps and laplacian map
+  /// @brief Find the zero crossings of a Laplacian along the gradient.
+  ///
+  /// A pixel is marked if the Laplacian one pixel along the gradient, interpolated, has the opposite sign of the
+  /// Laplacian at the pixel, neither counts as zero, and the step between the two exceeds the lower threshold. It
+  /// becomes a seed if the step exceeds the upper one. A pixel with a zero gradient is skipped. Scalar thresholds
+  /// are swapped if low is the larger one; per-pixel thresholds are used as they are.
+  ///
+  /// @param gx Gradient in x direction, continuous, type GT
+  /// @param gy Gradient in y direction, continuous, type GT
+  /// @param l Laplacian, continuous, type LT
+  /// @param low Lower threshold, one value or a map of type LT
+  /// @param high Upper threshold, one value or a map of type LT
+  /// @param seeds Output indices of the seed pixels
+  /// @param dmap Output direction map (CV_8S), -1 where there is no edge
+  /// @param border Width of the border that is skipped
+  /// @{
   static void process(const cv::Mat& gx,
                       const cv::Mat& gy,
                       const cv::Mat& l,
@@ -495,7 +565,6 @@ struct PreciseZC {
     }
   }
 
-  // compute zero crossing by given derivative maps and laplacian map
   static void process(const cv::Mat& gx,
                       const cv::Mat& gy,
                       const cv::Mat& l,
@@ -548,8 +617,24 @@ struct PreciseZC {
       }
     }
   }
+  /// @}
 
-  // compute zero crossing by given derivative maps and laplacian map (normalized gradient)
+  /// @brief Find the zero crossings of a Laplacian along a gradient that is already normalized.
+  ///
+  /// A pixel is marked if the Laplacian one pixel along the gradient, interpolated, has the opposite sign of the
+  /// Laplacian at the pixel, neither counts as zero, and the step between the two exceeds the lower threshold. It
+  /// becomes a seed if the step exceeds the upper one. Scalar thresholds are swapped if low is the larger one;
+  /// per-pixel thresholds are used as they are.
+  ///
+  /// @param gx Gradient of length 1 in x direction, continuous, type FT
+  /// @param gy Gradient of length 1 in y direction, continuous, type FT
+  /// @param l Laplacian, continuous, type LT
+  /// @param low Lower threshold, one value or a map of type LT
+  /// @param high Upper threshold, one value or a map of type LT
+  /// @param seeds Output indices of the seed pixels
+  /// @param dmap Output direction map (CV_8S), -1 where there is no edge
+  /// @param border Width of the border that is skipped
+  /// @{
   static void processN(const cv::Mat& gx,
                        const cv::Mat& gy,
                        const cv::Mat& l,
@@ -598,7 +683,6 @@ struct PreciseZC {
     }
   }
 
-  // compute zero crossing by given derivative maps and laplacian map (normalized gradient)
   static void processN(const cv::Mat& gx,
                        const cv::Mat& gy,
                        const cv::Mat& l,
@@ -645,8 +729,23 @@ struct PreciseZC {
       }
     }
   }
+  /// @}
 
-  // compute zero crossing by given direction map and laplacian map
+  /// @brief Find the zero crossings of a Laplacian along the gradient direction given by its angle.
+  ///
+  /// The angles are scaled to a range 2 pi wide, so only the width of [r_low, r_high] matters, turned into unit
+  /// vectors and handed to processN().
+  ///
+  /// @param dir Direction angle of the gradient per pixel, continuous
+  /// @param l Laplacian, continuous, type LT
+  /// @param low Lower threshold, one value or a map of type LT
+  /// @param high Upper threshold, one value or a map of type LT
+  /// @param r_low Lower end of the direction range
+  /// @param r_high Upper end of the direction range
+  /// @param seeds Output indices of the seed pixels
+  /// @param dmap Output direction map (CV_8S), -1 where there is no edge
+  /// @param border Width of the border that is skipped
+  /// @{
   static void process(const cv::Mat& dir,
                       const cv::Mat& l,
                       LT low,
@@ -667,7 +766,6 @@ struct PreciseZC {
     processN(gxf, gyf, l, low, high, seeds, dmap, border);
   }
 
-  // compute zero crossing by given direction map and laplacian map
   static void process(const cv::Mat& dir,
                       const cv::Mat& l,
                       const cv::Mat& low,
@@ -687,7 +785,17 @@ struct PreciseZC {
     P<FT, FT>::polar2Cart(dirf, gxf, gyf);
     processN(gxf, gyf, l, low, high, seeds, dmap, border);
   }
+  /// @}
 
+  /// @brief Find the zero crossings of a Laplacian without gradient information, with zc_base().
+  ///
+  /// @param l Laplacian, continuous, type LT
+  /// @param low Lower threshold, one value or a map of type LT
+  /// @param high Upper threshold, one value or a map of type LT
+  /// @param seeds Output indices of the seed pixels
+  /// @param dmap Output direction map (CV_8S), negative where there is no edge
+  /// @param border Width of the border that is skipped
+  /// @{
   static void process(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dmap, int border = 2) {
     zc_base<LT, FT, NCC, EM>(l, low, high, seeds, dmap, border);
   }
@@ -696,7 +804,11 @@ struct PreciseZC {
       const cv::Mat& l, const cv::Mat& low, const cv::Mat& high, IndexVector& seeds, cv::Mat& dmap, int border = 2) {
     zc_base<LT, FT, NCC, EM>(l, low, high, seeds, dmap, border);
   }
+  /// @}
 
+  /// @brief Get the name of this implementation.
+  ///
+  /// @return "PreciseZC" followed by the number of directions
   static inline std::string name() { return std::string("PreciseZC") + EM<LT, FT>::type(); }
 };
 
@@ -719,9 +831,25 @@ template <class GT,
           template <class, class> class EM = EZCMap8,
           template <class, class> class P = Polar>
 struct FastZC {
+  /// @brief Number of directions of the direction map.
   static constexpr int NUM_DIR = EM<LT, FT>::NUM_DIR;
 
-  // compute zero crossing by given derivative maps and laplacian map
+  /// @brief Find the zero crossings of a Laplacian along the gradient.
+  ///
+  /// A pixel is marked if the Laplacian at the neighbor the gradient points to has the opposite sign of the
+  /// Laplacian at the pixel, neither counts as zero, and the step between the two exceeds the lower threshold. It
+  /// becomes a seed if the step exceeds the upper one. A pixel with a zero gradient is skipped. Scalar thresholds
+  /// are swapped if low is the larger one; per-pixel thresholds are used as they are.
+  ///
+  /// @param gx Gradient in x direction, continuous, type GT
+  /// @param gy Gradient in y direction, continuous, type GT
+  /// @param l Laplacian, continuous, type LT
+  /// @param low Lower threshold, one value or a map of type LT
+  /// @param high Upper threshold, one value or a map of type LT
+  /// @param seeds Output indices of the seed pixels
+  /// @param dmap Output direction map (CV_8S), -1 where there is no edge
+  /// @param border Width of the border that is skipped
+  /// @{
   static void process(const cv::Mat& gx,
                       const cv::Mat& gy,
                       const cv::Mat& l,
@@ -773,7 +901,6 @@ struct FastZC {
     }
   }
 
-  // compute zero crossing by given derivative maps and laplacian map
   static void process(const cv::Mat& gx,
                       const cv::Mat& gy,
                       const cv::Mat& l,
@@ -824,8 +951,24 @@ struct FastZC {
       }
     }
   }
+  /// @}
 
-  // compute zero crossing by given derivative maps and laplacian map (normalized gradient)
+  /// @brief Find the zero crossings of a Laplacian along a gradient that is already normalized.
+  ///
+  /// A pixel is marked if the Laplacian at the neighbor the gradient points to has the opposite sign of the
+  /// Laplacian at the pixel, neither counts as zero, and the step between the two exceeds the lower threshold. It
+  /// becomes a seed if the step exceeds the upper one. Scalar thresholds are swapped if low is the larger one;
+  /// per-pixel thresholds are used as they are.
+  ///
+  /// @param gx Gradient of length 1 in x direction, continuous, type FT
+  /// @param gy Gradient of length 1 in y direction, continuous, type FT
+  /// @param l Laplacian, continuous, type LT
+  /// @param low Lower threshold, one value or a map of type LT
+  /// @param high Upper threshold, one value or a map of type LT
+  /// @param seeds Output indices of the seed pixels
+  /// @param dmap Output direction map (CV_8S), -1 where there is no edge
+  /// @param border Width of the border that is skipped
+  /// @{
   static void processN(const cv::Mat& gx,
                        const cv::Mat& gy,
                        const cv::Mat& l,
@@ -873,7 +1016,6 @@ struct FastZC {
     }
   }
 
-  // compute zero crossing by given derivative maps and laplacian map (normalized gradient)
   static void processN(const cv::Mat& gx,
                        const cv::Mat& gy,
                        const cv::Mat& l,
@@ -920,8 +1062,23 @@ struct FastZC {
       }
     }
   }
+  /// @}
 
-  // compute zero crossing by given direction map and laplacian map
+  /// @brief Find the zero crossings of a Laplacian along the gradient direction given by its angle.
+  ///
+  /// The angles are scaled to a range 2 pi wide, so only the width of [r_low, r_high] matters, turned into unit
+  /// vectors and handed to processN().
+  ///
+  /// @param dir Direction angle of the gradient per pixel, continuous
+  /// @param l Laplacian, continuous, type LT
+  /// @param low Lower threshold, one value or a map of type LT
+  /// @param high Upper threshold, one value or a map of type LT
+  /// @param r_low Lower end of the direction range
+  /// @param r_high Upper end of the direction range
+  /// @param seeds Output indices of the seed pixels
+  /// @param dmap Output direction map (CV_8S), -1 where there is no edge
+  /// @param border Width of the border that is skipped
+  /// @{
   static void process(const cv::Mat& dir,
                       const cv::Mat& l,
                       LT low,
@@ -942,7 +1099,6 @@ struct FastZC {
     processN(gxf, gyf, l, low, high, seeds, dmap, border);
   }
 
-  // compute zero crossing by given direction map and laplacian map
   static void process(const cv::Mat& dir,
                       const cv::Mat& l,
                       const cv::Mat& low,
@@ -962,7 +1118,17 @@ struct FastZC {
     P<FT, FT>::polar2Cart(dirf, gxf, gyf);
     processN(gxf, gyf, l, low, high, seeds, dmap, border);
   }
+  /// @}
 
+  /// @brief Find the zero crossings of a Laplacian without gradient information, with zc_base().
+  ///
+  /// @param l Laplacian, continuous, type LT
+  /// @param low Lower threshold, one value or a map of type LT
+  /// @param high Upper threshold, one value or a map of type LT
+  /// @param seeds Output indices of the seed pixels
+  /// @param dmap Output direction map (CV_8S), negative where there is no edge
+  /// @param border Width of the border that is skipped
+  /// @{
   static void process(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dmap, int border = 2) {
     zc_base<LT, FT, NCC, EM>(l, low, high, seeds, dmap, border);
   }
@@ -971,7 +1137,11 @@ struct FastZC {
       const cv::Mat& l, const cv::Mat& low, const cv::Mat& high, IndexVector& seeds, cv::Mat& dmap, int border = 2) {
     zc_base<LT, FT, NCC, EM>(l, low, high, seeds, dmap, border);
   }
+  /// @}
 
+  /// @brief Get the name of this implementation.
+  ///
+  /// @return "FastZC" followed by the number of directions
   static inline std::string name() { return std::string("FastZC") + EM<LT, FT>::type(); }
 };
 
@@ -994,11 +1164,20 @@ class ZeroCrossing : public ValueManager {
   int border_;
 
  public:
+  /// @brief Gradient element type.
   typedef GT grad_type;
+  /// @brief Laplacian element type.
   typedef LT lapalce_type;
+  /// @brief Direction angle type.
   typedef DT dir_type;
+  /// @brief NUM_DIR of the zero-crossing implementation.
   static constexpr int NUM_DIR = ZC::NUM_DIR;
 
+  /// @brief Construct the detector and register its parameters.
+  ///
+  /// @param low Lower threshold, a fraction of the response range of the source passed to process()
+  /// @param high Upper threshold, on the same scale
+  /// @param border Width of the border that is skipped
   ZeroCrossing(double low = 0.004, double high = 0.012, int border = 2)
       : dmap_(), seeds_(), th_low_(low), th_high_(high), border_(border) {
     this->add("nms_th_low", std::bind(&ZeroCrossing<GT, LT, DT, ZC>::valueThresholdLow, this, std::placeholders::_1),
@@ -1009,42 +1188,90 @@ class ZeroCrossing : public ValueManager {
               "Border that is skipped for ZC.");
   }
 
+  /// @brief Get or set the lower threshold via value interface.
+  ///
+  /// @param t Value object with the new threshold; Value::NAV() only reads
+  /// @return The lower threshold, after the change if one was made
   Value valueThresholdLow(const Value& t = Value::NAV()) {
     if (t.type()) thresholdLow(t.getDouble());
     return th_low_;
   }
 
+  /// @brief Get the lower threshold.
+  ///
+  /// @return Fraction of the response range
   double thresholdLow() const { return th_low_; }
 
+  /// @brief Set the lower threshold.
+  ///
+  /// @param t Fraction of the response range
   void thresholdLow(double t) { th_low_ = t; }
 
+  /// @brief Get or set the upper threshold via value interface.
+  ///
+  /// @param t Value object with the new threshold; Value::NAV() only reads
+  /// @return The upper threshold, after the change if one was made
   Value valueThresholdHigh(const Value& t = Value::NAV()) {
     if (t.type()) thresholdHigh(t.getDouble());
     return th_high_;
   }
 
+  /// @brief Get the upper threshold.
+  ///
+  /// @return Fraction of the response range
   double thresholdHigh() const { return th_high_; }
 
+  /// @brief Set the upper threshold.
+  ///
+  /// @param t Fraction of the response range
   void thresholdHigh(double t) { th_high_ = t; }
 
+  /// @brief Set both thresholds.
+  ///
+  /// @param low Lower threshold, a fraction of the response range
+  /// @param high Upper threshold, on the same scale
   void threshold(double low, double high) {
     th_low_ = low;
     th_high_ = high;
   }
 
+  /// @brief Get or set the border width via value interface.
+  ///
+  /// @param b Value object with the new width; Value::NAV() only reads
+  /// @return The border width, after the change if one was made
   Value valueBorder(const Value& b = Value::NAV()) {
     if (b.type()) border(b.getInt());
     return border_;
   }
 
+  /// @brief Get the border width.
+  ///
+  /// @return Width of the border that is skipped
   int border() const { return border_; }
 
+  /// @brief Set the border width.
+  ///
+  /// @param b Width of the border that is skipped; the implementation raises it to its minimum
   void border(int b) { border_ = b; }
 
+  /// @brief Get the direction map of the last run.
+  ///
+  /// @return Direction map (CV_8S), negative where there is no edge
   inline const cv::Mat& directionMap() const { return dmap_; }
 
+  /// @brief Get the seeds of the last run.
+  ///
+  /// @return Linear indices of the crossings above the upper threshold
   inline const IndexVector& seeds() const { return seeds_; }
 
+  /// @brief Find the zero crossings of a Laplacian along the gradient of a quadrature filter's odd responses.
+  ///
+  /// Negative thresholds are raised to 0, and the two are swapped if low is the larger one.
+  ///
+  /// @tparam LAPLACE Laplacian filter type
+  /// @tparam QUAD Quadrature filter type
+  /// @param laplace Processed Laplacian filter; it also converts the stored thresholds
+  /// @param quad Processed quadrature filter
   template <class LAPLACE, class QUAD>
   inline void processQ(LAPLACE& laplace, QUAD& quad) {
     LT low = laplace.laplaceThreshold(th_low_);
@@ -1058,6 +1285,12 @@ class ZeroCrossing : public ValueManager {
     process(quad.oddx(), quad.oddy(), laplace.laplace(), low, high);
   }
 
+  /// @brief Find the zero crossings of a quadrature filter's even response along the gradient of its odd responses.
+  ///
+  /// Negative thresholds are raised to 0, and the two are swapped if low is the larger one.
+  ///
+  /// @tparam QUAD Quadrature filter type
+  /// @param quad Processed quadrature filter
   template <class QUAD>
   inline void processQ(QUAD& quad) {
     LT low = quad.evenThreshold(th_low_);
@@ -1071,6 +1304,12 @@ class ZeroCrossing : public ValueManager {
     process(quad.oddx(), quad.oddy(), quad.even(), low, high);
   }
 
+  /// @brief Find the zero crossings of a quadrature filter's even response along its direction map.
+  ///
+  /// Negative thresholds are raised to 0, and the two are swapped if low is the larger one.
+  ///
+  /// @tparam QUAD Quadrature filter type
+  /// @param quad Processed quadrature filter
   template <class QUAD>
   inline void processQD(QUAD& quad) {
     LT low = quad.evenThreshold(th_low_);
@@ -1085,6 +1324,14 @@ class ZeroCrossing : public ValueManager {
     process(quad.direction(), quad.even(), low, high, dr.lower, dr.upper);
   }
 
+  /// @brief Find the zero crossings of a Laplacian along the x and y gradient of a gradient filter.
+  ///
+  /// Negative thresholds are raised to 0, and the two are swapped if low is the larger one.
+  ///
+  /// @tparam LAPLACE Laplacian filter type
+  /// @tparam GRAD Gradient filter type
+  /// @param laplace Processed Laplacian filter; it also converts the stored thresholds
+  /// @param grad Processed gradient filter
   template <class LAPLACE, class GRAD>
   inline void processG(LAPLACE& laplace, GRAD& grad) {
     LT low = laplace.laplaceThreshold(th_low_);
@@ -1098,6 +1345,14 @@ class ZeroCrossing : public ValueManager {
     process(grad.gx(), grad.gy(), laplace.laplace(), low, high);
   }
 
+  /// @brief Find the zero crossings of a Laplacian along the direction map of a gradient filter.
+  ///
+  /// Negative thresholds are raised to 0, and the two are swapped if low is the larger one.
+  ///
+  /// @tparam LAPLACE Laplacian filter type
+  /// @tparam GRAD Gradient filter type
+  /// @param laplace Processed Laplacian filter; it also converts the stored thresholds
+  /// @param grad Processed gradient filter
   template <class LAPLACE, class GRAD>
   inline void processD(LAPLACE& laplace, GRAD& grad) {
     LT low = laplace.laplaceThreshold(th_low_);
@@ -1112,6 +1367,12 @@ class ZeroCrossing : public ValueManager {
     process(grad.direction(), laplace.laplace(), low, high, dr.lower, dr.upper);
   }
 
+  /// @brief Compute a Laplacian from an image and find its zero crossings.
+  ///
+  /// @tparam LAPLACE Laplacian filter, default constructed
+  /// @param img Input image
+  /// @note Instantiating this overload does not compile: it passes the filter and two thresholds to a process() that
+  /// does not exist.
   template <class LAPLACE>
   inline void process(const cv::Mat& img) {
     LAPLACE laplace;
@@ -1119,6 +1380,12 @@ class ZeroCrossing : public ValueManager {
     process(laplace, th_low_, th_high_);
   }
 
+  /// @brief Find the zero crossings of a computed Laplacian without gradient information.
+  ///
+  /// Negative thresholds are raised to 0, and the two are swapped if low is the larger one.
+  ///
+  /// @tparam LAPLACE Laplacian filter type
+  /// @param laplace Processed Laplacian filter
   template <class LAPLACE>
   inline void process(LAPLACE& laplace) {
     LT low = laplace.laplaceThreshold(th_low_);
@@ -1133,6 +1400,13 @@ class ZeroCrossing : public ValueManager {
     process(laplace.laplace(), low, high);
   }
 
+  /// @brief Find the zero crossings of a response map, with thresholds converted by a Laplacian filter.
+  ///
+  /// Negative thresholds are raised to 0, and the two are swapped if low is the larger one.
+  ///
+  /// @tparam LAPLACE Laplacian filter type
+  /// @param laplace Filter that converts the stored thresholds
+  /// @param data Map of type LT to search, in place of the filter's own output
   template <class LAPLACE>
   inline void process(LAPLACE& laplace, const cv::Mat data) {
     LT low = laplace.laplaceThreshold(th_low_);
@@ -1147,31 +1421,71 @@ class ZeroCrossing : public ValueManager {
     process(data, low, high);
   }
 
-  // compute non zero crossing by given derivative maps and laplacian map
+  /// @brief Find zero crossings along a gradient given by its components.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param gx Gradient in x direction
+  /// @param gy Gradient in y direction
+  /// @param l Laplacian
+  /// @param low Lower threshold
+  /// @param high Upper threshold
   inline void process(const cv::Mat& gx, const cv::Mat& gy, const cv::Mat& l, LT low, LT high) {
     ZC::process(gx.isContinuous() ? gx : gx.clone(), gy.isContinuous() ? gy : gy.clone(),
                 l.isContinuous() ? l : l.clone(), low, high, seeds_, dmap_, border_);
   }
 
-  // compute non zero crossing by given direction map and laplacian map
+  /// @brief Find zero crossings along a gradient given by its direction.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param dir Direction angle of the gradient per pixel
+  /// @param l Laplacian
+  /// @param low Lower threshold
+  /// @param high Upper threshold
+  /// @param r_low Lower end of the direction range
+  /// @param r_high Upper end of the direction range
   inline void process(const cv::Mat& dir, const cv::Mat& l, LT low, LT high, DT r_low, DT r_high) {
     ZC::process(dir.isContinuous() ? dir : dir.clone(), l.isContinuous() ? l : l.clone(), low, high, r_low, r_high,
                 seeds_, dmap_, border_);
   }
 
-  // compute non zero crossing laplacian map
+  /// @brief Find zero crossings without gradient information.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param l Laplacian
+  /// @param low Lower threshold
+  /// @param high Upper threshold
   inline void process(const cv::Mat& l, LT low, LT high) {
     ZC::process(l.isContinuous() ? l : l.clone(), low, high, seeds_, dmap_, border_);
   }
 
-  // compute non zero crossing by given derivative maps and laplacian map
+  /// @brief Find zero crossings along a gradient given by its components, with thresholds per pixel.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param gx Gradient in x direction
+  /// @param gy Gradient in y direction
+  /// @param l Laplacian
+  /// @param low Lower threshold per pixel
+  /// @param high Upper threshold per pixel
   inline void process(const cv::Mat& gx, const cv::Mat& gy, const cv::Mat& l, const cv::Mat& low, const cv::Mat& high) {
     ZC::process(gx.isContinuous() ? gx : gx.clone(), gy.isContinuous() ? gy : gy.clone(),
                 l.isContinuous() ? l : l.clone(), low.isContinuous() ? low : low.clone(),
                 high.isContinuous() ? high : high.clone(), seeds_, dmap_, border_);
   }
 
-  // compute non zero crossing by given direction map and laplacian map
+  /// @brief Find zero crossings along a gradient given by its direction, with thresholds per pixel.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param dir Direction angle of the gradient per pixel
+  /// @param l Laplacian
+  /// @param low Lower threshold per pixel
+  /// @param high Upper threshold per pixel
+  /// @param r_low Lower end of the direction range
+  /// @param r_high Upper end of the direction range
   inline void process(
       const cv::Mat& dir, const cv::Mat& l, const cv::Mat& low, const cv::Mat& high, DT r_low, DT r_high) {
     ZC::process(dir.isContinuous() ? dir : dir.clone(), l.isContinuous() ? l : l.clone(),
@@ -1179,7 +1493,13 @@ class ZeroCrossing : public ValueManager {
                 seeds_, dmap_, border_);
   }
 
-  // compute non zero crossing laplacian map
+  /// @brief Find zero crossings without gradient information, with thresholds per pixel.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param l Laplacian
+  /// @param low Lower threshold per pixel
+  /// @param high Upper threshold per pixel
   inline void process(const cv::Mat& l, const cv::Mat& low, const cv::Mat& high) {
     ZC::process(l.isContinuous() ? l : l.clone(), low.isContinuous() ? low : low.clone(),
                 high.isContinuous() ? high : high.clone(), seeds_, dmap_, border_);

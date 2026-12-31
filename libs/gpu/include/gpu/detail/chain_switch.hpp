@@ -58,10 +58,6 @@ void check_detector_image(const cv::Mat& image);
 /// @return The CPU, with the error in the reason.
 [[nodiscard]] BackendChoice device_failed(const std::exception& error);
 
-/// @brief Remove the segments without a line, whose points spread equally in every direction.
-/// @param chains What the detector found.
-void remove_undirected(LineChains& chains);
-
 /// @brief Finds line chains where the backend policy says.
 class ChainSwitch {
  public:

@@ -267,7 +267,7 @@ detector.choice().reason;  // and why
 | `thresholdHigh` | `nms_th_high` | 0.012 | the same, and not below `nms_th_low` |
 | `minPixels` | `edge_min_pixels` | 10 | from 2 |
 | `maxGap` | `edge_max_gap` | 0 | 0 to 32767 |
-| `distance` | `split_error_distance` | 2 | above 0 |
+| `distance` | `split_error_distance` | 2 | 0 or more |
 | `flags` | `line_flags` | 0 | 0 or `CC_CORNER_RULE` |
 | `kernelSize` | `grad_kernel_size` | 3 | 3, 5 or 7 |
 
@@ -286,8 +286,8 @@ larger image runs on the CPU, which reads the pixels around it, and so does an
 image no larger than the kernel's reach and one whose device run fails. A value
 out of range, a color or a `float` image and one of more than 32767 rows or columns
 are refused with `std::invalid_argument`. A range of pixels that spread equally in
-every direction, such as the contour of a small disc, has no line and gives no
-segment; `LsdCC` gives one that is not a number.
+every direction, such as the contour of a small disc, fits every line through its
+center equally well and gives a horizontal one, as `LsdCC` does.
 
 Only the segments come back from the device. `imageData()` is empty, and a
 descriptor that needs the gradient takes it from a `SwitchedGradient`. It is no

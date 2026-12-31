@@ -117,7 +117,6 @@ struct ChainStream::Impl {
         DescribedChains described = detect_on_device(*slot.device);
         found.chains = std::move(described.chains);
         found.descriptors = std::move(described.descriptors);
-        remove_undirected(found.chains);
         if (describer) found.descriptor_choice = {Backend::kCuda, "the segments and the gradient are on the device"};
         return;
       } catch (const std::exception& e) {
@@ -128,7 +127,6 @@ struct ChainStream::Impl {
     }
     ChainGradient gradient;
     found.chains = finders.on_cpu(slot.image, settings, describer ? &gradient : nullptr);
-    remove_undirected(found.chains);
     if (!describer) return;
     SwitchedLbd& lbd = describer->from_host;
     found.descriptors = lbd.describe(gradient.dx, gradient.dy, to_line_segments<float>(found.chains));

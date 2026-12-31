@@ -6,7 +6,8 @@
 /// - Laplacian response visualization
 /// - Writes results to ./results/chapter_02/
 ///
-/// @usage ./derivative_filters
+/// @usage bazel run //examples/thesis:derivative -- [image_path]
+/// @param image_path Optional path to input image (default: windmill.jpg)
 /// @author Benjamin Wassermann
 
 // C by Benjamin Wassermann
@@ -15,6 +16,7 @@
 #include <imgproc/laplace.hpp>
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#include <utility/test_images.hpp>
 
 #include <filesystem>
 #include <iostream>
@@ -45,11 +47,12 @@ cv::Mat showOpLapalce(const cv::Mat& src) {
   return showOpMag(lap);
 }
 
-int main(int /*argc*/, char** /*argv*/) {
+int main(int argc, char** argv) {
+  TestImages::init(argv[0]);
   DerivativeGradient<uchar, short, float, float, SobelDerivative> sobel;
   LaplaceSimple<uchar, short> laplace;
 
-  std::string file("../../images/windmill.jpg");
+  const std::string file = argc >= 2 ? argv[1] : TestImages::windmill();
   cout << "Generate sobel and laplace filter (3x3) output from: " << file << endl;
   cv::Mat image = cv::imread(file.c_str(), cv::IMREAD_GRAYSCALE);
   if (image.empty()) {
@@ -62,8 +65,7 @@ int main(int /*argc*/, char** /*argv*/) {
   sobel.process(image);
   laplace.process(image);
 
-  fs::create_directory("./results");
-  fs::create_directory("./results/chapter_02");
+  fs::create_directories("./results/chapter_02");
   cv::imwrite("./results/chapter_02/windmill_sobel.png", showOpMag(sobel.magnitude()));
   cv::imwrite("./results/chapter_02/windmill_laplace.png", showOpLapalce(laplace.laplace()));
 

@@ -38,15 +38,6 @@ class DetectorProfilePanel : public LATool {
   void analyzeImage();
 
  private:
-  /// @brief Resolve the current app detector name to a DetectorId.
-  ///
-  /// Maps display names like "LSD CC", "LSD CP QFSt Odd" etc. to the
-  /// canonical DetectorId enum. Returns a pair of (success, id).
-  ///
-  /// @param name Display name from Analyzer.
-  /// @return Pair of (found, DetectorId). found is false for unsupported detectors.
-  static std::pair<bool, lsfm::DetectorId> resolveDetectorId(const QString& name);
-
   /// @brief Build a DetectorProfile from the current UI slider values.
   /// @return Configured DetectorProfile.
   lsfm::DetectorProfile buildProfile() const;

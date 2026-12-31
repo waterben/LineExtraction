@@ -25,8 +25,9 @@ every target. The build itself is plain Bazel.
 | `actionlint` | Workflow linting; part of `make lint` and the pre-commit pass |
 
 Node runs the pinned OpenSpec CLI, which `make setup-openspec` installs and
-`make openspec ARGS=...` runs.
-Nothing else here needs it.
+`make openspec ARGS=...` runs, and the TypeScript compiler that checks the
+types of the Line Analyzer's front end (`tools/typescript`), which
+`make setup-deps` installs and `make web-check` runs.
 
 The C++ stack adds Bazel and buildifier to the toolchain file, and three
 packages from Ubuntu 24.04's own archive, listed in
@@ -58,8 +59,8 @@ Bazel builds and tests the Python bindings against its own hermetic CPython,
 the version `.python-version` names, which it downloads on first use.
 `make bindings-env` makes them importable from the uv environment as well: it
 copies each extension and its `.pyi` stub into the gitignored
-`build/bindings/` and names that directory in a `.pth` file in the `.venv`,
-which `uv sync` leaves alone. Recreating the `.venv` removes it; running the
+`build/bindings/` and names that directory, and `python/`, in a `.pth` file in
+the `.venv`, which `uv sync` leaves alone. Recreating the `.venv` removes it; running the
 target again restores it.
 `make bindings-env` makes each extension importable from the uv
 environment.

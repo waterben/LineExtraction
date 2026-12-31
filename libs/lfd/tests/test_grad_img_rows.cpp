@@ -77,7 +77,8 @@ TEST(GradImgRows, TheLeftRightDescriptorOfAStepEdgeIsTheOneWorkedOutByHand) {
   cv::Mat img(40, 40, CV_8UC1, cv::Scalar(0));
   gy.rowRange(19, 21).setTo(100);
   img.rowRange(20, 40).setTo(200);
-  lsfm::FdcGenericLR<float, Line, lsfm::GchGradImgInterpolate<float>> creator({{"gx", gx}, {"gy", gy}, {"img", img}});
+  lsfm::FdcGenericLR<float, Line, lsfm::GchGradImgInterpolate<float>> creator({{"gx", gx}, {"gy", gy}, {"img", img}},
+                                                                              -1.0F);
   const Line edge = line(10.0F, 20.0F, 30.0F, 20.0F);
   cv::Mat descriptor;
   creator.create(edge, descriptor);
@@ -153,7 +154,8 @@ TEST(GradImgRows, TheLeftRightDescriptorOfSlantedLinesIsTheOneWrittenOut) {
   rng.fill(gx, cv::RNG::UNIFORM, -1020, 1021);
   rng.fill(gy, cv::RNG::UNIFORM, -1020, 1021);
   rng.fill(img, cv::RNG::UNIFORM, 0, 256);
-  lsfm::FdcGenericLR<float, Line, lsfm::GchGradImgInterpolate<float>> creator({{"gx", gx}, {"gy", gy}, {"img", img}});
+  lsfm::FdcGenericLR<float, Line, lsfm::GchGradImgInterpolate<float>> creator({{"gx", gx}, {"gy", gy}, {"img", img}},
+                                                                              -1.0F);
   for (int i = 0; i != 500; ++i) {
     // Some of them leave the image.
     const Line slanted = line(rng.uniform(-20.0F, 180.0F), rng.uniform(-20.0F, 140.0F), rng.uniform(-20.0F, 180.0F),

@@ -48,8 +48,8 @@ void check_chain_settings(const ChainSettings& settings) {
     throw std::invalid_argument("LsdChains needs edge_max_gap from 0 to " + std::to_string(kLargestSide) + ", got " +
                                 std::to_string(settings.max_gap));
   }
-  if (!std::isfinite(settings.error_distance) || settings.error_distance <= 0.F) {
-    throw std::invalid_argument("LsdChains needs a finite split_error_distance above 0, got " +
+  if (!std::isfinite(settings.error_distance) || settings.error_distance < 0.F) {
+    throw std::invalid_argument("LsdChains needs a finite split_error_distance of at least 0, got " +
                                 std::to_string(settings.error_distance));
   }
   if (!is_chain_kernel(settings.kernel_size)) {
@@ -103,10 +103,6 @@ BackendChoice device_failed(const std::exception& error) {
   return BackendChoice{Backend::kCpu, std::string("the device failed (") + error.what() + "); ran on the CPU"};
 }
 
-void remove_undirected(LineChains& chains) {
-  std::erase_if(chains.segments, [](const FittedRange& segment) { return !std::isfinite(segment.nx); });
-}
-
 struct ChainSwitch::Impl {
   BackendPolicy policy;
   BackendContext context;
@@ -143,7 +139,6 @@ LineChains ChainSwitch::detect(const cv::Mat& image, const ChainSettings& settin
   }
   if (choice.backend == Backend::kCpu) found = detect_line_chains(image, settings);
 
-  remove_undirected(found);
   impl.choice = std::move(choice);
   return found;
 }

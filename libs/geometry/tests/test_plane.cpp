@@ -105,3 +105,20 @@ TEST(PlaneTest, KnowsParallelPlanes) {
   EXPECT_FALSE(p.intersection(Planef(1.f, Vec3f(0, 0, 1))));
   EXPECT_FALSE(p.intersection(Planef(1.f, Vec3f(0, 0, -1))));
 }
+
+TEST(PlaneTest, AngleToALine) {
+  const Planef p(Vec3f(0, 0, 1), Vec3f(0, 0, 1));
+  const float quarter = 1.5707963f;
+  EXPECT_NEAR(p.angle(Line3f(Vec3f(0, 0, 0), Vec3f(1, 2, 0))), 0.f, 1e-6f);
+  EXPECT_NEAR(p.angle(Line3f(Vec3f(0, 0, 0), Vec3f(0, 0, 1))), quarter, 1e-3f);
+  // A line has no side: its angle does not depend on where it points.
+  EXPECT_NEAR(p.angle(Line3f(Vec3f(3, 0, 0), Vec3f(1, 0, 1))), quarter / 2, 1e-6f);
+  EXPECT_NEAR(p.angle(Line3f(Vec3f(3, 0, 0), Vec3f(-1, 0, -1))), quarter / 2, 1e-6f);
+}
+
+TEST(PlaneTest, AngleToItselfIsZeroDespiteRounding) {
+  for (int i = 1; i < 50; ++i) {
+    const Planef p(Vec3f(0, 0, 0), Vec3f(1.f, 0.1f * static_cast<float>(i), 0.7f));
+    EXPECT_NEAR(p.angle(p), 0.f, 1e-3f) << i;
+  }
+}

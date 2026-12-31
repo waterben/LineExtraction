@@ -4,6 +4,9 @@ Comprehensive feature descriptor and matching library for line and point feature
 
 ## Overview
 
+How the descriptors and the graph matching work: [line descriptors](../../docs/concepts/line-descriptors.md)
+and [line graph](../../docs/concepts/line-graph.md).
+
 The `lfd` library provides a unified framework for:
 
 - **Line feature descriptors**: LBD (Line Band Descriptor), LR (Left-Right), generic descriptors
@@ -46,7 +49,8 @@ The `lfd` library provides a unified framework for:
 
 **LR Descriptor** (`LRDescriptor.hpp`):
 
-- Left-Right symmetric descriptor
+- Left-Right symmetric descriptor. `pos` of `FdcGenericLR` is the offset of the first
+  band from the line on either side, 2 pixels by default
 - For line matching verification
 - Reduced computational cost
 - Good for stereo validation
@@ -78,10 +82,13 @@ The `lfd` library provides a unified framework for:
 - Matches the segments of two [line graphs](../lsd/README.md) by an appearance
   descriptor such as LBD and by the segments around each segment
 - Holds up where many segments look alike
+- Takes matched points of the two images, from any point matcher, as fixed
+  neighbors: on photos of scenes with depth the average precision then rises from
+  0.48 to 0.63 ([points](../../docs/results/line-graph.md#points-from-a-point-matcher))
 - Matches the junctions of the two graphs whose segments are matched
 - Needs a similar scale and a moderately different view in the two images
 - On photos the average precision rises from 0.37 with LBD alone to 0.63 for flat
-  scenes and from 0.25 to 0.48 for scenes with depth ([line graph report](../../evaluation/python/reports/line_graph_report.md#matching))
+  scenes and from 0.25 to 0.48 for scenes with depth ([line graph report](../../docs/results/line-graph.md#matching))
 
 **Line Matching** (`lineMatching.hpp`), free functions around OpenCV's binary LBD descriptor:
 
@@ -105,7 +112,9 @@ std::vector<cv::DMatch> checked = lsfm::matchingLRcheck(img0, img1, lines0, line
 - Compares the angle, the crossing point and the distances of two lines of one
   image with the ones of their matches in the other image, so the images may be
   shifted, turned and scaled against each other. A match must also lie on the same
-  side of the others in both images
+  side of the others in both images. Closer than 2 pixels to a line has no side,
+  and beyond the ends of a line that tolerance grows by 2 pixels per two lengths
+  of the line, because a small error of its direction moves its extension further
 - Drops candidates with a descriptor distance above 0.35
 - Needs at least two candidates that agree; time and memory grow with the square
   of the number of candidates, so filter them first
@@ -241,7 +250,7 @@ the expected movement drops many wrong matches.
 2. **Matcher Interface**
    - Unified matching framework
    - Pluggable filters and constraints
-   - Configurable via ValueManager
+   - Configurable via OptionManager
 
 3. **Descriptor Framework**
    - Generic descriptor representation
@@ -250,20 +259,30 @@ the expected movement drops many wrong matches.
 
 ### Class Hierarchy
 
+The descriptor creators, and the matchers and filters for lines, as the headers define them.
+Most of them also derive from `OptionManager`.
+
 ```
-FeatureDescriptor (base)
-  ├─ FeatureDescriptorLBD (line-specific)
-  ├─ LRDescriptor (symmetric)
-  └─ GenericDescriptor (extensible)
+Fdc (descriptor creator for a set of lines)
+  ├─ FdcLBD (line band descriptor)
+  ├─ FdcGeneric (samples beside and along the line)
+  └─ FdcGenericLR (left and right side on their own)
 
-FeatureMatcher (base matching)
-  ├─ LineMatching (line-specific)
-  ├─ PairwiseLineMatcher (stereo/pairwise)
-  └─ StereoLineMatcher (epipolar-constrained)
+FdcObj
+  ├─ FdcMotion (motion)
+  └─ FdcOpenCVLBD (OpenCV's binary LBD)
 
-FeatureFilter (base filtering)
+Matchers, with no common base
+  ├─ FmBruteForce (by descriptor distance)
+  ├─ StereoLineMatcher (rectified stereo pairs)
+  ├─ MotionLineMatcher (consecutive frames)
+  ├─ PairwiseLineMatcher (pairwise geometric consistency)
+  └─ LineGraphMatcher (segments and junctions of two line graphs)
+
+FeatureFilter
   ├─ StereoLineFilter (stereo constraints)
-  └─ MotionLineFilter (motion constraints)
+  ├─ MotionLineFilter (motion constraints)
+  └─ GlobalRotationFilter (one rotation for the whole image)
 ```
 
 ## Usage Examples
@@ -277,12 +296,17 @@ pairwise geometric consistency (see `examples/lfd/src/match_test.cpp`):
 #include <lfd/FeatureDescriptorLBD.hpp>
 #include <lfd/GlobalRotationFilter.hpp>
 #include <lfd/PairwiseLineMatcher.hpp>
+#include <lsd/lsd_cc.hpp>
+
+using namespace lsfm;  // for brevity
 
 using Seg = LsdCC<float>::LineSegment;
 using Interp = FastRoundNearestInterpolator<float, short>;
 
 FdcLBD<float, Seg, short, Interp> fdc1(gx1, gy1), fdc2(gx2, gy2);  // gradient images
 std::vector<FdLBD<float>> lbd1, lbd2;
+const std::vector<Seg>& lines1 = lsd1.lineSegments();  // lsd1, lsd2: detectors run on the images
+const std::vector<Seg>& lines2 = lsd2.lineSegments();
 fdc1.createList(lines1, lbd1);
 fdc2.createList(lines2, lbd2);
 
@@ -367,6 +391,20 @@ const lsfm::LineGraphMatches<float> matches =
 // matches.nodes: node indices of a.graph and b.graph
 ```
 
+With matched points of the two images, from a point matcher:
+
+```cpp
+// (point in a, point in b), pixel centers at whole numbers, as the segments
+const lsfm::LineGraphMatcher<float>::PointMatchVector points = match_points(img_a, img_b);
+const auto with_points = matcher.match(a.segments, a.graph, a.lbd, b.segments, b.graph, b.lbd, points);
+```
+
+A segment pair gains support from each point beside the segment in the first
+image whose partner lies at the same place beside the other segment. The points
+also add candidates that the descriptors alone would leave out. A wrong point
+rarely supports anything, so the points need no filtering. `point_weight = 0`
+turns them off.
+
 Segments shorter than `min_length` (15 pixels) are not matched. The distance
 thresholds of `LineGraphMatcherOptions` fit appearance rows of unit length, as
 LBD's are. With an empty matrix for both images, the matcher compares the
@@ -429,34 +467,66 @@ matcher.match(lines_now, lines_before, avg_motion, matches);
 The library supports multiple template instantiations:
 
 ```cpp
+#include <lfd/FeatureDescriptorLBD.hpp>
+#include <lfd/StereoLineMatcher.hpp>
+
 // Single precision
-lsfm::FeatureDescriptorLBD<float> desc_f;
+lsfm::FdLBD<float> desc_f;  // one LBD descriptor
 lsfm::StereoLineMatcher<float> matcher_f;
 
 // Double precision
-lsfm::FeatureDescriptorLBD<double> desc_d;
+lsfm::FdLBD<double> desc_d;
 lsfm::StereoLineMatcher<double> matcher_d;
 
-// Custom types
-lsfm::GenericDescriptor<CustomType> custom_desc;
+// A descriptor creator also takes the segment type and what it samples
+using GradientDescriptor =
+    lsfm::FdcGeneric<float, lsfm::LineSegment<float>, lsfm::GchGradInterpolate<float>>;
 ```
 
 ## Configuration
 
-Most components support configuration via the ValueManager interface:
+`StereoLineMatcher`, `MotionLineMatcher`, their filters and `FmBruteForce` take
+options by name through the `OptionManager` interface
+(`utility/option_manager.hpp`): `setOption(name, value)` sets one, and
+`getOptions()` lists those an object has, with their values and descriptions. A
+name the object does not know and a value out of range are ignored. The filter
+and the brute-force matcher inside a line matcher are objects of their own, with
+options of their own. `LineGraphMatcher` takes a `LineGraphMatcherOptions` struct
+instead.
 
 ```cpp
-// Example configurations
-matcher.valueMinDistance(Value(0.5));  // Minimum match distance
-matcher.valueMaxRatio(Value(0.8));     // Distance ratio threshold
-filter.valueEpipolarThreshold(Value(1.0));  // Epipolar constraint tolerance
+#include <lfd/MotionLineMatcher.hpp>
+#include <lfd/StereoLineMatcher.hpp>
+#include <lsd/lsd_cc.hpp>
+
+using Lines = lsfm::LsdCC<float>::LineSegmentVector;
+
+void configure(lsfm::StereoLineMatcher<float, Lines>& stereo, lsfm::MotionLineMatcher<float, Lines>& motion) {
+    stereo.setOption("distTh", 4.5);  // largest descriptor distance of a match, 0 = no limit
+
+    // the filter decides which pairs are compared
+    stereo.getFilter().setOption("height", 480);       // image height in pixels
+    stereo.getFilter().setOption("maxDisPx", 100);     // largest disparity of the midpoints in pixels
+    stereo.getFilter().setOption("angleTh", 10);       // largest angle between the two lines in degrees
+    stereo.getFilter().setOption("minYOverlap", 0.6);  // part of a line's height both share, above 0 up to 1
+
+    stereo.getMatcher().setOption("k", 3);       // best candidates kept for each left line, 0 = all
+    stereo.getMatcher().setOption("radius", 8);  // largest descriptor distance of a candidate, 0 = no limit
+
+    motion.setOption("distTh", 20);  // pixels from the moved predecessor, 0 = no limit
+    motion.getMatcher().setOption("k", 3);
+}
 ```
+
+`motion.setOption("distTh", ...)` also sets `maxPixelDist` of its filter. The
+angle threshold and the image size of the motion matcher are constructor
+arguments only.
 
 ## Dependencies
 
 - **OpenCV**: cv::Mat, cv::Point, etc. for image data
 - **Geometry library**: Vec2, Vec3, Line, LineSegment types
-- **Utility library**: ValueManager for configuration
+- **Utility library**: OptionManager for configuration
 
 ## Performance Considerations
 
@@ -484,7 +554,7 @@ descriptors = creator.create_list(segs)
 
 ```bash
 bazel build //libs/lfd/python:le_lfd
-bazel test  //libs/lfd/python:test_le_lfd   # 65 tests
+bazel test  //libs/lfd/python:test_le_lfd
 ```
 
 ## See Also

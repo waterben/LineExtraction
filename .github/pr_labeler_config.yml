@@ -43,6 +43,7 @@ toolchain:
           - 'tools/dev/**'
           - 'uv.lock'
           - 'tools/openspec/package-lock.json'
+          - 'tools/typescript/package-lock.json'
           - 'containers/packages/ubuntu-cpp.txt'
           - '.bazelversion'
           - 'MODULE.bazel.lock'

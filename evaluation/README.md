@@ -7,8 +7,12 @@ Performance benchmarking and precision evaluation suite for line detection and i
 | Directory | Description |
 |-----------|-------------|
 | [performance/](performance/) | Computational benchmarks: gradient, NMS, LSD, FFT, GPU, sub-pixel estimation |
+| [changes/](changes/) | What a change gained: line matching, the line optimizer, color gradients, edge pixels |
 | [thesis/](thesis/) | Precision evaluations: gradient accuracy, noise robustness, color processing, SPE |
 | [python/](python/) | Python tools: LBD descriptor benchmark, parameter sweep, 3D reconstruction benchmark, chart plotting, CSV tables |
+
+What was measured with them is in [docs/results](../docs/results/README.md), one report
+per question.
 
 Each subdirectory follows the same layout:
 
@@ -28,9 +32,10 @@ bazel build //evaluation/...
 # Performance benchmark suite (single binary with all benchmarks)
 bazel run //evaluation/performance:eval_performance
 
-# Individual thesis evaluations
+# Individual thesis evaluations, on their default images or on a folder of your own
 bazel run //evaluation/thesis:eval_gradient_orientation
 bazel run //evaluation/thesis:eval_spe_precision
+bazel run //evaluation/thesis:eval_gradient_noise -- /path/to/images
 ```
 
 ## Key Features

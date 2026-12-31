@@ -22,7 +22,7 @@ Usage::
     cam_l, cam_r = ds.stereo_camera_pair("Adirondack")
 
     result = reconstruct_lines_stereo(img_l, img_r, cam_l, cam_r)
-    print(f"Reconstructed {result['n_lines_3d']} 3D lines")
+    print(f"Reconstructed {result.n_lines_3d} 3D lines")
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ class StereoConfig:
     :type use_stereo_filter: bool
     :param use_rotation_filter: Use global rotation consistency filter.
     :type use_rotation_filter: bool
-    :param stereo_max_distance: ``StereoLineFilter`` max y-distance (px).
+    :param stereo_max_distance: ``StereoLineFilter`` max x disparity (px).
     :type stereo_max_distance: float
     :param stereo_angle_threshold: ``StereoLineFilter`` max angle (deg).
     :type stereo_angle_threshold: float
@@ -138,7 +138,8 @@ class StereoResult:
     :type segments_right: list
     :param matches: Index pairs ``(left_idx, right_idx)``.
     :type matches: numpy.ndarray
-    :param reproj_errors: Per-segment reprojection error.
+    :param reproj_errors: Reprojection error per match, before lines are dropped
+        or merged.
     :type reproj_errors: numpy.ndarray
     :param n_lines_3d: Number of 3D lines after filtering.
     :type n_lines_3d: int
@@ -264,20 +265,16 @@ def reconstruct_lines_stereo(
     else:
         matcher.train(desc_l, desc_r)
 
-    best = matcher.best()
-
     rot_filter = None
     if config.use_rotation_filter:
         rot_filter = le_lfd.GlobalRotationFilter()
         rot_filter.train(segs_l, segs_r)
 
     pairs: list[tuple[int, int]] = []
-    for i, m in enumerate(best):
-        if np.isnan(m.distance):
+    for m in _ratio_test(matcher.knn(2), config.ratio_threshold):
+        if rot_filter is not None and rot_filter.filter(m.query_idx, m.match_idx):
             continue
-        if rot_filter is not None and rot_filter.filter(i, m.match_idx):
-            continue
-        pairs.append((i, m.match_idx))
+        pairs.append((m.query_idx, m.match_idx))
 
     timings["matching"] = time.perf_counter() - t0
 
@@ -352,6 +349,30 @@ def reconstruct_lines_stereo(
 # ---------------------------------------------------------------------------
 
 
+def _ratio_test(candidates: list, threshold: float) -> list:
+    """Keep the matches that stand out from the second best candidate.
+
+    :param candidates: Up to two ``DMatch`` objects per query line, in any
+        order.
+    :type candidates: list
+    :param threshold: Largest share the best distance may be of the second
+        best one. A line with a single candidate keeps it.
+    :type threshold: float
+    :return: The best match of each line that passes, by query index.
+    :rtype: list
+    """
+    found: dict[int, list] = {}
+    for match in candidates:
+        if np.isfinite(match.distance):
+            found.setdefault(match.query_idx, []).append(match)
+    kept = []
+    for query in sorted(found):
+        matches = sorted(found[query], key=lambda match: match.distance)
+        if len(matches) < 2 or matches[0].distance <= threshold * matches[1].distance:
+            kept.append(matches[0])
+    return kept
+
+
 def _segments_to_f64(segments: list) -> list:
     """Convert float-precision ``LineSegment`` to ``LineSegment_f64``.
 
@@ -388,8 +409,6 @@ def _merge_colinear_3d(
     :return: Merged list of ``LineSegment3`` objects.
     :rtype: list
     """
-    import le_geometry
-
     if len(segments) <= 1:
         return segments
 
@@ -460,7 +479,7 @@ def _merge_colinear_3d(
         p1 = all_pts[i_min]
         p2 = all_pts[i_max]
 
-        merged_seg = le_geometry.LineSegment3.from_endpoints(
+        merged_seg = type(segments[members[0]]).from_endpoints(
             float(p1[0]),
             float(p1[1]),
             float(p1[2]),

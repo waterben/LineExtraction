@@ -34,13 +34,18 @@ __global__ void square(
   at(mag, row, col) = static_cast<int>(sum - (sum >> 31U));
 }
 
-/// @brief The counts of one block; their number is set by the launch.
+/// @brief The counts of one block, then the largest value of each bin; their number is set by the launch.
 extern __shared__ int block_bins[];
 
 template <class FT>
-__global__ void count(DeviceImage<const int> magnitude, int rows, int cols, FT scale, int bin_count, int* bins) {
+__global__ void count(
+    DeviceImage<const int> magnitude, int rows, int cols, FT lower, FT scale, int bin_count, int* bins, int* tops) {
   const int thread = static_cast<int>(threadIdx.x);
-  for (int bin = thread; bin < bin_count; bin += kThreads) block_bins[bin] = 0;
+  int* const block_tops = block_bins + bin_count;
+  for (int bin = thread; bin < bin_count; bin += kThreads) {
+    block_bins[bin] = 0;
+    block_tops[bin] = 0;
+  }
   __syncthreads();
 
   const int first_row = static_cast<int>(blockIdx.y) * kTileSide;
@@ -49,13 +54,19 @@ __global__ void count(DeviceImage<const int> magnitude, int rows, int cols, FT s
     const int row = first_row + i / kTileSide;
     const int col = first_col + i % kTileSide;
     if (row >= rows || col >= cols) continue;
-    const FT bin = static_cast<FT>(at(magnitude, row, col)) * scale;
-    if (bin < static_cast<FT>(bin_count)) atomicAdd(&block_bins[static_cast<int>(bin)], 1);
+    const int value = at(magnitude, row, col);
+    // A value outside the range counts for the first or the last bin, as ThresholdOtsu counts it.
+    const FT bin = (static_cast<FT>(value) - lower) * scale;
+    const int index = bin > 0 ? static_cast<int>(min(bin, static_cast<FT>(bin_count - 1))) : 0;
+    atomicAdd(&block_bins[index], 1);
+    atomicMax(&block_tops[index], value);
   }
   __syncthreads();
 
   for (int bin = thread; bin < bin_count; bin += kThreads) {
-    if (block_bins[bin] != 0) atomicAdd(&bins[bin], block_bins[bin]);
+    if (block_bins[bin] == 0) continue;
+    atomicAdd(&bins[bin], block_bins[bin]);
+    atomicMax(&tops[bin], block_tops[bin]);
   }
 }
 
@@ -84,17 +95,18 @@ void square_magnitude(
 }
 
 template <class FT>
-void count_magnitudes(DeviceImage<const int> magnitude, int rows, int cols, FT scale, int bin_count, int* bins) {
+void count_magnitudes(
+    DeviceImage<const int> magnitude, int rows, int cols, FT lower, FT scale, int bin_count, int* bins, int* tops) {
   // An error an earlier, unrelated call left behind is not this one's.
   static_cast<void>(cudaGetLastError());
-  const std::size_t shared = static_cast<std::size_t>(bin_count) * sizeof(int);
-  count<FT><<<grid_over(rows, cols, kTileSide, kTileSide), kThreads, shared>>>(magnitude, rows, cols, scale, bin_count,
-                                                                               bins);
+  const std::size_t shared = 2 * static_cast<std::size_t>(bin_count) * sizeof(int);
+  count<FT><<<grid_over(rows, cols, kTileSide, kTileSide), kThreads, shared>>>(magnitude, rows, cols, lower, scale,
+                                                                               bin_count, bins, tops);
   check(cudaGetLastError(), kStage, "launch the histogram kernel");
 }
 
-template void count_magnitudes<float>(DeviceImage<const int>, int, int, float, int, int*);
-template void count_magnitudes<double>(DeviceImage<const int>, int, int, double, int, int*);
+template void count_magnitudes<float>(DeviceImage<const int>, int, int, float, float, int, int*, int*);
+template void count_magnitudes<double>(DeviceImage<const int>, int, int, double, double, int, int*, int*);
 
 void find_magnitude_max(DeviceImage<const int> magnitude, int rows, int cols, int border, int* max) {
   static_cast<void>(cudaGetLastError());

@@ -15,12 +15,16 @@
 #include <lsd/lsd_ep.hpp>
 #include <lsd/lsd_fbw.hpp>
 #include <lsd/lsd_fgioi.hpp>
+#include <lsd/lsd_hcv.hpp>
+#include <lsd/lsd_ld.hpp>
 #include <opencv2/opencv.hpp>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <map>
 #include <string>
 
 using namespace lsfm;
@@ -128,6 +132,14 @@ TEST_F(LSDTest, LsdBurns_Basic) {
   EXPECT_GE(segments.size(), size_t{0});
 }
 
+TEST_F(LSDTest, LsdBurnsKeepsItsPartitionMaps) {
+  LsdBurns<float> lsd_burns(0.004f, 0.012f, 10, 12, BURNS_NMS);
+  lsd_burns.detect(test_img);
+  ASSERT_FALSE(lsd_burns.lineSegments().empty());
+  EXPECT_GT(countNonZero(lsd_burns.imageData("pmap")), 0);
+  EXPECT_GT(countNonZero(lsd_burns.imageData("spmap")), 0);
+}
+
 TEST_F(LSDTest, LsdFBW_Basic) {
   // Test LsdFBW (Fast Burns-White)
   LsdFBW<float> lsd_fbw(0.004f, 0.012f, 10, 22.5f, FBW_NMS);
@@ -141,7 +153,7 @@ TEST_F(LSDTest, LsdFBW_Basic) {
 }
 
 TEST_F(LSDTest, LsdFGioi_Basic) {
-  // Test LsdFGioi (Fast Gioi)
+  // Test LsdFGioi, the LSD of Grompone von Gioi et al.
   LsdFGioi<float> lsd_fgioi(2, 22.5f, 0, 0.7f, 1024);
 
   EXPECT_NO_THROW(lsd_fgioi.detect(test_img));
@@ -266,4 +278,77 @@ TEST_F(LSDTest, LsdEP_GivesAccessToItsEdgeDetector) {
   const LsdEP<float>& detector = lsd_ep;
   EXPECT_EQ(&detector.edge(), &edge);
   EXPECT_EQ(edge.segments().size(), lsd_ep.segments().size());
+}
+
+namespace {
+
+/// Whether the detector's edge source has computed the gradient direction.
+template <class Detector>
+bool direction_done(Detector& detector) {
+  return detector.edgeSource().responseFilter().isDirectionDone();
+}
+
+/// Reads every layer by name, "dir" last, and compares each with its entry in the list of all layers.
+template <class Detector>
+void expect_layers_on_request(Detector& detector, const Mat& image) {
+  detector.detect(image);
+  ASSERT_FALSE(direction_done(detector)) << "detect alone computed the direction";
+
+  const DataDescriptor& table = detector.imageDataDescriptor();
+  std::map<std::string, Mat> named;
+  for (const DataDescriptorEntry& entry : table) {
+    if (entry.name != "dir") named[entry.name] = detector.imageData(entry.name);
+  }
+  EXPECT_TRUE(detector.imageData("no_such_layer").empty());
+  EXPECT_FALSE(direction_done(detector));
+  named["dir"] = detector.imageData("dir");
+  EXPECT_TRUE(direction_done(detector));
+
+  const auto& list = detector.imageData();
+  ASSERT_EQ(list.size(), table.size());
+  for (std::size_t i = 0; i != table.size(); ++i) {
+    SCOPED_TRACE(table[i].name);
+    const Mat& layer = named[table[i].name];
+    ASSERT_FALSE(layer.empty());
+    EXPECT_EQ(layer.data, list[i].data);
+    EXPECT_EQ(layer.size(), list[i].size());
+    EXPECT_EQ(layer.type(), list[i].type());
+  }
+}
+
+}  // namespace
+
+TEST_F(LSDTest, NamedLayerLeavesDirectionUncomputed) {
+  {
+    SCOPED_TRACE("LsdEL");
+    LsdEL<float> detector;
+    expect_layers_on_request(detector, test_img);
+  }
+  {
+    SCOPED_TRACE("LsdEP");
+    LsdEP<float> detector;
+    expect_layers_on_request(detector, test_img);
+  }
+  {
+    SCOPED_TRACE("LdHough");
+    LdHough<float> detector;
+    expect_layers_on_request(detector, test_img);
+  }
+  {
+    SCOPED_TRACE("LsdHoughP");
+    LsdHoughP<float> detector;
+    expect_layers_on_request(detector, test_img);
+  }
+  {
+    SCOPED_TRACE("LsdHough");
+    LsdHough<float> detector;
+    expect_layers_on_request(detector, test_img);
+  }
+  {
+    SCOPED_TRACE("LsdLdES");
+    LsdLdES<LdHough<float>> detector;
+    expect_layers_on_request(detector, test_img);
+    // the line detector's own edge source was only asked for its edge map
+    EXPECT_FALSE(direction_done(detector.lineDetector()));
+  }
 }

@@ -788,8 +788,11 @@ inline std::vector<Point2<FT>> operator*(const Matx22<FT>& mtx, const std::vecto
 template <typename FT, int m, int n>
 class DataType<lsfm::Matx<FT, m, n>> {
  public:
+  /// @brief The described type.
   typedef lsfm::Matx<FT, m, n> value_type;
+  /// @brief Matrix of the element's OpenCV work type.
   typedef lsfm::Matx<typename DataType<FT>::work_type, m, n> work_type;
+  /// @brief Element type of one channel.
   typedef FT channel_type;
   enum {
     generic_type = 0,

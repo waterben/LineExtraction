@@ -32,19 +32,31 @@ class QuadratureI : public LaplaceI<IT, GT> {
   QuadratureI() {}
 
  public:
-  typedef IT img_type;     ///< Input image pixel type
-  typedef GT grad_type;    ///< Gradient/response type
-  typedef MT mag_type;     ///< Magnitude type
-  typedef ET energy_type;  ///< Energy type
-  typedef DT dir_type;     ///< Direction type
-  typedef DT phase_type;   ///< Phase type
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient/response type.
+  typedef GT grad_type;
+  /// @brief Magnitude type.
+  typedef MT mag_type;
+  /// @brief Energy type.
+  typedef ET energy_type;
+  /// @brief Direction type.
+  typedef DT dir_type;
+  /// @brief Phase type.
+  typedef DT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Range for intensity values
-  typedef Range<GT> GradientRange;   ///< Range for gradient values
-  typedef Range<MT> MagnitudeRange;  ///< Range for magnitude values
-  typedef Range<ET> EnergyRange;     ///< Range for energy values
-  typedef Range<DT> DirectionRange;  ///< Range for direction values
-  typedef Range<DT> PhaseRange;      ///< Range for phase values
+  /// @brief Range for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Range for gradient values.
+  typedef Range<GT> GradientRange;
+  /// @brief Range for magnitude values.
+  typedef Range<MT> MagnitudeRange;
+  /// @brief Range for energy values.
+  typedef Range<ET> EnergyRange;
+  /// @brief Range for direction values.
+  typedef Range<DT> DirectionRange;
+  /// @brief Range for phase values.
+  typedef Range<DT> PhaseRange;
 
   virtual ~QuadratureI() {}
 
@@ -167,7 +179,7 @@ class Quadrature : public QuadratureI<IT, GT, MT, ET, DT> {
   Quadrature(const Quadrature&);
 
  protected:
-  Range<IT> intRange_;  ///< Input intensity range
+  Range<IT> intRange_;  ///< @brief Input intensity range
 
   /// @brief Construct with intensity range.
   /// @param int_lower Lower bound of input intensity
@@ -177,19 +189,31 @@ class Quadrature : public QuadratureI<IT, GT, MT, ET, DT> {
   }
 
  public:
-  typedef IT img_type;     ///< Input image pixel type
-  typedef GT grad_type;    ///< Gradient/response type
-  typedef MT mag_type;     ///< Magnitude type
-  typedef ET energy_type;  ///< Energy type
-  typedef DT dir_type;     ///< Direction type
-  typedef DT phase_type;   ///< Phase type
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient/response type.
+  typedef GT grad_type;
+  /// @brief Magnitude type.
+  typedef MT mag_type;
+  /// @brief Energy type.
+  typedef ET energy_type;
+  /// @brief Direction type.
+  typedef DT dir_type;
+  /// @brief Phase type.
+  typedef DT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Range for intensity values
-  typedef Range<GT> GradientRange;   ///< Range for gradient values
-  typedef Range<MT> MagnitudeRange;  ///< Range for magnitude values
-  typedef Range<ET> EnergyRange;     ///< Range for energy values
-  typedef Range<DT> DirectionRange;  ///< Range for direction values
-  typedef Range<DT> PhaseRange;      ///< Range for phase values
+  /// @brief Range for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Range for gradient values.
+  typedef Range<GT> GradientRange;
+  /// @brief Range for magnitude values.
+  typedef Range<MT> MagnitudeRange;
+  /// @brief Range for energy values.
+  typedef Range<ET> EnergyRange;
+  /// @brief Range for direction values.
+  typedef Range<DT> DirectionRange;
+  /// @brief Range for phase values.
+  typedef Range<DT> PhaseRange;
 
   /// @brief Get the expected input image intensity range.
   /// @return The intensity range for single-channel input images
@@ -226,14 +250,14 @@ class QuadratureSimple : public Quadrature<IT, GT, FT, FT, FT> {
   QuadratureSimple();
   QuadratureSimple(const QuadratureSimple&);
 
-  GRAD grad_;        ///< Gradient operator (odd filter)
-  LAPLACE laplace_;  ///< Laplacian operator (even filter)
+  GRAD grad_;        ///< @brief Gradient operator (odd filter)
+  LAPLACE laplace_;  ///< @brief Laplacian operator (even filter)
 
-  mutable bool phase_done_, energy_done_;  ///< Lazy computation flags
+  mutable bool phase_done_, energy_done_;  ///< @brief Lazy computation flags
 
-  mutable cv::Mat_<FT> energy_, phase_;  ///< Cached results
+  mutable cv::Mat_<FT> energy_, phase_;  ///< @brief Cached results
 
-  Range<FT> energyRange_;  ///< Energy value range
+  Range<FT> energyRange_;  ///< @brief Energy value range
 
   /// @brief Compute maximum possible energy response.
   void max_response() {
@@ -255,19 +279,31 @@ class QuadratureSimple : public Quadrature<IT, GT, FT, FT, FT> {
   }
 
  public:
-  typedef IT img_type;     ///< Input image pixel type
-  typedef GT grad_type;    ///< Gradient/response type
-  typedef FT mag_type;     ///< Magnitude type
-  typedef FT energy_type;  ///< Energy type
-  typedef FT dir_type;     ///< Direction type
-  typedef FT phase_type;   ///< Phase type
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient/response type.
+  typedef GT grad_type;
+  /// @brief Magnitude type.
+  typedef FT mag_type;
+  /// @brief Energy type.
+  typedef FT energy_type;
+  /// @brief Direction type.
+  typedef FT dir_type;
+  /// @brief Phase type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Range for intensity values
-  typedef Range<GT> GradientRange;   ///< Range for gradient values
-  typedef Range<FT> MagnitudeRange;  ///< Range for magnitude values
-  typedef Range<FT> EnergyRange;     ///< Range for energy values
-  typedef Range<FT> DirectionRange;  ///< Range for direction values
-  typedef Range<FT> PhaseRange;      ///< Range for phase values
+  /// @brief Range for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Range for gradient values.
+  typedef Range<GT> GradientRange;
+  /// @brief Range for magnitude values.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Range for energy values.
+  typedef Range<FT> EnergyRange;
+  /// @brief Range for direction values.
+  typedef Range<FT> DirectionRange;
+  /// @brief Range for phase values.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct with default intensity range.
   /// @param int_lower Lower bound of input intensity (default: type minimum)

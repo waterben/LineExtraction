@@ -69,20 +69,22 @@ struct ProfileHints {
   double precision = 50;
 
   /// @brief Adaptive contrast factor: scales threshold parameters.
-  /// Derived from ImageProperties::contrast. Range [0.5, 2.0].
+  /// Derived from ImageProperties::contrast, less than 1 for an image of low
+  /// contrast. Range [0.1, 2.0].
   double contrast_factor = 1.0;
 
   /// @brief Adaptive noise factor: scales threshold parameters.
   /// Derived from ImageProperties::noise_level. Range [0.5, 2.0].
   double noise_factor = 1.0;
 
-  /// @brief Clamp all knob values to [0, 100] and factors to [0.5, 2.0].
+  /// @brief Clamp all knob values to [0, 100], the contrast factor to [0.1, 2.0]
+  /// and the noise factor to [0.5, 2.0].
   void clamp() {
     detail = std::clamp(detail, 0.0, 100.0);
     gap_tolerance = std::clamp(gap_tolerance, 0.0, 100.0);
     min_length = std::clamp(min_length, 0.0, 100.0);
     precision = std::clamp(precision, 0.0, 100.0);
-    contrast_factor = std::clamp(contrast_factor, 0.5, 2.0);
+    contrast_factor = std::clamp(contrast_factor, 0.1, 2.0);
     noise_factor = std::clamp(noise_factor, 0.5, 2.0);
   }
 };

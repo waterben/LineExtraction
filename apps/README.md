@@ -8,6 +8,16 @@ Interactive applications demonstrating LineExtraction library capabilities.
 
 Qt-based interactive GUI for comprehensive line detection analysis and visualization.
 
+It is a legacy application and stays as one: it uses QCustomPlot (GPL v3), so it
+is under [less permissive terms](line_analyzer/README.md#license) than the
+libraries. For new work there is the MIT licensed
+[web version](../python/lsfm_analyzer/README.md), which starts from a checkout
+in the same way and opens in the browser:
+
+```bash
+bazel run --config=release //python/lsfm_analyzer:app
+```
+
 **Features:**
 
 - Real-time line detection with multiple algorithms
@@ -23,12 +33,6 @@ Qt-based interactive GUI for comprehensive line detection analysis and visualiza
 # Bazel (requires Qt5)
 ./tools/scripts/detect_bazel_features.sh  # One-time setup
 bazel run //apps/line_analyzer:app_line_analyzer
-
-# CMake (legacy)
-mkdir build && cd build
-cmake -DBUILD_APPS=ON ..
-make
-./bin/app_line_analyzer
 ```
 
 **Requirements:**

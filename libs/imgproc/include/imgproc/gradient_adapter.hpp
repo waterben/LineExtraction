@@ -23,7 +23,7 @@ namespace lsfm {
 /// Wraps a quadrature filter (QUAD) and exposes its odd filter response
 /// (imaginary part) as gradient magnitude. The odd filter response corresponds
 /// to edges in the image.
-/// @tparam QUAD Quadrature filter type (e.g., Quadrature, QuadratureS).
+/// @tparam QUAD Quadrature filter type (e.g., QuadratureG2, QuadratureS).
 template <class QUAD>
 class GradientOdd : public GradientI<typename QUAD::img_type,
                                      typename QUAD::grad_type,
@@ -36,14 +36,22 @@ class GradientOdd : public GradientI<typename QUAD::img_type,
   QUAD quad_;
 
  public:
+  /// @brief Input image pixel type of the wrapped filter.
   typedef typename QUAD::img_type img_type;
+  /// @brief Magnitude value type of the wrapped filter.
   typedef typename QUAD::mag_type mag_type;
+  /// @brief Gradient component type of the wrapped filter.
   typedef typename QUAD::grad_type grad_type;
+  /// @brief Direction value type of the wrapped filter.
   typedef typename QUAD::dir_type dir_type;
+  /// @brief Input intensity range type of the wrapped filter.
   typedef typename QUAD::IntensityRange IntensityRange;
+  /// @brief Gradient component range type of the wrapped filter.
   typedef typename QUAD::GradientRange GradientRange;
-  typedef typename QUAD::MagnitudeRange MagnitudeRange;  ///< Magnitude range type.
-  typedef typename QUAD::DirectionRange DirectionRange;  ///< Direction range type.
+  /// @brief Magnitude range type.
+  typedef typename QUAD::MagnitudeRange MagnitudeRange;
+  /// @brief Direction range type.
+  typedef typename QUAD::DirectionRange DirectionRange;
 
   /// @brief Construct a gradient adapter with default quadrature parameters.
   /// @param int_lower Lower bound of input intensity range.
@@ -145,30 +153,49 @@ class GradientOdd : public GradientI<typename QUAD::img_type,
 /// Wraps a quadrature filter (QUAD) and exposes its local energy response
 /// (sqrt(even² + odd²)) as gradient magnitude. Local energy provides a
 /// combined measure of edges and lines.
-/// @tparam QUAD Quadrature filter type (e.g., Quadrature, QuadratureS).
+/// @tparam QUAD Quadrature filter type (e.g., QuadratureG2, QuadratureS).
 template <class QUAD>
 class GradientEnergy : public GradientOdd<QUAD> {
   typedef GradientOdd<QUAD> GRAD;
 
  public:
+  /// @brief Input image pixel type of the wrapped filter.
   typedef typename QUAD::img_type img_type;
+  /// @brief Magnitude value type of the wrapped filter.
   typedef typename QUAD::mag_type mag_type;
+  /// @brief Gradient component type of the wrapped filter.
   typedef typename QUAD::grad_type grad_type;
+  /// @brief Direction value type of the wrapped filter.
   typedef typename QUAD::dir_type dir_type;
+  /// @brief Input intensity range type of the wrapped filter.
   typedef typename QUAD::IntensityRange IntensityRange;
+  /// @brief Gradient component range type of the wrapped filter.
   typedef typename QUAD::GradientRange GradientRange;
+  /// @brief Magnitude range type of the wrapped filter.
   typedef typename QUAD::MagnitudeRange MagnitudeRange;
+  /// @brief Direction range type of the wrapped filter.
   typedef typename QUAD::DirectionRange DirectionRange;
 
+  /// @brief Construct a local energy gradient adapter with default quadrature parameters.
+  /// @param int_lower Lower bound of input intensity range.
+  /// @param int_upper Upper bound of input intensity range.
   GradientEnergy(img_type int_lower = std::numeric_limits<img_type>::lowest(),
                  img_type int_upper = std::numeric_limits<img_type>::max())
       : GradientOdd<QUAD>(int_lower, int_upper) {}
 
+  /// @brief Construct a local energy gradient adapter with named options.
+  /// @param options Configuration options for the quadrature filter.
+  /// @param int_lower Lower bound of input intensity range.
+  /// @param int_upper Upper bound of input intensity range.
   GradientEnergy(const ValueManager::NameValueVector& options,
                  img_type int_lower = std::numeric_limits<img_type>::lowest(),
                  img_type int_upper = std::numeric_limits<img_type>::max())
       : GradientOdd<QUAD>(options, int_lower, int_upper) {}
 
+  /// @brief Construct a local energy gradient adapter with initializer list options.
+  /// @param options Configuration options for the quadrature filter.
+  /// @param int_lower Lower bound of input intensity range.
+  /// @param int_upper Upper bound of input intensity range.
   GradientEnergy(ValueManager::InitializerList options,
                  img_type int_lower = std::numeric_limits<img_type>::lowest(),
                  img_type int_upper = std::numeric_limits<img_type>::max())
@@ -210,30 +237,49 @@ class GradientEnergy : public GradientOdd<QUAD> {
 /// as gradient magnitude. Phase congruency provides illumination-invariant
 /// feature detection by measuring the consistency of phase across scales.
 /// @tparam QUAD Quadrature filter type with phase congruency support
-///              (e.g., PhaseCongruency, PhaseCongruencyLaplace).
+///              (e.g., PCLgf, PCSqf, PCMatlab).
 template <class QUAD>
 class GradientPC : public GradientOdd<QUAD> {
   typedef GradientOdd<QUAD> GRAD;
 
  public:
+  /// @brief Input image pixel type of the wrapped filter.
   typedef typename QUAD::img_type img_type;
+  /// @brief Magnitude value type of the wrapped filter.
   typedef typename QUAD::mag_type mag_type;
+  /// @brief Gradient component type of the wrapped filter.
   typedef typename QUAD::grad_type grad_type;
+  /// @brief Direction value type of the wrapped filter.
   typedef typename QUAD::dir_type dir_type;
+  /// @brief Input intensity range type of the wrapped filter.
   typedef typename QUAD::IntensityRange IntensityRange;
+  /// @brief Gradient component range type of the wrapped filter.
   typedef typename QUAD::GradientRange GradientRange;
+  /// @brief Magnitude range type of the wrapped filter.
   typedef typename QUAD::MagnitudeRange MagnitudeRange;
+  /// @brief Direction range type of the wrapped filter.
   typedef typename QUAD::DirectionRange DirectionRange;
 
+  /// @brief Construct a phase congruency gradient adapter with default quadrature parameters.
+  /// @param int_lower Lower bound of input intensity range.
+  /// @param int_upper Upper bound of input intensity range.
   GradientPC(img_type int_lower = std::numeric_limits<img_type>::lowest(),
              img_type int_upper = std::numeric_limits<img_type>::max())
       : GradientOdd<QUAD>(int_lower, int_upper) {}
 
+  /// @brief Construct a phase congruency gradient adapter with named options.
+  /// @param options Configuration options for the quadrature filter.
+  /// @param int_lower Lower bound of input intensity range.
+  /// @param int_upper Upper bound of input intensity range.
   GradientPC(const ValueManager::NameValueVector& options,
              img_type int_lower = std::numeric_limits<img_type>::lowest(),
              img_type int_upper = std::numeric_limits<img_type>::max())
       : GradientOdd<QUAD>(options, int_lower, int_upper) {}
 
+  /// @brief Construct a phase congruency gradient adapter with initializer list options.
+  /// @param options Configuration options for the quadrature filter.
+  /// @param int_lower Lower bound of input intensity range.
+  /// @param int_upper Upper bound of input intensity range.
   GradientPC(ValueManager::InitializerList options,
              img_type int_lower = std::numeric_limits<img_type>::lowest(),
              img_type int_upper = std::numeric_limits<img_type>::max())

@@ -8,20 +8,22 @@ Test images, evaluation datasets, ground truth annotations, and optimized detect
 resources/
 ├── BUILD.bazel              # Bazel filegroups
 ├── windmill.jpg             # Default test image
+├── circle.png               # Bright disk on a dark background
 ├── office.png               # Office photo for demos and pipeline visualization
 ├── synthetic_simple.png     # Synthetic image with known line segments (6 GT segments)
 ├── synthetic_challenge.png  # More complex synthetic test image (31 GT segments)
+├── synthetic_simple_gt.csv  # The line segments of synthetic_simple.png
+├── synthetic_challenge_gt.csv  # Those of synthetic_challenge.png
+├── help/                    # Help texts both Line Analyzers show
 ├── presets/
-│   └── lsd_presets.json     # Optimized detector parameter presets
+│   ├── lsd_presets.json     # Optimized detector parameter presets
+│   └── lsd_search_spaces.json  # Parameters and ranges a search tries
 └── datasets/
     ├── BUILD.bazel          # Bazel filegroups for all datasets
     ├── ground_truth/        # CSV ground truth annotations
     │   ├── york_urban_gt.csv        # 12,122 segments from 102 images
-    │   ├── wireframe_gt.csv         # 34,287 segments from ~5,000 images
-    │   ├── example_gt.csv           # GT for synthetic_simple.png
-    │   ├── example_challenge_gt.csv # GT for synthetic_challenge.png
-    │   ├── example_gt.txt           # Legacy format (no header)
-    │   └── example_challenge_gt.txt # Legacy format (no header)
+    │   ├── york_urban_lines_gt.csv  # 69,021 segments, every line in the same images
+    │   └── wireframe_gt.csv         # 34,287 segments from ~5,000 images
     ├── noise/               # Synthetic noise test images
     ├── BSDS500/             # Auto-downloaded by Bazel (~50 MB)
     ├── HPatches/            # HPatches benchmark (setup script)
@@ -32,14 +34,33 @@ resources/
     └── Hypersim/            # Hypersim synthetic indoor scenes (setup script)
 ```
 
+## Help Texts
+
+`help/` holds what the [web](../python/lsfm_analyzer/README.md) and the
+[Qt](../apps/line_analyzer/README.md) Line Analyzer explain alike. A guide or a
+README takes a text with a line `<!-- help:include path -->`, the path starting
+at its own directory. The two apps draw Markdown with their own code, so a text
+here keeps to `##` headings, paragraphs, flat lists with one line per item,
+tables, fenced blocks, `code` and **bold**, without links, which lead elsewhere
+in each app. `//python/lsfm_analyzer:test_shared_help` holds the texts to this.
+
 ## Test Images
 
 | Image | Description | Used By |
 |-------|-------------|---------|
 | `windmill.jpg` | Default test image for examples | Most examples, CLI defaults |
+| `circle.png` | Bright disk (value 200, radius 80) on a dark background (50), 256×256 | Noise, zero crossing and filter parameter programs |
 | `office.png` | Office photo for demos and pipeline visualization | Defense slides, tutorials |
 | `synthetic_simple.png` | Synthetic image with known line geometry | Accuracy tests, tutorials |
 | `synthetic_challenge.png` | More complex synthetic test image | Challenge evaluations |
+
+`synthetic_simple_gt.csv` and `synthetic_challenge_gt.csv` hold the edges of the
+polygons those two images are drawn from, the shapes of
+`tools/scripts/generate_example_gt.py`, which writes the two images and the two
+files; a test fails where a file and its shapes differ. The web
+[Line Analyzer](../python/lsfm_analyzer/README.md) and the
+[Qt application](../apps/line_analyzer/README.md) load each with its image as the
+`easy` and `hard` example.
 
 ## Datasets
 
@@ -68,6 +89,36 @@ resources/
 ```
 
 This downloads the dataset (~30 MB), extracts images to `resources/datasets/YorkUrban/images/`, and converts `.mat` annotations to `resources/datasets/ground_truth/york_urban_gt.csv`.
+
+The script checks the server's certificate. If the check fails, download the archive
+in a browser and pass it in:
+
+```bash
+./tools/scripts/setup_york_urban.sh --file /path/to/YorkUrbanDB.zip
+```
+
+#### Every line of York Urban
+
+York Urban marks only the main lines of buildings and rooms. Cho, Yuille and Lee marked
+every line in the same photos for their detector Linelet, 69,021 of them. This annotation
+serves to search the detector presets, because an incomplete one counts lines a
+detector rightly finds as errors.
+
+- **Source:** [github.com/NamgyuCho/Linelet-code-and-YorkUrban-LineSegment-DB](https://github.com/NamgyuCho/Linelet-code-and-YorkUrban-LineSegment-DB) (Cho, Yuille & Lee, TPAMI 2018)
+- **License:** none stated. Never commit the data or files converted from it.
+
+```bash
+./tools/scripts/setup_york_urban_lines.sh
+
+# With an archive downloaded by hand
+./tools/scripts/setup_york_urban_lines.sh --file /path/to/YorkUrban-LineSegment.zip
+```
+
+This downloads 97 MB with the photos in it and writes three files to
+`resources/datasets/ground_truth/`: `york_urban_lines_gt.csv` with all photos, and
+`york_urban_lines_train_gt.csv` and `york_urban_lines_test_gt.csv` with the two halves
+of York Urban's own split. Presets are searched on the first half and tested on the
+second.
 
 ### Wireframe Dataset
 
@@ -98,7 +149,9 @@ Multi-resolution stereo pairs for stereo evaluation.
 
 - **Source:** [Middlebury Stereo Evaluation](https://vision.middlebury.edu/stereo/)
 - **Resolutions:** Quarter (Q), Half (H), Full (F)
-- **Setup:** `./tools/scripts/setup_mdb_dataset.sh`
+- **Content:** 30 scenes with a left image, a right image and the calibration each,
+  and the ground truth disparity of the 15 training scenes
+- **Setup:** `./tools/scripts/setup_mdb_dataset.sh` (Q ~45 MB, H ~165 MB, F ~560 MB)
 
 ### HPatches (Homography Patches Benchmark)
 
@@ -134,6 +187,9 @@ noise/
 ├── im0_gray.png           # Clean stereo pair
 └── im0_noise_gray.png     # Noisy stereo pair
 ```
+
+These files are not part of the repository and have no download. `bazel run //examples/imgproc:test_imgproc_noise -- <image>`
+writes the noisy versions of any image to `results/noise/`.
 
 ### ETH3D Multi-View Stereo Benchmark
 
@@ -193,7 +249,6 @@ Photorealistic synthetic indoor dataset with known camera intrinsics, depth maps
 - **Source:** [github.com/apple/ml-hypersim](https://github.com/apple/ml-hypersim) (Roberts et al., ICCV 2021)
 - **Content:** Tone-mapped RGB images, depth maps (`.npy`), per-frame `cameras.json`
 - **Default scenes:** `ai_001_001`, `ai_001_002`
-- **Bazel target:** `//resources/datasets:hypersim`
 
 **Setup:**
 
@@ -242,7 +297,8 @@ photo.jpg,299.47,20.23,209.71,160.07
 Multiple segments per image are represented as multiple rows with the same `image_name`.
 
 The center of the first pixel lies at (0, 0), as the detectors count. The York Urban
-annotations put it at (1, 1) and those of Wireframe at (0.5, 0.5), so
+annotations put it at (1, 1), those of every York Urban line at (0.7, 0.7) and those of
+Wireframe at (0.5, 0.5), so
 `tools/scripts/convert_ground_truth.py` moves them. Run a setup script again to write
 its CSV file anew with the current converter; it does not download the images twice.
 
@@ -275,36 +331,44 @@ for entry in entries:
 
 ## Presets
 
-Optimized detector parameter presets in `presets/lsd_presets.json`.
+Optimized detector parameter presets in `presets/lsd_presets.json`. The
+parameters and ranges that the preset optimizer and the analyzer's parameter
+search try are in `presets/lsd_search_spaces.json`.
 
 ### What Are Presets?
 
-Presets are pre-computed optimal parameter configurations for all 9 LSD detectors, generated by running automated parameter search over ground truth datasets. Each detector has three profiles:
+Presets are pre-computed optimal parameter configurations for all 9 LSD detectors and for the 15 `LSD EL` variants of the Line Analyzer (`"LsdEL SUSAN"`, `"LsdEL PCLG"`, ...), generated by running automated parameter search over ground truth datasets. Each detector has three profiles:
 
 | Profile | Optimization Target | Description |
 |---------|---------------------|-------------|
-| **Fast** | Precision | Fewer but more accurate detections, at least half of the lines "balanced" finds |
-| **Balanced** | F1 score | Best trade-off between precision and recall |
-| **Accurate** | Recall | Maximum detection coverage |
+| **Fast** | Precision | Fewer but more accurate detections, at least half of what "balanced" finds |
+| **Balanced** | F1 score | Best trade-off between precision and recall with at most 400 lines per photo of 640 x 480 px |
+| **Accurate** | Recall | Most of the lines, with at least three quarters of the precision of "balanced" |
+
+The scores compare lengths, on photos in which every line is marked: precision is the
+share of the detected length that lies on a marked line, recall the share of the marked
+length that is detected.
 
 ### Preset File Structure
 
 ```json
 {
   "metadata": {
-    "ground_truth_files": ["resources/datasets/ground_truth/york_urban_gt.csv"],
-    "num_images": 102,
-    "num_gt_segments": 12122,
+    "ground_truth_files": ["resources/datasets/ground_truth/york_urban_lines_train_gt.csv"],
+    "num_images": 51,
+    "num_gt_segments": 32549,
     "num_samples": 500,
-    "match_threshold": 5.0,
+    "measure": "coverage",
     "seed": 42,
-    "min_recall_share": 0.5
+    "max_lines": 400.0,
+    "min_recall_share": 0.5,
+    "min_precision_share": 0.75
   },
   "detectors": {
     "LsdCC": {
-      "fast":     { "params": { ... }, "score": 0.229, ... },
-      "balanced": { "params": { ... }, "score": 0.190, ... },
-      "accurate": { "params": { ... }, "score": 0.507, ... }
+      "fast":     { "params": { ... }, "score": 0.935, ... },
+      "balanced": { "params": { ... }, "score": 0.692, ... },
+      "accurate": { "params": { ... }, "score": 0.817, ... }
     },
     ...
   }
@@ -316,20 +380,25 @@ Presets are pre-computed optimal parameter configurations for all 9 LSD detector
 Use the preset optimization tool to generate presets for your own datasets:
 
 ```bash
-# Generate presets using York Urban ground truth
+# Generate the shipped presets
 bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --measure coverage --max-lines 400 \
     --output $PWD/resources/presets/lsd_presets.json \
-    --samples 300 --jobs 4
+    --samples 500 --jobs 4
 
 # Optimize specific detectors only
 bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --measure coverage --max-lines 400 \
     --detectors LsdCC LsdFGioi LsdEDLZ \
     --samples 100
 ```
+
+`--measure coverage` needs ground truth that marks every line. Leave it out for an
+annotation of the main lines only; the presets then find less.
 
 ## Adding New Datasets
 
@@ -352,7 +421,7 @@ To add a new image dataset for evaluation:
 
    ```bash
    python tools/scripts/convert_ground_truth.py \
-       --dataset <york_urban|wireframe> \
+       --dataset <york_urban|york_urban_lines|wireframe> \
        --input-dir /path/to/annotations \
        --image-dir /path/to/images \
        --output resources/datasets/ground_truth/my_dataset_gt.csv
@@ -398,8 +467,10 @@ To add a new image dataset for evaluation:
 | `//resources:office` | Office photo |
 | `//resources:synthetic_simple` | Synthetic test image |
 | `//resources:synthetic_challenge` | Challenge test image |
+| `//resources:synthetic_simple_gt`, `:synthetic_challenge_gt` | Their line segments |
 | `//resources:presets` | Detector parameter presets JSON |
-| `//resources/datasets:bsds500` | BSDS500 (auto-downloaded) |
+| `//resources:search_spaces` | Parameters and ranges a parameter search tries |
+| `@bsds500//:all` | BSDS500 (auto-downloaded) |
 | `//resources/datasets:york_urban` | York Urban images |
 | `//resources/datasets:wireframe` | Wireframe images |
 | `//resources/datasets:hpatches` | HPatches sequences (setup script required) |

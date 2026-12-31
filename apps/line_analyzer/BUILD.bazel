@@ -4,7 +4,8 @@ Note: This application requires Qt5 and OpenGL.
 Build with: bazel build //apps/line_analyzer:app_line_analyzer
 """
 
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("//tools/bazel:cc.bzl", "project_cc_tests")
 load("//tools/bazel:copts.bzl", "LE_COPTS_COMPAT")
 load("//tools/bazel:qt5.bzl", "qt5_moc", "qt5_uic")
 
@@ -36,6 +37,7 @@ CORE_SRCS = [
 CORE_HDRS = [
     "src/analyzer.h",
     "src/help_button.hpp",
+    "src/help_include.hpp",
     "src/help_viewer.h",
     "src/helpers.h",
     "src/latool.h",
@@ -123,6 +125,30 @@ INCLUDE_PATHS = [
     "-Iapps/line_analyzer/extensions/nfa_filter",
 ]
 
+# The help pages, and what turns them into what the help window shows. It needs
+# no Qt, so its test runs where the application does not build.
+filegroup(
+    name = "help_pages",
+    srcs = ["README.md"] + glob(["extensions/*/README.md"]),
+)
+
+cc_library(
+    name = "help_markdown",
+    hdrs = [
+        "src/help_include.hpp",
+        "src/markdown_converter.hpp",
+    ],
+    strip_include_prefix = "src",
+)
+
+project_cc_tests(
+    data = [
+        ":help_pages",
+        "//resources:help",
+    ],
+    deps = [":help_markdown"],
+)
+
 # ---------------------------------------------------------------------------
 # Qt code generation
 # ---------------------------------------------------------------------------
@@ -172,11 +198,14 @@ cc_binary(
     ],
     data = [
         "README.md",
+        "//resources:help",
         "//resources:office",
         "//resources:presets",
         "//resources:step_line",
         "//resources:synthetic_challenge",
+        "//resources:synthetic_challenge_gt",
         "//resources:synthetic_simple",
+        "//resources:synthetic_simple_gt",
         "//resources:windmill",
         "//resources/datasets:ground_truth",
     ] + glob([
@@ -207,6 +236,7 @@ cc_binary(
         "//libs/imgproc:lib_imgproc_contrib",
         "//libs/lsd:lib_lsd",
         "//libs/lsd:lib_lsd_contrib",
+        "//libs/lsd:lib_lsd_susan",
         "//libs/utility:lib_utility",
         "//third-party/qplot:lib_qplot",
         "//third-party/qplot3d:lib_qplot3d",

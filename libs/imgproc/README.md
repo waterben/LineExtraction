@@ -8,7 +8,7 @@ The `imgproc` library provides foundational image processing components:
 
 - **Gradient & Derivative**: Various derivative operators (Sobel, Scharr, Prewitt, Gaussian)
 - **Magnitude & Direction**: Gradient magnitude and direction computation
-- **Interpolation**: Sub-pixel interpolation (nearest, bilinear, bicubic, Lanczos)
+- **Interpolation**: Sub-pixel interpolation (nearest, bilinear, bicubic)
 - **Laplacian**: Laplacian of Gaussian and simple Laplacian operators
 - **Quadrature Filters**: Local energy computation with even/odd filter pairs
 - **Phase Congruency**: Multi-scale edge detection invariant to contrast
@@ -145,6 +145,33 @@ lsfm::Direction<short, float>::process(gx, gy, dir);
 lsfm::FastDirection<short, float>::process(gx, gy, dir);
 ```
 
+### Gradient Arrows
+
+`gradient_arrows` turns a gradient into arrows to draw over the image: one per
+block of `cell` x `cell` pixels, cut by the right and lower border, along the
+block's mean gradient. A block is kept if its mean magnitude is above the
+threshold and its mean gradient is not zero. The arrow runs from center - v to
+center + v, pointing from dark to bright, with v the mean gradient over the
+largest mean-gradient length of all blocks (kept or not), or over its own length
+without scaling, times `cell / 2`; so no arrow is longer than a block is wide.
+
+```cpp
+#include <imgproc/gradient_arrows.hpp>
+
+// CV_32F, one row x1, y1, x2, y2 per arrow; pixel (x, y) is centered at (x, y)
+cv::Mat arrows = lsfm::gradient_arrows(gx, gy, mag, /*cell=*/8, /*threshold=*/10, /*scaled=*/true);
+```
+
+gx, gy and the magnitude have one size and one channel of `int16`, `int32`,
+`float32` or `float64`; another type or size, or a cell below 1, throws
+`std::invalid_argument`.
+
+`angle_arrows(angle, weight, cell, threshold, scaled)` draws an angle of each
+pixel in the same way, such as the phase of a quadrature filter with its energy
+as weight. A block's angle is that of the sum of its unit vectors, each weighted
+by its weight, and its mean weight takes the place of the magnitude and of the
+gradient's length. An angle of 0 points right, pi / 2 down.
+
 ### Interpolation
 
 Sub-pixel value interpolation with various methods.
@@ -152,21 +179,17 @@ Sub-pixel value interpolation with various methods.
 ```cpp
 #include <imgproc/interpolate.hpp>
 
-// Nearest neighbor
-float val = lsfm::NearestInterpolator<float, uchar>::get(img, 10.5f, 20.3f);
+// Nearest neighbor; the types are those of the coordinates and of the image
+float nearest = lsfm::NearestInterpolator<float, uchar>::get(img, 10.5f, 20.3f);
 
 // Bilinear interpolation
-float val = lsfm::LinearInterpolator<float, uchar>::get(img, 10.5f, 20.3f);
+float linear = lsfm::LinearInterpolator<float, uchar>::get(img, 10.5f, 20.3f);
 
 // Bicubic interpolation
-float val = lsfm::CubicInterpolator<float, uchar>::get(img, 10.5f, 20.3f);
-
-// Lanczos interpolation
-float val = lsfm::Lanczos3Interpolator<float, uchar>::get(img, 10.5f, 20.3f);
+float cubic = lsfm::CubicInterpolator<float, uchar>::get(img, 10.5f, 20.3f);
 
 // With border handling
-float val = lsfm::LinearInterpolator<float, uchar>::get(
-    img, x, y, cv::BORDER_REFLECT_101);
+float border = lsfm::LinearInterpolator<float, uchar>::get(img, -1.5f, 20.3f, cv::BORDER_REFLECT_101);
 ```
 
 ### Quadrature Filters
@@ -179,25 +202,22 @@ Compute local energy using even/odd filter pairs (Hilbert transform pairs).
 #include <imgproc/quadratureS.hpp>
 #include <imgproc/quadratureSF.hpp>
 
-// Steerable G2/H2 quadrature (spatial domain, separable)
-lsfm::QuadratureG2<uchar, float> g2(0, 255, 9, 0.67);
-//                                   ^    ^   ^   ^
-//                         int_lower  int_upper kernel_size kernel_spacing
+// The intensity range of the input is the last pair of arguments of each
+// filter and defaults to that of the input type.
 
-// Log-Gabor quadrature (frequency domain via FFT)
-lsfm::QuadratureLGF<uchar, float> lgf(0, 255, 5.0, 0.55);
-//                                     ^    ^   ^     ^
-//                           int_lower  int_upper waveLength sigmaOnf
+// Steerable G2/H2 quadrature (spatial domain, separable): kernel size, spacing
+lsfm::QuadratureG2<uchar, float> g2(9, 0.67f);
 
-// Difference of Poisson quadrature (spatial domain)
-lsfm::QuadratureS<uchar, short, float> qs(0, 255, 5, 0.67, 1.0, 1.0, 2.0);
-//                                         ^    ^  ^   ^     ^    ^     ^
-//                               int_lower int_upper ks spacing scale scale muls
+// Log-Gabor quadrature (frequency domain via FFT): wavelength, sigmaOnf
+lsfm::QuadratureLGF<uchar, float> lgf(5.0f, 0.55f);
 
-// Difference of Poisson quadrature (frequency domain via FFT)
-lsfm::QuadratureSF<uchar, float> qsf(0, 255, 0.67, 1.0, 2.0);
-//                                    ^    ^   ^     ^    ^
-//                          int_lower int_upper spacing scale muls
+// Difference of Poisson quadrature (spatial domain): scale, scale multiplier,
+// kernel size, spacing
+lsfm::QuadratureS<uchar, float, float> qs(1.0f, 2.0f, 5, 1.0f);
+
+// Difference of Poisson quadrature (frequency domain via FFT): scale, scale
+// multiplier, spacing
+lsfm::QuadratureSF<uchar, float> qsf(1.0f, 2.0f, 1.0f);
 
 g2.process(image);
 cv::Mat even = g2.even();         // Even (symmetric) response
@@ -216,19 +236,22 @@ Multi-scale edge detection based on phase alignment.
 #include <imgproc/pc_lgf.hpp>
 
 // Log-Gabor based phase congruency
-lsfm::PCLGFMono<uchar, float, float, float, float> pc(
-    0, 255,     // intensity range
-    4,          // scales
-    0.65,       // sigmaOnF
-    0.55,       // mult
-    3.0         // minWaveLength
+lsfm::PCLgf<uchar, float> pc(
+    4,     // scales
+    3.0f,  // minWaveLength
+    2.1f,  // mult
+    0.55f  // sigmaOnf
 );
 
 pc.process(image);
 cv::Mat pcMap = pc.phaseCongruency();  // Phase congruency [0,1]
-cv::Mat energy = pc.energy();           // Local energy
-cv::Mat phase = pc.phase();             // Local phase
+cv::Mat energy = pc.energy();          // Local energy
+cv::Mat phase = pc.phase();            // Local phase
 ```
+
+`PCLgf` (`imgproc/pc_lgf.hpp`) and `PCSqf` (`imgproc/pc_sqf.hpp`) take 1 to 16
+scales, `grad_numScales`, and throw `cv::Exception` for any other number: every
+scale costs a filter of the image's size.
 
 ### Laplacian Operators
 
@@ -238,13 +261,13 @@ Second-order derivative filters.
 #include <imgproc/laplace.hpp>
 
 // Simple 3x3 Laplacian
-lsfm::LaplaceSimple<uchar, short> laplace;
-laplace.process(image);
-cv::Mat lap = laplace.laplace();
+lsfm::LaplaceSimple<uchar, short> simple;
+simple.process(image);
+cv::Mat lap = simple.laplace();
 
-// Laplacian of Gaussian (LoG)
-lsfm::LaplaceGaussian<uchar, float> log(5, 3.0);
-log.process(image);
+// Laplacian of Gaussian (LoG): kernel size, spacing
+lsfm::LoG<uchar, float> log_filter(5, 1.008);
+log_filter.process(image);
 ```
 
 ### Color Gradient
@@ -299,6 +322,11 @@ The direction is that of the line through the two pixels, from left to right: it
 sign, because no color comes before another. All results are 0 in a margin of half the
 mask size, because the operator needs the whole mask inside the image.
 
+The mask is at most 15, and a larger one throws `cv::Exception`. On a color image
+every rejected pair is another search over all pairs of the mask, so `process` also
+throws for more than 4 rejected pairs at a mask of 15, 8 at 13 and 17 at 11. Up to a
+mask of 9, and on gray images, any number is taken.
+
 ### Image Pyramid
 
 Multi-scale image representation.
@@ -347,13 +375,14 @@ cv::Mat_<float> g2 = lsfm::gaussianD2<float>(5, 3.0f);
 | `derivative_gradient.hpp` | Derivative-based gradient implementation |
 | `magnitude.hpp` | Magnitude operators (L1, L2, L2²) |
 | `direction.hpp` | Direction computation (precise, fast) |
+| `gradient_arrows.hpp` | One arrow per block along the mean gradient or angle |
 | `laplace.hpp` | Laplacian operators |
 
 ### Interpolation
 
 | Header | Description |
 |--------|-------------|
-| `interpolate.hpp` | Sub-pixel interpolation (nearest, linear, cubic, Lanczos) |
+| `interpolate.hpp` | Sub-pixel interpolation (nearest, linear, cubic) |
 
 ### Quadrature & Phase Congruency
 
@@ -435,4 +464,4 @@ bazel test //libs/imgproc:test_gradient
 ## Evaluation & Benchmarks
 
 - [Performance Benchmarks](../../evaluation/performance/README.md) - Gradient operator and FFT timing
-- [Thesis Evaluations](../../evaluation/thesis/README.md) - Gradient orientation, noise robustness, filter analysis, color processing
+- [Thesis Evaluations](../../evaluation/thesis/) - Gradient orientation, noise robustness, filter analysis, color processing

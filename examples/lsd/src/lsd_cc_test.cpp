@@ -18,6 +18,7 @@
 #include <lsd/lsd_cp.hpp>
 #include <lsd/lsd_el.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -103,7 +104,7 @@ int main(int argc, char** argv) {
   emapImg.setTo(cv::Vec3b(0, 150, 255), emap == 1);    // orange
   emapImg.setTo(cv::Vec3b(0, 0, 255), emap == 0);      // red
 
-  imshow("edge map", emapImg);
+  showImage("edge map", emapImg);
 
   /*cv::Mat lmap = lsd.imageData()[4];
   double lmin = 0, lmax = 0;
@@ -129,7 +130,7 @@ int main(int argc, char** argv) {
   }
   lmapImg.setTo(Scalar(255,255,255), lmap == -2);*/
 
-  // imshow("segment map", lmapImg);
+  // showImage("segment map", lmapImg);
 
   /*cv::Mat pImg;
   pImg.create(src.rows, src.cols, CV_8UC3);
@@ -146,7 +147,7 @@ int main(int argc, char** argv) {
       //    circle(pImg, points[p.end() - 1], 1, Scalar(color[0], color[1], color[2]));
   });
 
-  imshow("Detected patterns", pImg);*/
+  showImage("Detected patterns", pImg);*/
 
   cv::Mat img;
   cvtColor(src, img, cv::COLOR_GRAY2BGR);
@@ -161,9 +162,9 @@ int main(int argc, char** argv) {
   });
 
 
-  imshow("Detected lines", img);
+  showImage("Detected lines", img);
 
-  cv::waitKey();
+  waitForKey();
 
   return 0;
 }

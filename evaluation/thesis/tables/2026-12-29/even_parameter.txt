@@ -1,0 +1,25 @@
+LoG3 - error: 0.154553, spacing: 1.24008
+LoG5 - error: 0.0137662, spacing: 1.00791
+LoG7 - error: 0.000988736, spacing: 0.873221
+LoG9 - error: 6.32674e-05, spacing: 0.781863
+LoG3 - error2: 0.154553, spacing: 1.24008
+LoG5 - error2: 0.0137662, spacing: 1.00791
+LoG7 - error2: 0.000988736, spacing: 0.873221
+LoG9 - error2: 6.32674e-05, spacing: 0.781863
+LoG11 - error2: 3.76548e-06, spacing: 0.714494
+LoG15 - error2: 4.64442e-08, spacing: 0.648769
+LoG25 - error2: 4.3877e-08, spacing: 0.6481
+LoG75 - error2: 5.43831e-08, spacing: 0.651361
+LoG125 - error2: 9.82479e-15, spacing: 0.1
+Quad3 - error: 0.14239, spacing: 1.24008
+Quad5 - error: 0.0126828, spacing: 1.00791
+Quad7 - error: 0.000910922, spacing: 0.873221
+Quad9 - error: 5.82883e-05, spacing: 0.781863
+QuadS3 - error: 0.106883, spacing: 2.62143, scale: 1, muls: 2
+QuadS5 - error: 0.0958022, spacing: 2.20872, scale: 1, muls: 2
+QuadS7 - error: 0.0871078, spacing: 1.98681, scale: 1, muls: 2
+QuadS9 - error: 0.080213, spacing: 1.84369, scale: 1, muls: 2
+QuadS3 - error2: 0.106883, spacing: 2.62143, scale: 1, muls: 2
+QuadS5 - error2: 0.0958022, spacing: 2.20872, scale: 1, muls: 2
+QuadS7 - error2: 0.0871078, spacing: 1.98681, scale: 1, muls: 2
+QuadS9 - error2: 0.080213, spacing: 1.84369, scale: 1, muls: 2

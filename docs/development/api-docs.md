@@ -61,10 +61,8 @@ declaration without a comment, a comment that does not open with `@brief`,
 a parameter without its `@param` or `@tparam`, and a function returning a
 value without its `@return`. It needs a Bazel build of the C++ roots, so it
 runs with `make typecheck-cpp` rather than with the linters.
-`tools/cpp/doc-comments-baseline.txt` lists the findings the library's
-headers had when the check arrived, one `<file>: <finding>` per line, and
-works as the API reference's baseline below does: the list only shrinks,
-and `uv run python -m tools.cpp.doc_comments --write-baseline` rewrites it.
+The library's headers have no accepted findings: there is no
+`tools/cpp/doc-comments-baseline.txt`, so every finding fails.
 
 `make doc-check-cpp` parses each header with the include paths and
 definitions Bazel's own compile actions pass, read from a compile database

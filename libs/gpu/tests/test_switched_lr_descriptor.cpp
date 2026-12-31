@@ -219,7 +219,7 @@ TEST(CpuPath, SpecAndStateBeforeTheFirstCall) {
   EXPECT_EQ(lr.backend(), Backend::kCpu);
   EXPECT_EQ(lr.choice().reason, "nothing described yet");
   EXPECT_TRUE(lr.descriptors().empty());
-  EXPECT_EQ(LrSpec().pos, -1.0F);
+  EXPECT_EQ(LrSpec().pos, 2.0F);
   EXPECT_EQ(LrSpec().step_dir, 1.0F);
   EXPECT_EQ(LrSpec().lstep, 1.0F);
   EXPECT_EQ(lsfm::lr_operation(), "lr.grad_img");

@@ -14,6 +14,8 @@
 #include <opencv2/core/core.hpp>
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <fstream>
 #include <iostream>
@@ -24,6 +26,7 @@ using namespace lsfm;
 
 
 int main(int argc, char** argv) {
+  TestImages::init(argv[0]);
   cv::VideoCapture capture;
 
   if (argc > 1)
@@ -32,9 +35,11 @@ int main(int argc, char** argv) {
     capture = cv::VideoCapture(0);
 
   cv::Mat frame;
-
-  capture.grab();
-  capture.retrieve(frame, cv::IMREAD_GRAYSCALE);
+  if (!capture.read(frame) || frame.empty()) {
+    cout << "Can not read a frame of " << (argc > 1 ? argv[1] : "the camera") << endl
+         << "usage: lsd_video [video_path], by default the first camera" << endl;
+    return 1;
+  }
 
   cv::Size size = frame.size();
   cout << "Image size: " << size.width << " x " << size.height << '\n' << endl;
@@ -77,11 +82,11 @@ int main(int argc, char** argv) {
     frame.copyTo(out);
 
     lines(out, lsd.lineSegments(), cv::Scalar(255, 0, 0));
-    imshow("video", out);
+    showImage("video", out);
 
-    if (!capture.grab() || !capture.retrieve(frame, cv::IMREAD_GRAYSCALE)) break;
+    if (!capture.read(frame) || frame.empty()) break;
 
-    exit_key_press = cv::waitKey(1);
+    exit_key_press = waitForKey(1);
   }
 
   cout << '\n' << endl;

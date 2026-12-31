@@ -21,6 +21,9 @@
 #include <geometry/eigen2cv.hpp>
 #include <geometry/line3.hpp>
 
+#include <algorithm>
+#include <cmath>
+
 namespace lsfm {
 
 /// @brief 3D plane representation in Hesse normal form.
@@ -32,11 +35,12 @@ namespace lsfm {
 template <class FT>
 class Plane {
  protected:
-  Vec3<FT> n_;  ///< Unit normal vector.
-  FT d_;        ///< Signed distance from origin to plane.
+  Vec3<FT> n_;  ///< @brief Unit normal vector.
+  FT d_;        ///< @brief Signed distance from origin to plane.
 
  public:
-  typedef FT value_type;  ///< Value type alias.
+  /// @brief Scalar type of the coordinates.
+  typedef FT value_type;
 
   /// @brief Virtual destructor for proper inheritance.
   virtual ~Plane() = default;
@@ -99,7 +103,7 @@ class Plane {
       n_ = Vec3<FT>(0, 0, 0);
       return;
     }
-    n_ *= 1.0 / std::sqrt(n_.dot(n_));
+    n_ *= static_cast<FT>(1.0) / static_cast<FT>(std::sqrt(n_.dot(n_)));
     d_ = n_.dot(p);
   }
 
@@ -261,13 +265,15 @@ class Plane {
 
   /// @brief Compute angle between two planes.
   /// @param plane Other plane.
-  /// @return Angle in radians [0, π].
-  inline FT angle(Plane<FT>& plane) const { return std::acos(n_.dot(plane.n_)); }
+  /// @return Angle between the normals in radians [0, π].
+  inline FT angle(const Plane<FT>& plane) const { return std::acos(std::clamp(n_.dot(plane.n_), FT(-1), FT(1))); }
 
   /// @brief Compute angle between plane and line.
   /// @param line Line to compute angle with.
-  /// @return Angle in radians.
-  inline FT angle(Line3<FT>& line) const { return std::acos(n_.dot(line.n_)); }
+  /// @return Angle in radians [0, π/2], 0 for a line parallel to the plane.
+  inline FT angle(const Line3<FT>& line) const {
+    return std::asin(std::min(detail::abs(n_.dot(line.direction())), FT(1)));
+  }
 
   /// @brief Flip the plane normal direction.
   ///

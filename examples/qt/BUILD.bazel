@@ -1,6 +1,0 @@
-"""qt examples"""
-
-package(default_visibility = ["//visibility:public"])
-
-# Note: Qt-based examples have been removed.
-# The qplot3d library is still available in third-party/ for use by apps.

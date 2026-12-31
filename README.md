@@ -21,7 +21,11 @@ A comprehensive C++ library for line detection and analysis in digital images, f
   - [`ground_truth/`](resources/README.md#ground-truth-format) - CSV ground truth annotations
 
 - **`apps/`** - [Applications](apps/README.md):
-  - [`line_analyzer/`](apps/line_analyzer/README.md) - Qt-based interactive GUI for line analysis
+  - [`line_analyzer/`](apps/line_analyzer/README.md) - Qt-based interactive GUI for line analysis (legacy, GPL)
+
+- **`python/`** - Python packages on top of the bindings:
+  - [`lsfm/`](python/lsfm/README.md) - The bindings under one name, stereo reconstruction, synthetic scenes and notebook helpers
+  - [`lsfm_analyzer/`](python/lsfm_analyzer/README.md) - The web Line Analyzer
 
 - **`examples/`** - [Usage examples](examples/README.md) demonstrating library functionality:
   - [`edge/`](examples/edge/README.md) - Edge detection, NMS, zero-crossing, edge linking
@@ -29,13 +33,15 @@ A comprehensive C++ library for line detection and analysis in digital images, f
   - [`imgproc/`](examples/imgproc/README.md) - Gradient operators, FFT, steerable filters, pyramids
   - [`lfd/`](examples/lfd/README.md) - Line feature descriptor matching (stereo, video, motion)
   - [`lsd/`](examples/lsd/README.md) - Line Segment Detection algorithm variants
-  - [`thesis/`](examples/thesis/README.md) - Thesis figure generation
+  - [`thesis/`](examples/thesis/) - Thesis figure generation
   - [`other/`](examples/other/README.md) - Miscellaneous demos (Hough transform)
+  - [`web_app/`](examples/web_app/README.md) - A web app of your own from the Line Analyzer's parts
   - [`notebooks/`](examples/notebooks/) - **Jupyter tutorials** for Python onboarding (see [below](#jupyter-tutorials))
 
 - **`evaluation/`** - [Performance evaluation](evaluation/README.md) and thesis benchmarks:
   - [`performance/`](evaluation/performance/README.md) - Computational benchmarks (gradient, NMS, LSD, GPU)
-  - [`thesis/`](evaluation/thesis/README.md) - Precision evaluations (gradient accuracy, noise robustness, SPE)
+  - [`changes/`](evaluation/changes/README.md) - Programs behind the before and after values in the reports
+  - [`thesis/`](evaluation/thesis/) - Precision evaluations (gradient accuracy, noise robustness, SPE)
   - [`python/`](evaluation/python/README.md) - Python tools for result analysis (charts, CSV tables)
 
 - **`third-party/`** - [Third-party libraries](third-party/README.md) (QCustomPlot, external LSD implementations)
@@ -105,6 +111,8 @@ The project includes an interactive GUI application for line detection analysis:
 **Line Analyzer** ([`apps/line_analyzer/`](apps/line_analyzer/README.md)):
 
 - Qt-based interactive GUI for comprehensive line analysis
+- A legacy application under GPL v3 terms (QCustomPlot), which stays beside the
+  web version below
 - Real-time parameter tuning and algorithm comparison
 - Profile analysis and precision optimization
 - Support for multiple detection algorithms (LSD variants, Phase Congruency, SUSAN, etc.)
@@ -117,6 +125,24 @@ bazel run //apps/line_analyzer:app_line_analyzer
 
 See the [apps documentation](apps/README.md) for details.
 
+**Web Line Analyzer** ([`python/lsfm_analyzer/`](python/lsfm_analyzer/README.md)):
+
+- Detect, tune, inspect and edit lines on a page in the browser, in a Jupyter
+  widget or in an element of another page
+- Line tools such as optimizing and joining, a 3D quality surface, line profiles
+  and evaluation against ground truth
+- Detector comparison, a search for a detector's best parameters against ground
+  truth and the graph of connected lines
+- Two pictures: their matched lines side by side and the 3D lines of the matches
+- MIT licensed, in the wheel `lsfm-analyzer`
+  ([install](python/lsfm_analyzer/README.md#install)), which starts with the
+  command `lsfm-analyzer`
+
+```bash
+# From a checkout: starts the server and opens the page in the browser
+bazel run --config=release //python/lsfm_analyzer:app
+```
+
 ## Examples
 
 The [`examples/`](examples/README.md) directory contains standalone programs demonstrating each library module:
@@ -128,7 +154,7 @@ The [`examples/`](examples/README.md) directory contains standalone programs dem
 | [imgproc](examples/imgproc/README.md) | `libs/imgproc` | Gradient operators, FFT, steerable filters, pyramids |
 | [lfd](examples/lfd/README.md) | `libs/lfd` | LBD descriptors, stereo/motion matching, video tracking |
 | [lsd](examples/lsd/README.md) | `libs/lsd` | All LSD variants (EDLines, FGioi, Burns, EL, EP) |
-| [thesis](examples/thesis/README.md) | `libs/eval` | Publication-quality figure generation |
+| [thesis](examples/thesis/) | `libs/eval` | Publication-quality figure generation |
 
 ```bash
 # Build and run an example
@@ -145,21 +171,24 @@ The [`examples/notebooks/`](examples/notebooks/) directory contains interactive 
 | 0 | [`intro_cv_primer`](examples/notebooks/intro_cv_primer.ipynb) | **Computer Vision Primer** — CV fundamentals with pure NumPy/Matplotlib (no library dependencies) |
 | 1 | [`tutorial_1_fundamentals`](examples/notebooks/tutorial_1_fundamentals.ipynb) | **Library Fundamentals** — Gradients, geometry primitives, drawing, ValueManager |
 | 2 | [`tutorial_2_pipelines`](examples/notebooks/tutorial_2_pipelines.ipynb) | **Edge & Line Detection Pipelines** — Full pipeline with all 9 LSD detectors |
-| 3 | [`tutorial_3_evaluation`](examples/notebooks/tutorial_3_evaluation.ipynb) | **Performance Evaluation** — Benchmarking framework and result analysis |
+| 3 | [`tutorial_3_evaluation`](examples/notebooks/tutorial_3_evaluation.ipynb) | **Performance Evaluation** — Benchmarking framework, result analysis and accuracy against ground truth |
 | 4 | [`tutorial_4_algorithm`](examples/notebooks/tutorial_4_algorithm.ipynb) | **Algorithm Library** — Post-processing, accuracy evaluation, detector profiling, parameter optimization |
 | 5 | [`tutorial_5_advanced_filters`](examples/notebooks/tutorial_5_advanced_filters.ipynb) | **Advanced Filters** — SUSAN and RCMG gradients, quadrature filters |
 | 6 | [`tutorial_6_image_operators`](examples/notebooks/tutorial_6_image_operators.ipynb) | **Image Operators & Pipelines** — Blur, denoise, noise, geometric transforms, operator pipelines |
 | 7 | [`tutorial_7_3d_geometry`](examples/notebooks/tutorial_7_3d_geometry.ipynb) | **3D Geometry & Camera Models** — 3D lines, planes, poses, camera hierarchy, projection |
 | — | [`demo_pytorch_esd`](examples/notebooks/demo_pytorch_esd.ipynb) | **PyTorch Integration** — Object segmentation (SAM/YOLO) + ESD line extraction |
 | — | [`intro_line_extraction_overview`](examples/notebooks/intro_line_extraction_overview.ipynb) | **API Reference** — Compact tour of all Python modules |
+| — | [`demo_whats_new`](examples/notebooks/demo_whats_new.ipynb) | **What Is New** — Line graph matching, scores by shared length, the test of lines against chance and the color gradient |
+| — | [`demo_web_line_analyzer`](examples/notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — Detect, tune and inspect lines in a notebook widget, with the result in Python, and its server and HTML element |
+| — | [`demo_web_line_analyzer_parts`](examples/notebooks/demo_web_line_analyzer_parts.ipynb) | **Web Line Analyzer Parts** — A workflow of your own from single views of one session |
 | — | [`demo_line_features`](examples/notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD descriptor matching (float + OpenCV binary), runtime comparison, Rerun visualization |
 | — | [`demo_rerun_lsd`](examples/notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with the inline Rerun viewer |
-| — | [`demo_stereo_reconstruction`](examples/notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction** — Matching and triangulating line segments from a calibrated stereo pair |
+| — | [`demo_stereo_reconstruction`](examples/notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction** — Matching and triangulating line segments from a calibrated stereo pair, also in the web Line Analyzer's views |
 | — | [`demo_3d_recon_synthetic`](examples/notebooks/demo_3d_recon_synthetic.ipynb) | **Synthetic 3D Line Reconstruction** — Stereo and multi-view reconstruction with known ground truth |
 
 ```bash
-# Prerequisites: build the Python bindings
-bazel build //libs/...
+# Prerequisites: build the Python bindings and make them importable
+python3 -m tools.ci.targets run bindings-env
 
 # Open in VS Code (recommended) or start JupyterLab
 source .venv/bin/activate && jupyter lab examples/notebooks/
@@ -172,7 +201,8 @@ See [`docs/JUPYTER.md`](docs/JUPYTER.md) for detailed setup and troubleshooting.
 The [`evaluation/`](evaluation/README.md) directory contains performance benchmarks and precision evaluations:
 
 - **[Performance Benchmarks](evaluation/performance/README.md)**: Computational efficiency of all core algorithms (gradient, NMS, LSD, GPU convolution/FFT). Uses a task registry with auto-discovery.
-- **[Thesis Evaluations](evaluation/thesis/README.md)**: Precision and accuracy evaluations for gradient orientation, noise robustness, sub-pixel estimation, and color processing.
+- **[GPU Results](https://github.com/waterben/LineExtraction/blob/cuda/evaluation/performance/README.md#measured-results)**: The GPU code and what was measured with it are on the [`cuda` branch](https://github.com/waterben/LineExtraction/tree/cuda), which is not merged yet. On a GTX 1060 and an RTX A3000, large convolutions, the FFT and, at 1080p and 4K, the line chain detector are faster than the CPU on all cores. A 3x3 convolution and the gradient often are not, once the image has to be copied.
+- **[Thesis Evaluations](evaluation/thesis/)**: Precision and accuracy evaluations for gradient orientation, noise robustness, sub-pixel estimation, and color processing.
 - **[Python Tools](evaluation/python/README.md)**: LBD descriptor benchmark & parameter sweep, line graph junction and matching benchmarks, 3D reconstruction benchmark, chart plotting, CSV tables, and LaTeX utilities.
 
 ```bash
@@ -195,10 +225,14 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_edge` | `libs/edge` | [README](libs/edge/python/README.md) | Edge detection, NMS, edge segment extraction |
 | `le_geometry` | `libs/geometry` | [README](libs/geometry/python/README.md) | Line, LineSegment, Polygon, drawing, LineOptimizer |
 | `le_eval` | `libs/eval` | [README](libs/eval/python/README.md) | Performance benchmarking framework |
-| `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | 9 line segment detection algorithms |
+| `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | Line segment detection algorithms |
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
 | `le_gpu` | `libs/gpu` | [README](libs/gpu/python/README.md) | Gradient, edge sources, filters, line descriptors, line filters, line matchers, matcher and line detector that switch between CPU and GPU, and line detection of a video in the background |
+
+The Python package [`lsfm`](python/lsfm/README.md) in `python/lsfm/` re-exports
+these modules and adds stereo line reconstruction, synthetic scenes with ground
+truth, test image paths and notebook helpers.
 
 ```python
 import numpy as np
@@ -223,7 +257,7 @@ result = geo.draw_lines_random(vis, segments)
 bazel build //libs/imgproc/python:le_imgproc //libs/edge/python:le_edge \
             //libs/geometry/python:le_geometry //libs/eval/python:le_eval \
             //libs/lsd/python:le_lsd //libs/lfd/python:le_lfd \
-            //libs/gpu/python:le_gpu
+            //libs/gpu/python:le_gpu //libs/algorithm/python:le_algorithm
 
 # Run all Python tests
 bazel test //libs/imgproc/python:test_le_imgproc \
@@ -232,7 +266,8 @@ bazel test //libs/imgproc/python:test_le_imgproc \
            //libs/eval/python:test_le_eval \
            //libs/lsd/python:test_le_lsd \
            //libs/lfd/python:test_le_lfd \
-           //libs/gpu/python:test_le_gpu
+           //libs/gpu/python:test_le_gpu \
+           //libs/algorithm/python:test_le_algorithm
 
 # Run Python example scripts
 bazel run //examples/lsd/python:lsd_demo
@@ -252,7 +287,7 @@ le_imgproc       le_geometry       le_eval
     │                 │                 │
     ▼                 ▼                 │
          le_lsd                         │
-    (9 LSD detectors)                   │
+    (LSD detectors)                     │
               │                         │
               ▼                         │
           le_lfd                        │
@@ -269,6 +304,20 @@ descriptors, filters and matchers take, `le_edge`, whose edge source interface i
 sources have, and `le_lsd`, whose detector interface its line detector has.
 
 ### Pip Package (Wheel)
+
+Each [release](https://github.com/waterben/LineExtraction/releases) has the
+wheels attached. Download the ones you need and install them into a Python 3.12
+virtualenv on Linux x86_64:
+
+```bash
+pip install lsfm-*.whl                      # the library, MIT
+pip install lsfm_analyzer-*.whl             # optional: the web Line Analyzer, MIT
+pip install lsfm_contrib-*.whl              # optional: third-party algorithms, their own licenses
+```
+
+`lsfm-analyzer` and `lsfm-contrib` need the `lsfm` wheel of the same release,
+so install them in the same command or after it. The checksums are in the
+release's `SHA256SUMS`.
 
 The Python bindings can be packaged as a pip-installable wheel — a single `.whl` file
 containing all 8 native modules:
@@ -296,19 +345,19 @@ NVIDIA's libraries from PyPI.
 A second wheel, `lsfm-contrib`, holds the third-party algorithms LSD, EDLines and SUSAN,
 each under its own license
 ([The Contrib Wheel](docs/BAZEL.md#the-contrib-wheel)).
+A third, `lsfm-analyzer`, is the web Line Analyzer on top of `lsfm`
+([The Line Analyzer Wheel](docs/BAZEL.md#the-line-analyzer-wheel)).
 See [`docs/BAZEL.md`](docs/BAZEL.md#python-wheel-package) for details.
 
 ## Dependencies
 
-All dependencies are automatically managed by both build systems:
+Bazel manages the dependencies; Qt5 comes from the system installation:
 
 | Dependency | Version | Purpose |
 |------------|---------|---------|
 | OpenCV | 4.12+ | Image processing, computer vision |
 | opencv_contrib | 4.12+ | Extended modules (line_descriptor, ximgproc) |
 | Eigen3 | 3.4+ | Linear algebra |
-| arpack++ | 2.3+ | Sparse eigenvalue problems |
-| SuperLU | 7.0+ | Sparse linear algebra |
 | LBFGS++ | 0.4.0 | Box-constrained line optimization (L-BFGS-B) |
 | cppoptlib | 2.0.0 | Optional line optimizer with BFGS and CG |
 | Google Test | 1.15+ | Unit testing |
@@ -319,6 +368,10 @@ All dependencies are automatically managed by both build systems:
 
 | Document | Description |
 |----------|-------------|
+| [`docs/README.md`](docs/README.md) | **Start here:** where to find what, and how to add to it |
+| [`docs/concepts/`](docs/concepts/README.md) | How the algorithms work, one page per idea |
+| [`docs/results/`](docs/results/README.md) | What was measured, one report per question |
+| [`docs/since-the-thesis.md`](docs/since-the-thesis.md) | What is new or different since the thesis this library comes from |
 | [`docs/BAZEL.md`](docs/BAZEL.md) | Bazel build system, feature flags, targets |
 | [`docs/development/local-setup.md`](docs/development/local-setup.md) | Toolchain, dev container and native setup |
 | [`docs/WSL.md`](docs/WSL.md) | Windows Subsystem for Linux setup |
@@ -417,8 +470,9 @@ If you need to use this project in proprietary/commercial software:
      wrappers around contrib code are separate targets that only comparison
      tools, evaluation and tests use: `//libs/lsd:lib_lsd_contrib`
      (`LsdFGioi`, `LsdEDLZ`), `//libs/imgproc:lib_imgproc_contrib`
-     (`SusanGradient`, `PCMatlab`) and the Python modules
-     `le_lsd_contrib` and `le_imgproc_contrib`. They carry the Bazel tag
+     (`SusanGradient`, `PCMatlab`), `//libs/lsd:lib_lsd_susan` (the SUSAN
+     variant of `LsdEL`) and the Python modules `le_lsd_contrib`,
+     `le_imgproc_contrib` and `le_lsd_susan`. They carry the Bazel tag
      `contrib`, so `bazel build //... --build_tag_filters=-contrib` skips them
    - Build custom visualization (avoid QCustomPlot/Line Analyzer)
 

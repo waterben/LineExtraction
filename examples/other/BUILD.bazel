@@ -18,6 +18,7 @@ cc_binary(
     deps = [
         "//libs/geometry:lib_geometry",
         "//libs/utility:lib_utility",
+        "//libs/utility:lib_utility_gui",
         "@opencv",
     ],
 )

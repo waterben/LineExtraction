@@ -22,7 +22,7 @@ struct MotionDescritpor {
   /// @brief Construct a descriptor with its midpoint at the origin.
   MotionDescritpor() : midPoint(Vec2<FT>::Zero()) {}
 
-  lsfm::Vec2<FT> midPoint;  ///< Feature midpoint position
+  lsfm::Vec2<FT> midPoint;  ///< @brief Feature midpoint position
 
   /// @brief Compute squared distance to another descriptor.
   /// @param rhs The other descriptor

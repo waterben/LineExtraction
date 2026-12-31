@@ -40,7 +40,7 @@ namespace lsfm {
 template <class IT = uchar, class FT = float, template <typename, typename> class P = Polar>
 class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
  public:
-  /// Constant 2*pi.
+  /// @brief Constant 2*pi.
   static constexpr FT PI2 = 2 * static_cast<FT>(CV_PI);
 
   /// @brief Difference of center-antisymmetric Poisson kernel in frequency domain.

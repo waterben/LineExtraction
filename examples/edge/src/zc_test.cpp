@@ -21,6 +21,7 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/types_c.h>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -76,7 +77,7 @@ void showLaplace(const std::string& name, LAPLACE& laplace, int use_range = 0) {
     l = (l - vmin) / (vmax - vmin);
     // std::cout << "gradient max - " << name << ": " << vmax << std::endl;
   }
-  imshow("laplace " + name, l);
+  showImage("laplace " + name, l);
 }
 
 void showN(const std::string& name, const cv::Mat& img, double mul = 1) {
@@ -88,7 +89,7 @@ void showN(const std::string& name, const cv::Mat& img, double mul = 1) {
   std::cout << vmin << ", " << vmax << std::endl;
   out = (out - vmin) * (mul / (vmax - vmin));
 
-  imshow("normalized " + name, out);
+  showImage("normalized " + name, out);
 }
 
 cv::Mat createNMS(const cv::Mat& emap) {
@@ -120,7 +121,7 @@ void showZC(const std::string& name, ZC& zc, bool use_dir = true) {
     emapImg.setTo(cv::Vec3b(255, 255, 255), emap >= 0);
   }
 
-  imshow("zc " + name, emapImg);
+  showImage("zc " + name, emapImg);
 }
 
 
@@ -129,7 +130,7 @@ double phaseError(const cv::Mat& gt, const cv::Mat& dir, bool hr = false) {
   cv::subtract(2 * CV_PI, res, res, res > CV_PI);
   if (hr) cv::subtract(CV_PI, res, res, res > CV_PI / 2);
   res.setTo(0, dir < 0.0001);
-  imshow("phase error", res / CV_PI);
+  showImage("phase error", res / CV_PI);
   return cv::sum(res)[0];
 }
 
@@ -147,7 +148,7 @@ int main(int argc, char** argv) {
 
   // GaussianBlur(src, src, cv::Size(3, 3), 0.6);
 
-  imshow("img", src);
+  showImage("img", src);
 
   LaplaceSimple<uchar, short> laplace;
   LaplaceCV<uchar, short> laplaceCV;
@@ -195,7 +196,7 @@ int main(int argc, char** argv) {
   f_zc.process(quadS, ly);
   showZC("quadSyzc", f_zc);
 
-  imshow("quadSzc", (tmp | (f_zc.hysteresis() > -1)) > 0);
+  showImage("quadSzc", (tmp | (f_zc.hysteresis() > -1)) > 0);
 
   quadSF.pcLaplace(lx, ly);
   f_zc.process(quadSF, lx);
@@ -204,7 +205,7 @@ int main(int argc, char** argv) {
   f_zc.process(quadSF, ly);
   showZC("quadSFzcy", f_zc);
 
-  imshow("quadSFzc", (tmp | (f_zc.hysteresis() > -1)) > 0);
+  showImage("quadSFzc", (tmp | (f_zc.hysteresis() > -1)) > 0);
 
   /*showMat("phase QSF", quadSF.phaseF());
   showMat("phase QS", quadS.phaseF());
@@ -219,9 +220,9 @@ int main(int argc, char** argv) {
                quadSF.laplaceThreshold(f_zc.thresholdHigh()), quadSF.directionRange().lower,
                quadSF.directionRange().upper);
   // createNMS(tmp > -1 | (f_zc.hysteresis() > -1 & tmp < -1))
-  imshow("quadSFcol", createNMS(tmp));
+  showImage("quadSFcol", createNMS(tmp));
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }

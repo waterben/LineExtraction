@@ -28,7 +28,6 @@ class Threshold {
   Threshold() {}
 
  public:
-  /// @typedef img_type
   /// @brief Image element type
   typedef IT img_type;
 
@@ -54,7 +53,6 @@ class GlobalThreshold : public Threshold<IT> {
   E th_{};
 
  public:
-  /// @typedef img_type
   /// @brief Image element type
   typedef IT img_type;
 
@@ -119,7 +117,6 @@ class LocalThreshold : public Threshold<IT> {
   int wx_, wy_;
 
  public:
-  /// @typedef img_type
   /// @brief Image element type
   typedef IT img_type;
 
@@ -187,7 +184,6 @@ class LocalThresholdTiles : public Threshold<IT> {
   int tiles_x_, tiles_y_;
 
  public:
-  /// @typedef img_type
   /// @brief Image element type
   typedef IT img_type;
 
@@ -334,7 +330,6 @@ class DynamicThreshold : public Threshold<IT> {
   int r_;
 
  public:
-  /// @typedef img_type
   /// @brief Image element type
   typedef IT img_type;
 
@@ -366,9 +361,8 @@ class DynamicThreshold : public Threshold<IT> {
           int y_end = std::min(mag.rows, y + r_ + 1);
 
           // Store the processed value in ret at (y, x)
-          ret(y, x) = mag.at<IT>(y, x) >= th_.process(mag(cv::Range(y_start, y_end), cv::Range(x_start, x_end)))
-                          ? th_.max()
-                          : 0;
+          ret(y, x) =
+              mag.at<IT>(y, x) > th_.process(mag(cv::Range(y_start, y_end), cv::Range(x_start, x_end))) ? th_.max() : 0;
         }
       });
     } else {
@@ -382,9 +376,8 @@ class DynamicThreshold : public Threshold<IT> {
           int y_end = std::min(mag.rows, y + r_ + 1);
 
           // Store the processed value in ret at (y, x)
-          ret(y, x) = mag.at<IT>(y, x) >= th_.process(mag(cv::Range(y_start, y_end), cv::Range(x_start, x_end)))
-                          ? th_.max()
-                          : 0;
+          ret(y, x) =
+              mag.at<IT>(y, x) > th_.process(mag(cv::Range(y_start, y_end), cv::Range(x_start, x_end))) ? th_.max() : 0;
         }
       }
     }

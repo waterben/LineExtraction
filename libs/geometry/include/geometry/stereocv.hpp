@@ -27,9 +27,10 @@ namespace lsfm {
 template <class FT>
 class StereoCV {
  protected:
-  cv::Matx34<FT> projL_, projR_;  ///< OpenCV projection matrices.
+  cv::Matx34<FT> projL_, projR_;  ///< @brief OpenCV projection matrices.
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from projection matrices.

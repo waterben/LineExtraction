@@ -36,7 +36,7 @@ void check_chain_image(const cv::Mat& image);
 
 /// @brief Refuse settings the split does not take.
 /// @param settings The settings.
-/// @throws cv::Exception When `min_pixels` is below 2 or `error_distance` is not above 0.
+/// @throws cv::Exception When `min_pixels` is below 2 or `error_distance` is below 0.
 void check_split_settings(const ChainSettings& settings);
 
 /// @brief Refuse a gap the linking does not take.

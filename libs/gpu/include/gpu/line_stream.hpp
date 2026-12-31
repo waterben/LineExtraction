@@ -33,7 +33,7 @@ struct LineStreamSettings {
   float nms_th_high = 0.012F;        ///< @brief The upper threshold, in the same range and not below the lower one
   int edge_min_pixels = 10;          ///< @brief The fewest pixels of a segment, at least 2
   int edge_max_gap = 0;              ///< @brief The most missing pixels over which chains are joined, 0 to 32767
-  float split_error_distance = 2.F;  ///< @brief The distance in pixels above which a chain is split, above 0
+  float split_error_distance = 2.F;  ///< @brief The distance in pixels above which a chain is split, 0 or more
   int line_flags = 0;                ///< @brief `CC_CORNER_RULE` or 0, see `LsdChains::flags`
   int grad_kernel_size = 3;          ///< @brief The taps of the Sobel kernel, 3, 5 or 7
   int depth = 2;                     ///< @brief The most frames between `push` and `pop`, at least 1

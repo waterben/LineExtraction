@@ -19,10 +19,11 @@ namespace lsfm {
 
 /// @brief OpenCV Data provider (read images and provide as mat)
 struct CVData {
-  std::string name{};
-  cv::Mat src{};
+  std::string name{};  ///< @brief File name of the image, without its directory
+  cv::Mat src{};       ///< @brief Image as loaded by cv::imread with its default flags (8 bit, BGR)
 };
 
+/// @brief Data provider that supplies CVData items.
 using CVDataProvider = DataProvider<CVData>;
 
 /// @brief File-based OpenCV data provider that reads images from the filesystem.

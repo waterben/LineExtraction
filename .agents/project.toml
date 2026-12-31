@@ -40,7 +40,7 @@ paths = ["third-party/**"]
 # The patched dependency modules the build reads first.
 [[stops]]
 id = "local-registry"
-why = "the local Bazel registry pins and patches OpenCV, ARPACK++ and SuperLU for every build"
+why = "the local Bazel registry pins and patches OpenCV and opencv_contrib for every build"
 paths = ["tools/bazel/registry/**"]
 grant = "toolchain"
 
@@ -110,6 +110,7 @@ ci = true
 setup = '''set -e
 uv sync --all-groups --locked
 npm ci --prefix tools/openspec --no-audit --no-fund
+npm ci --prefix tools/typescript --no-audit --no-fund
 uv run pre-commit install
 if [ ! -f .bazelrc.user ]; then tools/scripts/detect_bazel_features.sh; fi
 uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}
@@ -117,6 +118,7 @@ uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}
 setup-deps = '''set -e
 uv sync --all-groups --locked
 npm ci --prefix tools/openspec --no-audit --no-fund
+npm ci --prefix tools/typescript --no-audit --no-fund
 '''
 setup-py = "uv sync --all-groups --locked"
 setup-openspec = "npm ci --prefix tools/openspec --no-audit --no-fund"
@@ -218,6 +220,45 @@ rm -rf build/doxygen
 if command -v bazel >/dev/null; then bazel clean; fi
 '''
 
+# --- the Line Analyzer's front end. //python/lsfm_analyzer:viewer_bundle makes
+# the module of the source in web/ with the pinned esbuild; web copies it to
+# static/, where it is committed, and web-check fails on a file there that the
+# build would not write. tsc, as tools/typescript pins it, only checks the types.
+web = '''set -e
+bazel build {BAZEL_FLAGS:} //python/lsfm_analyzer:viewer_bundle
+out="$(bazel info {BAZEL_FLAGS:} bazel-bin)/python/lsfm_analyzer/bundle/viewer.js"
+cat "$out" > python/lsfm_analyzer/static/viewer.js
+'''
+web-check = '''set -e
+tools/typescript/node_modules/.bin/tsc -p python/lsfm_analyzer/web
+bazel build {BAZEL_FLAGS:} //python/lsfm_analyzer:viewer_bundle
+out="$(bazel info {BAZEL_FLAGS:} bazel-bin)/python/lsfm_analyzer/bundle"
+static={STATIC:python/lsfm_analyzer/static}
+stale=0
+for name in $( (cd "$out" && ls; cd "$OLDPWD" && cd "$static" && ls -- *.js) | sort -u); do
+  if ! cmp -s "$out/$name" "$static/$name"; then
+    echo "web-check: $static/$name is not what esbuild makes of python/lsfm_analyzer/web; run: python3 -m tools.ci.targets run web" >&2
+    stale=1
+  fi
+done
+exit "$stale"
+'''
+# The page in real browsers, and the widget in a JupyterLab. A browser is installed only where it
+# cannot be launched, with the system packages it needs, which takes sudo;
+# INSTALL_FLAGS= leaves the packages out. BROWSERS=chromium runs one of the three.
+# A headless Firefox draws WebGL only with a display, which xvfb-run gives it.
+test-browser = '''set -e
+uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}
+for browser in {BROWSERS:chromium firefox webkit}; do
+  if ! uv run python -c 'import sys; from playwright.sync_api import sync_playwright as s; p = s().start(); p[sys.argv[1]].launch().close(); p.stop()' "$browser" 2>/dev/null; then
+    uv run playwright install {INSTALL_FLAGS:--with-deps} "$browser"
+  fi
+  display=''
+  if [ "$browser" = firefox ] && [ -z "$DISPLAY" ]; then display='xvfb-run -a'; fi
+  LSFM_BROWSER="$browser" LSFM_BROWSER_TESTS=1 $display uv run pytest python/lsfm_analyzer/tests/test_browser.py python/lsfm_analyzer/tests/test_jupyterlab.py
+done
+'''
+
 # --- what a release of HEAD would ship, into dist/release
 release-files = '''version="{VERSION:}"; [ -n "$version" ] || version="$(python3 -m tools.release.version next)"; rm -rf dist/release && tools/release/build.sh "$version" dist/release'''
 
@@ -240,6 +281,9 @@ preferences-check = "uv run python -m tools.planning.preferences check"
 models-check = "uv run python -m tools.agents.step_models check"
 project-check = "uv run python -m tools.agents.project_overlay check"
 adr-check = "uv run python -m tools.agents.adr_index"
+# The overviews of docs/concepts and docs/results, written from their pages.
+docs-pages = "uv run python -m tools.quality.docs_pages --write"
+docs-pages-check = "uv run python -m tools.quality.docs_pages"
 architecture-check = "uv run python -m tools.agents.architecture_docs"
 skill-refs-check = "uv run python -m tools.agents.skill_refs"
 hollow-tests-check = "python3 -m tools.quality.hollow_tests"

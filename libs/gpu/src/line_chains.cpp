@@ -236,7 +236,7 @@ void check_chain_image(const cv::Mat& image) {
 }
 
 void check_split_settings(const ChainSettings& settings) {
-  CV_Assert(settings.min_pixels > 1 && settings.error_distance > 0.F);
+  CV_Assert(settings.min_pixels > 1 && settings.error_distance >= 0.F);
 }
 
 void check_max_gap(int max_gap) { CV_Assert(max_gap >= 0 && max_gap <= kLargestSide); }

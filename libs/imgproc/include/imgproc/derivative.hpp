@@ -27,7 +27,8 @@ namespace lsfm {
 /// @tparam GT Gradient/derivative type (short, float, or double)
 template <class GT = short>
 struct DerivativeMax {
-  typedef GT grad_type;  ///< Gradient value type
+  /// @brief Gradient value type.
+  typedef GT grad_type;
 
   /// @brief Construct with maximum values.
   /// @param mf Maximum when derivative is in primary direction only
@@ -35,9 +36,9 @@ struct DerivativeMax {
   /// @param mt Maximum for secondary direction when primary is at max
   DerivativeMax(grad_type mf = 0, grad_type ms = 0, grad_type mt = 0) : max_1st(mf), max_2nd(ms), max_3rd(mt) {}
 
-  grad_type max_1st;  ///< Max value for primary direction only
-  grad_type max_2nd;  ///< Max value when both directions equal
-  grad_type max_3rd;  ///< Max for secondary when primary is max
+  grad_type max_1st;  ///< @brief Max value for primary direction only
+  grad_type max_2nd;  ///< @brief Max value when both directions equal
+  grad_type max_3rd;  ///< @brief Max for secondary when primary is max
 };
 
 /// @brief Abstract base class for derivative operators.
@@ -80,8 +81,10 @@ class RobertsDerivative : public Derivative<IT, GT> {
   cv::Point anchor;
 
  public:
-  typedef IT img_type;   ///< Input image pixel type
-  typedef GT grad_type;  ///< Gradient output type
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient output type.
+  typedef GT grad_type;
 
   /// @brief Construct Roberts derivative operator.
   ///
@@ -134,8 +137,10 @@ class PrewittDerivative : public Derivative<IT, GT> {
   cv::Point anchor;
 
  public:
-  typedef IT img_type;   ///< Input image pixel type
-  typedef GT grad_type;  ///< Gradient output type
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient output type.
+  typedef GT grad_type;
 
   /// @brief Construct Prewitt derivative operator.
   ///
@@ -200,8 +205,10 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   }
 
  public:
-  typedef IT img_type;   ///< Input image pixel type
-  typedef GT grad_type;  ///< Gradient output type
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient output type.
+  typedef GT grad_type;
 
   /// @brief Construct Sobel derivative operator.
   /// @param kernel_size Kernel size (3-31, must be odd, default: 3)

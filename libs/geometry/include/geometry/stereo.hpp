@@ -175,10 +175,11 @@ inline Plane<FT> planeFromLine(
 template <class FT>
 class Stereo {
  protected:
-  Camera<FT> camL_, camR_;  ///< Left and right cameras.
-  Matx33<FT> rotL_, rotR_;  ///< Cached rotation matrices.
+  Camera<FT> camL_, camR_;  ///< @brief Left and right cameras.
+  Matx33<FT> rotL_, rotR_;  ///< @brief Cached rotation matrices.
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from projection matrices.
@@ -379,6 +380,7 @@ class StereoPlane : public Stereo<FT> {
   using Stereo<FT>::rotR_;
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from projection matrices.
@@ -461,9 +463,9 @@ class StereoPlane : public Stereo<FT> {
   inline LineSegment3<FT> triangulate(const LineSegment<FT>& lineL, const LineSegment<FT>& lineR) const {
     Line3<FT> l = triangulate(static_cast<const Line<FT>>(lineL), static_cast<const Line<FT>>(lineR));
 
-    if (l.empty() || detail::abs(lineL.normalX()) < LIMITS<FT>::tau() ||
-        detail::abs(lineR.normalX()) < LIMITS<FT>::tau())
-      return LineSegment3<FT>();
+    // no test of the image lines' directions: which of them leave the depth open
+    // depends on where the cameras are, and the planes then do not cut
+    if (l.empty()) return LineSegment3<FT>();
 
     Vec4<FT> tmp(
         l.normalDistance(lineFromPixel(camL_.focal(), camL_.offset(), rotL_, camL_.origin(), lineL.startPoint())),

@@ -32,23 +32,23 @@ namespace lsfm {
 /// runs BFGS and CG; the default LBFGS++ solver runs L-BFGS-B for every value.
 /// The values match LineOptimizerMethod.
 enum class PrecisionSearchStrategy : int {
-  BFGS = 0,   ///< BFGS quasi-Newton method.
-  LBFGS = 1,  ///< Box-constrained L-BFGS-B.
-  CG = 2      ///< Conjugate gradient.
+  BFGS = 0,   ///< @brief BFGS quasi-Newton method.
+  LBFGS = 1,  ///< @brief Box-constrained L-BFGS-B.
+  CG = 2      ///< @brief Conjugate gradient.
 };
 
 /// @brief Stop strategy enumeration for precision optimization.
 enum class PrecisionStopStrategy : int {
-  DELTA = 0,     ///< Stop when objective delta < threshold.
-  GRAD_NORM = 1  ///< Stop when gradient norm < threshold.
+  DELTA = 0,     ///< @brief Stop when objective delta < threshold.
+  GRAD_NORM = 1  ///< @brief Stop when gradient norm < threshold.
 };
 
 /// @brief Interpolation mode for gradient sampling.
 enum class InterpolationMode : int {
-  NEAREST = 0,        ///< Nearest neighbor.
-  NEAREST_ROUND = 1,  ///< Fast rounded nearest neighbor.
-  BILINEAR = 2,       ///< Bilinear interpolation.
-  BICUBIC = 3         ///< Bicubic interpolation.
+  NEAREST = 0,        ///< @brief Nearest neighbor.
+  NEAREST_ROUND = 1,  ///< @brief Fast rounded nearest neighbor.
+  BILINEAR = 2,       ///< @brief Bilinear interpolation.
+  BICUBIC = 3         ///< @brief Bicubic interpolation.
 };
 
 /// @brief Headless precision optimizer for line segments.
@@ -67,9 +67,21 @@ enum class InterpolationMode : int {
 /// @endcode
 class PrecisionOptimize : public ValueManager {
  public:
+  /// @brief Line segment type that is optimized.
   using LineSegmentType = LineSegment<double>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
+  /// @brief Function that computes the mean magnitude along a line.
   using MeanFunc = MeanHelper<double, Vec2>::func_type;
+
+  /// @brief The mean magnitude of a line over a grid of shifts and rotations, see surface().
+  struct Surface {
+    cv::Mat values{};         ///< @brief CV_64F, one row per rotation and one column per shift.
+    double value{0};          ///< @brief Mean magnitude of the line as it is.
+    double best_shift{0};     ///< @brief Shift the optimizer finds from the line, in pixels.
+    double best_rotation{0};  ///< @brief Rotation the optimizer finds from the line, in degrees.
+    double best_value{0};     ///< @brief Mean magnitude there.
+  };
 
   /// @brief Construct with default parameters.
   PrecisionOptimize()
@@ -114,6 +126,65 @@ class PrecisionOptimize : public ValueManager {
     double result = dispatch_optimize(magnitude, line, d, r, d_lower, d_upper, r_lower, r_upper);
     line.translateOrtho(d);
     line.rotate(r, line.center());
+    return result;
+  }
+
+  /// @brief Sample the quality the optimizer maximizes around a line.
+  ///
+  /// The columns run over the shifts from -search_range_d to search_range_d and the rows over the rotations from
+  /// -search_range_r to search_range_r, both ends included. A cell is the mean magnitude of the line shifted along
+  /// its normal and then rotated about its center, read with the same interpolation and sampling as optimize_line().
+  /// With an odd number of samples the middle cell is the line as it is. A line without a sample in the image
+  /// reads as 0. The rows are computed in parallel with cv::parallel_for_.
+  /// @param magnitude Gradient magnitude image, CV_32FC1 or CV_32SC1.
+  /// @param line Line segment, not changed.
+  /// @param shift_samples Number of shifts, at least 2.
+  /// @param rotation_samples Number of rotations, at least 2.
+  /// @return The grid, the value at the line, and what the optimizer finds from there.
+  /// @throws std::invalid_argument For fewer than 2 samples or another magnitude type.
+  Surface surface(const cv::Mat& magnitude,
+                  const LineSegmentType& line,
+                  int shift_samples,
+                  int rotation_samples) const {
+    if (shift_samples < 2 || rotation_samples < 2) {
+      throw std::invalid_argument("PrecisionOptimize::surface needs at least 2 shift and rotation samples, got " +
+                                  std::to_string(shift_samples) + " and " + std::to_string(rotation_samples));
+    }
+    if (magnitude.type() != CV_32FC1 && magnitude.type() != CV_32SC1) {
+      throw std::invalid_argument("PrecisionOptimize::surface needs a magnitude of one channel of float32 or int32");
+    }
+
+    const MeanFunc mean = magnitude.type() == CV_32FC1 ? get_mean_func<float>() : get_mean_func<int>();
+    const double rotation_range = search_range_r_ * CV_PI / 180.0;
+    const auto at = [&](double shift, double rotation) {
+      LineSegmentType moved = line;
+      moved.translateOrtho(shift);
+      moved.rotate(rotation, moved.center());
+      return mean(magnitude, moved, mean_param_);
+    };
+    // from -range to range; exactly 0 in the middle of an odd number of samples
+    const auto position = [](int i, int samples, double range) {
+      return range * ((2.0 * i - (samples - 1)) / (samples - 1));
+    };
+
+    Surface result;
+    result.values.create(rotation_samples, shift_samples, CV_64F);
+    cv::parallel_for_(cv::Range(0, rotation_samples), [&](const cv::Range& rows) {
+      for (int row = rows.start; row < rows.end; ++row) {
+        const double rotation = position(row, rotation_samples, rotation_range);
+        double* values = result.values.ptr<double>(row);
+        for (int col = 0; col < shift_samples; ++col) {
+          values[col] = at(position(col, shift_samples, search_range_d_), rotation);
+        }
+      }
+    });
+    result.value = at(0, 0);
+
+    double d = 0, r = 0;
+    result.best_value =
+        dispatch_optimize(magnitude, line, d, r, -search_range_d_, search_range_d_, -rotation_range, rotation_range);
+    result.best_shift = d;
+    result.best_rotation = r * 180.0 / CV_PI;
     return result;
   }
 

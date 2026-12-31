@@ -30,7 +30,7 @@ struct Range {
   /// @return Absolute difference between upper and lower.
   T size() const { return (upper >= lower) ? (upper - lower) : (lower - upper); }
 
-  T lower;  ///< Lower bound.
-  T upper;  ///< Upper bound.
+  T lower;  ///< @brief Lower bound.
+  T upper;  ///< @brief Upper bound.
 };
 }  // namespace lsfm

@@ -205,15 +205,46 @@ class TestManifestResolution:
         (bsds_dir / "100007.jpg").write_bytes(b"\xff\xd8")
 
         manifest = tmp_path / "MANIFEST"
-        manifest.write_text(
-            f"bsds500/BSDS500/data/images/100007.jpg {bsds_dir / '100007.jpg'}\n"
-        )
+        name = "+_repo_rules+bsds500/BSDS500/data/images/100007.jpg"
+        manifest.write_text(f"{name} {bsds_dir / '100007.jpg'}\n")
 
         monkeypatch.setenv("RUNFILES_MANIFEST_FILE", str(manifest))
         monkeypatch.delenv("RUNFILES_DIR", raising=False)
 
         images = TestImages()
-        assert bsds_dir.resolve() in images.search_paths
+        assert images.bsds500("100007.jpg") == (bsds_dir / "100007.jpg").resolve()
+
+    def test_manifest_knows_the_main_repository(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Bzlmod names this repository ``_main``."""
+        res_dir = tmp_path / "resources"
+        res_dir.mkdir()
+        (res_dir / "windmill.jpg").write_bytes(b"\xff\xd8")
+        manifest = tmp_path / "MANIFEST"
+        manifest.write_text(
+            f"_main/resources/windmill.jpg {res_dir / 'windmill.jpg'}\n"
+        )
+        monkeypatch.setenv("RUNFILES_MANIFEST_FILE", str(manifest))
+        monkeypatch.delenv("RUNFILES_DIR", raising=False)
+
+        assert res_dir.resolve() in TestImages().search_paths
+
+    def test_runfiles_give_bsds500_under_its_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``BSDS500/...`` is found in the runfiles of the repository."""
+        images_dir = tmp_path / "+_repo_rules+bsds500" / "BSDS500" / "data" / "images"
+        (images_dir / "test").mkdir(parents=True)
+        (images_dir / "test" / "100007.jpg").write_bytes(b"\xff\xd8")
+        monkeypatch.setenv("RUNFILES_DIR", str(tmp_path))
+        monkeypatch.delenv("RUNFILES_MANIFEST_FILE", raising=False)
+
+        images = TestImages()
+
+        found = images.bsds500("100007.jpg", split="test")
+        assert found == (images_dir / "test" / "100007.jpg").resolve()
+        assert list(images.bsds500(split="test")) == [found]
 
     def test_manifest_no_duplicates(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

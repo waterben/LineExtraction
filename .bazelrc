@@ -5,12 +5,12 @@
 common --enable_platform_specific_config
 
 # The local registry first, for a dependency the Bazel Central Registry lacks
-# or that needs a patch (see tools/bazel/registry/README.md); the central
-# registry for everything else. A Windows workspace path starts with a drive
-# letter, which needs the third slash of a file:/// URL; elsewhere the path's
-# own leading slash is it. So the local registry is set per platform, and the
-# central one with it: a platform's lines are applied after every plain
-# `common` line, so a plain central registry would come first.
+# or that needs a patch; the central registry for everything else. A Windows
+# workspace path starts with a drive letter, which needs the third slash of a
+# file:/// URL; elsewhere the path's own leading slash is it. So the local
+# registry is set per platform, and the central one with it: a platform's lines
+# are applied after every plain `common` line, so a plain central registry
+# would come first.
 common:linux --registry=file://%workspace%/tools/bazel/registry
 common:linux --registry=https://bcr.bazel.build
 common:macos --registry=file://%workspace%/tools/bazel/registry
@@ -115,9 +115,17 @@ build:debugging_feature --config=debug
 build:debugging_feature --cxxopt=-ggdb3 --cxxopt=-fno-omit-frame-pointer
 
 # ── Release ────────────────────────────────────────────────────────────────
-# No -ffast-math: it breaks NaN/Inf checks and compensated sums that robust
-# estimation and bundle adjustment depend on.
+# The fastest build, as the wheels ship it: -O3 everywhere, and -ffast-math for
+# this repository's own code. Bazel matches the filter against a file's label
+# and its path, and only the label of an own file starts with //.
+# -fno-finite-math-only keeps NaN and infinity working, which the library uses
+# to mark missing values and to refuse bad input. Sums may still be reordered,
+# so results can differ in the last digits.
 build:release --compilation_mode=opt --cxxopt=-O3 --cxxopt=-DNDEBUG --strip=always
+build:release --per_file_copt=^//.*@-ffast-math,-fno-finite-math-only,-DLSFM_FAST_MATH
+# The safe build: -O2 and strict floating point, for results that do not depend
+# on how the compiler orders a sum.
+build:safe --compilation_mode=opt --strip=always
 
 # ── OpenCV highgui through GTK3 (Linux, needs libgtk-3-dev) ────────────────
 build:gtk --@opencv//:with_gtk3=True

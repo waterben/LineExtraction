@@ -1,0 +1,8 @@
+{
+  "name": "lineextraction-typescript",
+  "private": true,
+  "description": "Pins the TypeScript compiler for the Line Analyzer's front end. Install with `make setup-deps`; compile with `make web`.",
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

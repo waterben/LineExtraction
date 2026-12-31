@@ -55,17 +55,19 @@ Represents a 2D line in **Hesse normal form**: $\vec{n} \cdot \vec{p} = d$
 ```cpp
 #include <geometry/line.hpp>
 
-// From normal angle (rad) and distance
+// From normal angle (rad) and distance to the origin
 lsfm::Line2d line(M_PI / 4, 10.0);  // 45° at distance 10
 
-// From two points
-lsfm::Line2d line = lsfm::Line2d::twoPoint({0, 0}, {1, 1});
+// Through two points
+lsfm::Line2d through(lsfm::Vec2d(0, 0), lsfm::Vec2d(1, 1));
 
 // Properties
-double angle = line.angle();              // direction angle (rad)
-double dist  = line.distance(point);      // signed distance to point
-auto proj    = line.project(point);       // closest point on line
-bool par     = line.isParallel(other);    // parallelism test
+const lsfm::Vec2d point(3, 4);
+double angle = line.angle();             // direction angle (rad)
+double dist  = line.distance(point);     // signed distance to the point
+double along = line.project(point);      // position of the point along the line
+auto closest = line.lineDistOrigin(along);  // closest point on the line
+bool par     = line.isParallel(through);    // parallelism test
 ```
 
 ### LineSegment (finite)
@@ -84,7 +86,7 @@ Extends `Line` with start/end distances along the line's direction vector.
 #include <geometry/line.hpp>
 
 // From two endpoints
-lsfm::LineSegment2d seg({10, 20}, {100, 80});
+lsfm::LineSegment2d seg(lsfm::Vec2d(10, 20), lsfm::Vec2d(100, 80));
 
 // Properties
 auto start  = seg.startPoint();
@@ -93,11 +95,12 @@ auto center = seg.centerPoint();
 double len  = seg.length();
 
 // Clip to image bounds; false if no point of the segment is inside
-bool inside = seg.trim2Box(width, height);
+bool inside = seg.trim2Box(640, 480);
 
-// Error measurement against ground truth
-lsfm::Vec4d err = seg.error(gt_segment);
-// err = [start_dist, end_dist, angular_err, orthogonal_err]
+// Distance of both endpoints to a ground truth line, and their sum
+lsfm::LineSegment2d truth(lsfm::Vec2d(10, 21), lsfm::Vec2d(100, 81));
+double start_dist = 0, end_dist = 0;
+double error = seg.error(truth, start_dist, end_dist);
 ```
 
 **Common type aliases:**
@@ -161,7 +164,7 @@ plane.intersection(other_plane, isect_line);  // plane-plane → line
 #include <geometry/polygon.hpp>
 
 // From line segment intersections (convex hull of a region)
-lsfm::Polygon2d poly(segments, pivot);
+lsfm::Polygon<double> poly(segments, pivot);
 poly.draw(image, color);     // outline
 poly.fill(image, color);     // filled
 bool convex = poly.isConvex();
@@ -176,10 +179,11 @@ bool convex = poly.isConvex();
 ```cpp
 #include <geometry/pose.hpp>
 
-lsfm::Posed pose(tx, ty, tz, rx, ry, rz);
-auto R    = pose.rotM();          // 3×3 rotation matrix
-auto H    = pose.homM();          // 4×4 homogeneous matrix
-auto pose2 = pose.concat(other);  // composition
+lsfm::Posed pose(0.5, 0.0, 0.0, 0.0, 0.1, 0.0);  // translation, Rodrigues vector
+lsfm::Posed other(0.0, 0.2, 0.0, 0.0, 0.0, 0.0);
+auto R = pose.rotM();  // 3×3 rotation matrix
+auto H = pose.homM();  // 4×4 homogeneous matrix
+pose.concat(other);    // compose in place
 ```
 
 ### Camera Hierarchy
@@ -198,15 +202,15 @@ Lens distortion, calibration and PnP are not implemented yet.
 #include <geometry/camera.hpp>
 #include <geometry/cameracv.hpp>
 
-// From intrinsics
-lsfm::Camerad cam(focal_x, focal_y, cx, cy, width, height);
+// From intrinsics: focal lengths, principal point, image size
+lsfm::Camerad cam(500, 500, 320, 240, 640, 480);
 
-// From field of view
-auto cam = lsfm::Camerad::fromFov(fov_x, fov_y, width, height);
+// From the horizontal field of view (rad) and the image size
+lsfm::Camerad wide(M_PI / 2, lsfm::Vec2d(640, 480));
 
 // Projection
-auto P = cam.projM();     // 3×4 projection matrix
-double fov = cam.fov();   // field of view
+auto P   = cam.projM();  // 3×4 projection matrix
+auto fov = cam.fov();    // horizontal and vertical field of view
 ```
 
 ### Stereo Triangulation
@@ -225,15 +229,76 @@ double fov = cam.fov();   // field of view
 #include <geometry/stereo.hpp>
 #include <geometry/stereocv.hpp>
 
-// Ray-intersection (midpoint of closest approach)
+// Two cameras side by side
+lsfm::Camerad cam_left(500, 500, 320, 240, 640, 480);
+lsfm::Camerad cam_right(500, 500, 320, 240, 640, 480, 0.1, 0, 0);
+
+// Ray intersection (midpoint of closest approach)
 lsfm::Stereod stereo(cam_left, cam_right);
+lsfm::Vec2d pixel_left(330, 240), pixel_right(280, 240);
 auto point3d = stereo.triangulate(pixel_left, pixel_right);
-auto line3d  = stereo.triangulate(seg_left, seg_right);
+
+lsfm::LineSegment2d seg_left(lsfm::Vec2d(330, 140), lsfm::Vec2d(330, 340));
+lsfm::LineSegment2d seg_right(lsfm::Vec2d(280, 140), lsfm::Vec2d(280, 340));
+auto line3d = stereo.triangulate(seg_left, seg_right);
 
 // Interpretation-plane method (for non-rectified cameras)
-lsfm::StereoPlaned sp(cam_left, cam_right);
-auto line3d = sp.triangulate(seg_left, seg_right);
+lsfm::StereoPlane<double> planes(cam_left, cam_right);
+auto line3d_planes = planes.triangulate(seg_left, seg_right);
 ```
+
+`StereoPlane` cuts the two viewing planes of a line, so it works for any two
+poses. It returns an empty segment only where the planes do not cut: which
+image lines leave the depth open depends on where the cameras are.
+
+### Multiview Line Triangulation
+
+`MultiviewStereo<FT>` (`geometry/multiview.hpp`) triangulates a line seen by two or
+more cameras. Each 2D line and its camera center span a plane, and the 3D line is the
+least-squares intersection of these planes.
+
+All cameras are given in one world frame. A `Camera` is a pinhole camera with x to
+the right, y down and z forward; its position is the camera center in the world and
+its rotation turns camera coordinates into world coordinates. From OpenCV's
+extrinsics `R`, `t` (`x_cam = R x_world + t`) that is the rotation `R^T` and the
+position `-R^T t`. There is no lens distortion, so undistort the lines first.
+
+```cpp
+#include <geometry/multiview.hpp>
+
+// focal length, principal point and image size, then position and rotation (Rodrigues vector)
+const lsfm::Vec2d focal(500, 500), center(320, 240), size(640, 480);
+const lsfm::Vec3d rotation(0, 0, 0);
+const std::vector<lsfm::Camerad> cameras{
+    lsfm::Camerad(focal, center, size, lsfm::Vec3d(0, 0, 0), rotation),
+    lsfm::Camerad(focal, center, size, lsfm::Vec3d(1, 0, 0), rotation),
+    lsfm::Camerad(focal, center, size, lsfm::Vec3d(0, 1, 0), rotation)};
+const lsfm::MultiviewStereod stereo(cameras);
+
+auto segment = [](double x1, double y1, double x2, double y2) {
+    return lsfm::LineSegment2d(lsfm::Vec2d(x1, y1), lsfm::Vec2d(x2, y2));
+};
+// one 3D segment as each camera sees it: (camera index, segment in pixels)
+const std::vector<std::pair<size_t, lsfm::LineSegment2d>> track{
+    {0, segment(220, 140, 420, 340)},
+    {1, segment(120, 140, 320, 340)},
+    {2, segment(220, 40, 420, 240)}};
+
+const auto segment3d = stereo.triangulate(track);  // ends at (-1, -1, 5) and (1, 1, 5)
+if (!segment3d.empty()) {
+    const auto start = segment3d.startPoint();
+    const auto end = segment3d.endPoint();
+}
+```
+
+A segment track gives a `LineSegment3` that covers the observed end points, projected
+onto the line. A track of `Line2d` gives the infinite `Line3`, and
+`triangulate(tracks, results)` takes many tracks at once. The result is empty for
+fewer than two observations or an unknown camera index. It is not tested how well the
+planes cross: for a line that lies in one plane with all camera centers, such as a
+line parallel to the baseline of two cameras, the result is not empty and means
+nothing. In Python the class is `le_geometry.MultiviewStereo` (`_f64`), with
+`triangulate_line` and `triangulate_segment`.
 
 ## Visualization
 
@@ -242,20 +307,21 @@ The `draw.hpp` header provides rich OpenCV-based drawing utilities:
 ```cpp
 #include <geometry/draw.hpp>
 
-// Draw labeled text
-lsfm::text(image, "Hello", position, color, scale);
+// Text at a position: text, color, font, scale
+lsfm::text(image, position, "Hello", color, cv::FONT_HERSHEY_SIMPLEX, scale);
 
-// Draw line segments with random colors
-lsfm::draw_lines_random(image, segments);
+// Line segments, each in its own color, in place
+lsfm::linesR(image, segments);
 
-// Draw line segments with IDs
-lsfm::draw_lines_with_ids(image, segments, ids, color);
+// A copy of the image with the segments and their indices
+cv::Mat labeled = lsfm::drawLines<double>(image, segments);
 
-// Draw quiver (gradient vector field)
-lsfm::draw_quiver(image, gx, gy, scale, color);
+// A copy with the gradient field as arrows
+cv::Mat arrows = lsfm::quiver<float>(image, gx, gy);  // the type of gx and gy
 
-// Draw stereo matches
-lsfm::draw_matches(image_left, image_right, matches, color);
+// Both images side by side with the matched lines; a match has queryIdx and
+// matchIdx, as lsfm::DescriptorMatch (lfd/FeatureFilter.hpp) does
+cv::Mat matched = lsfm::drawMatches<double>(image_left, lines_left, image_right, lines_right, matches);
 ```
 
 ## Line Optimization
@@ -271,8 +337,9 @@ Refines line segment positions by maximizing gradient magnitude response over or
 ```cpp
 #include <geometry/line_optimizer.hpp>
 
-lsfm::LineOptimizer optimizer;
-auto error = optimizer.optimize(gradient_magnitude, segment);
+// magnitude is the gradient magnitude, here CV_32F; returns the mean magnitude
+// on the optimized segment
+double mean = lsfm::LineOptimizer<float>::optimize_line(magnitude, segment);
 ```
 
 ## Utility Functions
@@ -346,5 +413,5 @@ libs/geometry/
 - [utility](../utility/README.md) — Core utilities
 - [Geometry Examples](../../examples/geometry/README.md) — Demonstration programs
 - [Python Bindings](python/README.md) — `le_geometry` Python module
-- [Thesis Evaluations](../../evaluation/thesis/README.md) — Precision evaluations using geometric primitives
+- [Thesis Evaluations](../../evaluation/thesis/) — Precision evaluations using geometric primitives
 - [Main README](../../README.md) — Project overview

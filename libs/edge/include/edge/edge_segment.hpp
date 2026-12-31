@@ -18,88 +18,15 @@ namespace lsfm {
 
 /// @brief Flags for edge segment properties.
 enum {
-  ES_NONE = 0,     ///< No special flags
-  ES_REVERSE = 1,  ///< Segment points are in reverse order
-  ES_CLOSED = 2    ///< Segment forms a closed loop
+  ES_NONE = 0,     ///< @brief No special flags
+  ES_REVERSE = 1,  ///< @brief Segment points are in reverse order
+  ES_CLOSED = 2    ///< @brief Segment forms a closed loop
 };
 
-// edge segment class
-/*class EdgeSegment {
-    uint32_t beg_, end_;
-    int flags_, id_;
-
-public:
-
-    EdgeSegment(size_t b = 0, size_t e = 0, int f = ES_NONE, int id = 0)
-        : beg_(static_cast<uint32_t>(b)), end_(static_cast<uint32_t>(e)), flags_(f), id_(id) {}
-
-    // number of supporting points
-    inline size_t size() const {
-        return static_cast<size_t>(end_ - beg_);
-    }
-
-    inline size_t begin() const {
-        return beg_;
-    }
-
-    inline size_t end() const {
-        return end_;
-    }
-
-    inline void begin(size_t b) {
-        beg_ = static_cast<uint32_t>(b);
-    }
-
-    inline void end(size_t e) {
-        end_ = static_cast<uint32_t>(e);
-    }
-
-    inline void size(size_t s) {
-        end_ = beg_ + static_cast<uint32_t>(s);
-    }
-
-    inline void moveTo(size_t p) {
-        move(p - beg_);
-    }
-
-    inline void move(ptrdiff_t m) {
-        beg_ += static_cast<int32_t>(m);
-        end_ += static_cast<int32_t>(m);
-    }
-
-    inline size_t first() const{
-        return reverse() ? end_ - 1 : beg_;
-    }
-
-    inline size_t last() const {
-        return reverse() ? beg_ : end_ - 1;
-    }
-
-    inline bool reverse() const {
-        return (flags_ & ES_REVERSE) != 0;
-    }
-
-    inline bool closed() const {
-        return (flags_ & ES_CLOSED) != 0;
-    }
-
-    inline int flags() const {
-        return flags_;
-    }
-
-    inline void flags(int f) {
-        flags_ = f;
-    }
-
-    inline int id() const {
-        return id_;
-    }
-
-    inline void id(int i) {
-        id_ = i;
-    }
-};*/
-
+/// @brief A run of consecutive entries in a point vector that makes up one edge segment.
+///
+/// The points themselves are stored elsewhere. The segment holds the range [begin(), end()), flags for the order
+/// and closedness of the run, and an identifier.
 class EdgeSegment {
   size_t beg_, end_;
   int flags_, id_;
@@ -219,7 +146,7 @@ inline typename std::vector<PT>::const_iterator end(const EdgeSegment& seg, cons
 /// @return Const reverse iterator starting at the last point of the segment
 template <class PT>
 inline typename std::vector<PT>::const_reverse_iterator rbegin(const EdgeSegment& seg, const std::vector<PT>& points) {
-  return std::vector<PT>::const_reverse_iterator(points.begin() + seg.end());
+  return typename std::vector<PT>::const_reverse_iterator(points.begin() + seg.end());
 }
 
 /// @brief Get a const reverse iterator before the first point of a segment.
@@ -229,7 +156,7 @@ inline typename std::vector<PT>::const_reverse_iterator rbegin(const EdgeSegment
 /// @return Const reverse iterator ending before the first point of the segment
 template <class PT>
 inline typename std::vector<PT>::const_reverse_iterator rend(const EdgeSegment& seg, const std::vector<PT>& points) {
-  return std::vector<PT>::const_reverse_iterator(points.begin() + seg.begin());
+  return typename std::vector<PT>::const_reverse_iterator(points.begin() + seg.begin());
 }
 
 /// @brief Extract the points of a segment as a new vector.
@@ -239,7 +166,7 @@ inline typename std::vector<PT>::const_reverse_iterator rend(const EdgeSegment& 
 /// @return New vector containing copies of the segment's points
 template <class PT>
 inline std::vector<PT> points(const EdgeSegment& seg, const std::vector<PT>& points) {
-  std::vector<PT>(begin(seg, points), end(seg, points));
+  return std::vector<PT>(begin(seg, points), end(seg, points));
 }
 
 /// @brief Extract the points of a segment in logical order.
@@ -255,40 +182,8 @@ inline std::vector<PT> ordered_points(const EdgeSegment& seg, const std::vector<
                        : std::vector<PT>(begin(seg, points), end(seg, points));
 }
 
-/// @typedef EdgeSegmentVector
 /// @brief Vector of edge segments.
 typedef std::vector<EdgeSegment> EdgeSegmentVector;
-
-/// @brief Sum matrix values at all indices within an edge segment.
-/// @tparam FT Floating-point accumulator type
-/// @tparam MT Matrix element data type
-/// @param s Edge segment defining the index range
-/// @param mat Matrix to sample values from
-/// @return Sum of all matrix values at the segment's indices
-template <class FT, class MT>
-inline FT sum(const EdgeSegment& s, const cv::Mat& mat) {
-  FT m = 0;
-  if (mat.isContinuous()) {
-    const MT* pmat = mat.ptr<MT>();
-    for_each(s.begin(), s.end(), [&](size_t idx) { m += pmat[idx]; });
-  } else {
-    for_each(s.begin(), s.end(), [&](size_t idx) { m += mat.at<MT>(IndexConvert<cv::Point>::toPoint(idx, mat)); });
-  }
-  return m;
-}
-
-/// @brief Compute the mean of matrix values at all indices within an edge segment.
-/// @tparam FT Floating-point accumulator type
-/// @tparam MT Matrix element data type
-/// @param s Edge segment defining the index range
-/// @param mat Matrix to sample values from
-/// @return Mean of all matrix values, or 0 if segment is empty
-template <class FT, class MT>
-inline FT mean(const EdgeSegment& s, const cv::Mat& mat) {
-  size_t size = s.size();
-  if (size < 1) return 0;
-  return sum<FT, MT>(s, mat) / size;
-}
 
 /// @brief Base class for Edge Segment Detectors (ESD).
 /// Provides a common interface for detecting edge segments from direction maps,
@@ -300,15 +195,12 @@ class EsdBase : public ValueManager {
   EsdBase(const EsdBase&);
 
  public:
-  /// @typedef mag_type
   /// @brief Magnitude data type
   typedef MT mag_type;
 
-  /// @typedef point_type
   /// @brief Point/index type for detected edge points
   typedef PT point_type;
 
-  /// @typedef PointVector
   /// @brief Vector of detected edge points
   typedef std::vector<PT> PointVector;
 
@@ -368,15 +260,12 @@ class EsdBasePattern : public EsdBase<MT, PT> {
   EsdBasePattern(const EsdBasePattern&);
 
  public:
-  /// @typedef mag_type
   /// @brief Magnitude data type
   typedef MT mag_type;
 
-  /// @typedef point_type
   /// @brief Point/index type
   typedef PT point_type;
 
-  /// @typedef PointVector
   /// @brief Vector of detected points
   typedef std::vector<PT> PointVector;
 
@@ -413,6 +302,7 @@ template <class T>
 inline Vec2<T> dir2Vec4(char dir) {
   Vec2<T> res;
   dir2Vec4(dir, res);
+  return res;
 }
 
 /// @brief Convert a 4-direction index to a cv::Point_ direction vector.
@@ -456,6 +346,7 @@ template <class T>
 inline Vec2<T> dir2Vec8(char dir) {
   Vec2<T> res;
   dir2Vec8(dir, res);
+  return res;
 }
 
 /// @brief Convert an 8-direction index to a cv::Point_ direction vector.
@@ -513,11 +404,15 @@ inline char fixDir8(char dir) {
   return pdirs[static_cast<unsigned char>(dir) & 7];
 }
 
-/// @brief Fix a direction index to valid range for NUM_DIR directions.
-/// Template dispatch to fixDir4() or fixDir8() based on NUM_DIR.
+/// @{
+
+/// @brief Wrap a direction index into the valid range for NUM_DIR directions.
+///
+/// Specialized for 4 directions, with results in [0, 3], and for 8 directions, with results in [0, 7].
+///
 /// @tparam NUM_DIR Number of directions (4 or 8)
-/// @param dir Input direction index
-/// @return Direction index in valid range
+/// @param dir Direction index, possibly outside of the valid range
+/// @return The wrapped direction index
 template <int NUM_DIR>
 char fixDir(char dir);
 
@@ -530,6 +425,7 @@ template <>
 inline char fixDir<4>(char dir) {
   return fixDir4(dir);
 }
+/// @}
 
 /// @brief Compute absolute direction difference for 8-direction encoding.
 /// Returns the minimum angular difference between two direction indices
@@ -554,11 +450,16 @@ inline char absDiff4(char dir) {
   return pdiff[directionIndex(dir)];
 }
 
-/// @brief Compute absolute direction difference for NUM_DIR directions.
-/// Template dispatch to absDiff4() or absDiff8() based on NUM_DIR.
+/// @{
+
+/// @brief Number of direction steps between two of NUM_DIR directions, the shorter way around the circle.
+///
+/// Specialized for 4 directions, with dir in [-3, 3] and results in [0, 2], and for 8 directions, with dir in
+/// [-7, 7] and results in [0, 4]. A difference outside of that range reads past the lookup table.
+///
 /// @tparam NUM_DIR Number of directions (4 or 8)
-/// @param dir Signed difference between two direction indices
-/// @return Absolute direction difference
+/// @param dir Signed difference of two direction indices
+/// @return Number of steps between the two directions
 template <int NUM_DIR>
 char absDiff(char dir);
 
@@ -571,9 +472,14 @@ template <>
 inline char absDiff<4>(char dir) {
   return absDiff4(dir);
 }
+/// @}
 
-/// @brief Map normalized gradient components to a quantized direction index.
-/// Template dispatch to mapDir<4> or mapDir<8> based on NUM_DIR.
+/// @{
+
+/// @brief Map normalized gradient components to a quantized direction along the edge.
+///
+/// Specialized for 4 and for 8 directions.
+///
 /// @tparam NUM_DIR Number of direction bins (4 or 8)
 /// @param dx Normalized gradient X component
 /// @param dy Normalized gradient Y component
@@ -582,7 +488,9 @@ template <int NUM_DIR>
 char mapDir(float dx, float dy);
 
 /// @brief Map normalized gradient components to an 8-direction index.
-/// Quantizes gradient direction vector into one of 8 discrete directions.
+///
+/// The index names the direction along the edge, the gradient turned by +90 degrees in image coordinates:
+/// 0 is +x, 2 is +y, 4 is -x and 6 is -y, with the diagonals between them.
 /// @param xs Normalized X gradient component
 /// @param ys Normalized Y gradient component
 /// @return Direction index in [0, 7]
@@ -605,7 +513,9 @@ inline char mapDir<8>(float xs, float ys) {
 }
 
 /// @brief Map normalized gradient components to a 4-direction index.
-/// Quantizes gradient direction vector into one of 4 discrete directions.
+///
+/// The index names the line along the edge, without a sign, in image coordinates: 0 is horizontal, 1 the
+/// diagonal to (1, 1), 2 vertical and 3 the diagonal to (-1, 1).
 /// @param xs Normalized X gradient component
 /// @param ys Normalized Y gradient component
 /// @return Direction index in [0, 3]
@@ -623,5 +533,6 @@ inline char mapDir<4>(float xs, float ys) {
   }
   return dmap;
 }
+/// @}
 
 }  // namespace lsfm

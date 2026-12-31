@@ -94,9 +94,11 @@ void bind_edge_core_types(py::module_& m) {
 // ============================================================================
 
 /// @brief Trampoline enabling Python subclassing of EdgeSourceI.
+///
+/// Every override looks up the name the method has in Python, not its C++ name.
 class PyEdgeSourceI : public EdgeSourceI {
  public:
-  using EdgeSourceI::EdgeSourceI;
+  PyEdgeSourceI() = default;
 
   void process(const cv::Mat& img) override { PYBIND11_OVERRIDE_PURE(void, EdgeSourceI, process, img); }
   FilterResults results() const override { PYBIND11_OVERRIDE_PURE(FilterResults, EdgeSourceI, results); }
@@ -104,12 +106,18 @@ class PyEdgeSourceI : public EdgeSourceI {
   cv::Mat gy() const override { PYBIND11_OVERRIDE_PURE(cv::Mat, EdgeSourceI, gy); }
   cv::Mat magnitude() const override { PYBIND11_OVERRIDE_PURE(cv::Mat, EdgeSourceI, magnitude); }
   double magnitudeThreshold(double val) const override {
-    PYBIND11_OVERRIDE_PURE(double, EdgeSourceI, magnitudeThreshold, val);
+    PYBIND11_OVERRIDE_PURE_NAME(double, EdgeSourceI, "magnitude_threshold", magnitudeThreshold, val);
   }
-  double magnitudeMax() const override { PYBIND11_OVERRIDE_PURE(double, EdgeSourceI, magnitudeMax); }
+  double magnitudeMax() const override {
+    PYBIND11_OVERRIDE_PURE_NAME(double, EdgeSourceI, "magnitude_max", magnitudeMax);
+  }
   cv::Mat direction() const override { PYBIND11_OVERRIDE_PURE(cv::Mat, EdgeSourceI, direction); }
-  Range<double> directionRange() const override { PYBIND11_OVERRIDE_PURE(Range<double>, EdgeSourceI, directionRange); }
-  cv::Mat directionMap() const override { PYBIND11_OVERRIDE_PURE(cv::Mat, EdgeSourceI, directionMap); }
+  Range<double> directionRange() const override {
+    PYBIND11_OVERRIDE_PURE_NAME(Range<double>, EdgeSourceI, "direction_range", directionRange);
+  }
+  cv::Mat directionMap() const override {
+    PYBIND11_OVERRIDE_PURE_NAME(cv::Mat, EdgeSourceI, "direction_map", directionMap);
+  }
   const IndexVector& seeds() const override { PYBIND11_OVERRIDE_PURE(const IndexVector&, EdgeSourceI, seeds); }
   std::string name() const override { PYBIND11_OVERRIDE_PURE(std::string, EdgeSourceI, name); }
 };
@@ -126,6 +134,7 @@ void bind_edge_source_interface(py::module_& m, const std::string& suffix) {
       "Provides a unified interface for combining arbitrary edge response\n"
       "methods (Sobel, Laplace, quadrature) with different edgel extraction\n"
       "methods (NMS, zero-crossing).")
+      .def(py::init<>())
       .def("process", &EdgeSourceI::process, py::arg("img"), "Process an input image to compute edge responses.")
       .def("results", &EdgeSourceI::results, "Get all processed filter results.")
       .def("gx", &EdgeSourceI::gx, "Get the gradient in the X direction.")
@@ -404,7 +413,7 @@ void bind_edge_sources(py::module_& m, const std::string& suffix) {
                                     "    'grad_kernel_size': Kernel size (1, 3, 5, 7)\n"
                                     "    'nms_th_low': NMS lower threshold\n"
                                     "    'nms_th_high': NMS upper threshold\n"
-                                    "    'es_use_dir': Use direction for NMS (0 or 1)")
+                                    "    'es_use_dir': Use direction for NMS (bool, 0 and 1 work too)")
                                        .c_str())
       .def(py::init<bool>(), py::arg("use_dir") = false, "Construct with optional direction-based NMS.")
       .def("process", &ESSobel::process, py::arg("img"), "Process input image to compute edge responses.")

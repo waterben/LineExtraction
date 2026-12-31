@@ -17,13 +17,17 @@ The `algorithm` library sits on top of the detection modules (`lsd`, `lfd`,
 | **LineMerge** | `line_merge.hpp` | Merge collinear / near-collinear segments (legacy) |
 | **LineConnect** | `line_connect.hpp` | Connect nearby segments via gradient evidence (legacy) |
 | **AccuracyMeasure** | `accuracy_measure.hpp` | Precision, recall, F1, and sAP metrics |
-| **GroundTruthLoader** | `ground_truth.hpp` | Load / save ground truth in CSV format |
+| **CoverageMeasure** | `accuracy_measure.hpp` | Precision, recall and F1 by the length that lines share |
+| **match_ground_truth** | `ground_truth_match.hpp` | Every line that matches a ground truth line, with its error values |
+| **line_nfa_contrast / line_nfa_orientation** | `line_nfa.hpp` | Significance of each line as -log10 of its number of false alarms |
+| **GroundTruthLoader** | `ground_truth.hpp` | Load / save ground truth in CSV format, and read untrusted text strictly |
 | **ParamOptimizer** | `param_search.hpp` | Automated parameter search (grid + random) |
 | **PrecisionOptimize** | `precision_optimize.hpp` | Sub-pixel line refinement (L-BFGS-B) |
 | **ImageAnalyzer** | `image_analyzer.hpp` | Image property analysis (contrast, noise, edges) |
 | **DetectorProfile** | `detector_profile.hpp` | Intuitive high-level parameter profiles for LSD detectors |
 
-All code resides in the `lsfm` namespace.
+All code resides in the `lsfm` namespace. How the presets, the sliders and the coverage
+score work: [detector presets](../../docs/concepts/detector-presets.md).
 
 ## Architecture
 
@@ -35,7 +39,12 @@ ValueManager (from libs/utility)
   └── PrecisionOptimize       — L-BFGS-B sub-pixel optimization
 
 AccuracyMeasure<FT>           — detection quality metrics
-GroundTruthLoader             — CSV I/O for ground truth segments
+CoverageMeasure<FT>           — the same by shared length, for complete ground truth
+match_ground_truth            — all lines within distance, angle and error of a truth line
+GroundTruthLoader             — CSV I/O for ground truth segments, strict parsing of text
+
+line_nfa_contrast             — significance by the weakest gradient on a line
+line_nfa_orientation          — significance by the gradients that agree with its normal
 
 SearchStrategy (abstract)
   ├── GridSearchStrategy      — exhaustive Cartesian product
@@ -61,6 +70,7 @@ mechanism `ParamOptimizer` uses to inject configurations during search.
 | Dependency | Usage |
 |------------|-------|
 | `libs/geometry` | `LineSegment`, `Line`, `Vec2`, point helpers |
+| `libs/edge` | `NfaBinom`'s binomial tail (line significance) |
 | `libs/imgproc` | Interpolation and mean helpers (PrecisionOptimize) |
 | `libs/utility` | `Value`, `ValueManager` |
 | `libs/eval` | Performance task infrastructure |
@@ -88,7 +98,7 @@ Two variants share the same class and geometric constraint checks:
 
 **Variant 1 — geometry-only** (`optimize(input, output)`):
 Merges pairs that pass all four checks (angle, endpoint distance,
-perpendicular distance, parallel gap). Identical behavior to `LineMerge`.
+perpendicular distance, parallel gap). Joins what `LineMerge` joins.
 
 **Variant 2 — gradient-assisted** (`optimize(input, output, magnitude)`):
 Same loop, but adds a second acceptance path: when a pair passes the
@@ -97,6 +107,21 @@ parallel gap exceeds `parallel_error`, the pair can still be merged if
 gradient evidence along the connecting path meets `threshold`. This
 allows bridging larger gaps without giving up the geometric safeguards
 that prevent the aggressive false connections of standalone `LineConnect`.
+
+#### Joined Lines
+
+A joined line's normal points to the side of the first line's normal (a dot
+product of 0 or more), so the gradient side of a detected line survives joining.
+`LineMerge` takes it from the order of the end points instead.
+
+#### Candidate Search
+
+The result is that of comparing every pair of lines in their order. Only lines
+with end points within `max_dist` of each other can join, so a grid over the end
+points, built once per pass, leaves the others out: 10,000 short lines scattered
+over 1000 x 1000 pixels take 0.25 s instead of 8 s with every pair compared (an
+optimized build). A `max_dist` as large as the lines' extent compares every pair
+again.
 
 #### Decision Flow
 
@@ -198,8 +223,8 @@ merger.merge_lines(input_segments, output);
 
 ### LineConnect (legacy)
 
-Joins nearby segment endpoints when the gradient magnitude along the
-connecting path is strong enough.
+Joins two segments of one line across a gap when the gradient magnitude in the
+gap is strong enough.
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
@@ -207,10 +232,13 @@ connecting path is strong enough.
 | `accuracy` | 2 | Sampling step along the connecting path (pixels) |
 | `threshold` | 10 | Minimum average gradient magnitude |
 | `max_angle` | 0 | Maximum angle difference in degrees (0 = disabled) |
+| `max_distance` | 1 | Maximum distance of an endpoint from the joined line (pixels) |
 
-The algorithm evaluates all four endpoint pairings (start–start,
-start–end, end–start, end–end) and picks the one with the highest
-gradient response above the threshold.
+Two segments qualify if their nearest endpoints are at most `max_radius` apart and
+all four endpoints lie within `max_distance` of the line through the two that are
+farthest apart. Of those, the pair with the highest gradient response between the
+nearest endpoints above the threshold is joined. The new segment spans the two
+farthest endpoints and runs the way of the longer segment.
 
 #### Connection Process Illustrated
 
@@ -224,7 +252,7 @@ gradient response above the threshold.
   avg(samples) ≥ threshold  → connect!
 
   Before:  A ●════●         ●════● B
-  After:   A ●════════════════════● B   (endpoints extended)
+  After:   A ●════════════════════● B   (one segment)
 ```
 
 > **GUI:** The [Continuity Optimizer](../../apps/line_analyzer/extensions/continuity_optimizer/README.md) panel in the Line Analyzer app provides an interactive UI for this algorithm.
@@ -277,6 +305,14 @@ std::cout << "Precision: " << result.precision << "\n"
           << " FN=" << result.false_negatives  << "\n";
 ```
 
+**Matched pairs:** `match` names the pairs `evaluate` counts, one to one and
+the nearest first, as indices of a detected and a ground truth segment:
+
+```cpp
+for (const auto& [detection, truth] : measure.match(detected, ground_truth))
+  std::cout << detection << " -> " << truth << "\n";
+```
+
 **Structural AP (sAP):**
 
 ```cpp
@@ -285,6 +321,112 @@ double sap = measure.structural_ap(detected, ground_truth,
 ```
 
 Averages F1 across multiple distance thresholds in one call.
+
+### CoverageMeasure
+
+Computes precision, recall and F1 by length instead of by segment. A piece of a
+segment is covered if a segment of the other set runs beside it, by default within
+2 px and 10 degrees:
+
+- **precision** is the covered share of the detected length,
+- **recall** is the covered share of the ground truth length.
+
+```
+  GT:  ════════════════════
+  Det: ───────    ─────────────      found: 16 of 20 → recall 0.8
+                                     right: 16 of 20 → precision 0.8
+```
+
+`AccuracyMeasure` counts a line found in two pieces as one miss and two errors, here
+it counts for what the pieces cover. Use it only with ground truth that marks every
+line, such as `york_urban_lines_gt.csv`
+([Resources](../../resources/README.md#every-line-of-york-urban)): where only the main
+lines are marked, all others a detector finds count as wrong. A line found twice is
+not punished, so look at the number of segments as well.
+
+```cpp
+lsfm::CoverageMeasure<double> measure(/*max_distance=*/2.0, /*max_angle=*/10.0);
+lsfm::CoverageResult result = measure.evaluate(detected, ground_truth);
+
+std::cout << result.precision << " " << result.recall << " " << result.f1 << "\n"
+          << result.truth_covered << " of " << result.truth_length << " px found\n";
+```
+
+`ParamOptimizer::set_measure(OptimMeasure::COVERAGE)` makes a parameter search use it.
+
+### Matching lines with ground truth
+
+`compare_to_truth(truth, line)` gives the values of one pair, and
+`match_ground_truth(truth, lines, criteria, max_matches)` all matches, ordered by
+truth line and then by line. The Line Analyzer's
+[GT Inspector](../../apps/line_analyzer/extensions/ground_truth_inspector/README.md)
+shows them. Unlike `AccuracyMeasure` it does not pair one to one: every line that
+passes the set checks matches.
+
+| Value | Meaning |
+|-------|---------|
+| `error` | Mean distance of the two end points to the infinite truth line; for a line that crosses it, the distances are weighted by the lengths of the two parts and halved. Not a number if both ends project onto the crossing point, as for a perpendicular line across the truth line; such a value fails the error check |
+| `angle_diff` | Angle between the two orientations in degrees, 0 to 90, whichever way the lines point |
+| `length_diff` | Length of the truth line minus length of the line |
+| `dist_start`, `dist_end` | Distance of the line's end points to the infinite truth line; signed by `compare_to_truth`, absolute in a match |
+
+| Criterion | Default | A line passes when |
+|-----------|---------|--------------------|
+| `max_distance` | 1.5 | both end distances are at most this (pixels) |
+| `max_angle` | 4 | `angle_diff` is at most this (degrees) |
+| `max_error` | 1 | `error` is at most this (pixels) |
+
+An unset criterion is left out. More than `max_matches` matches throw
+`std::length_error`.
+
+```cpp
+#include <algorithm/ground_truth_match.hpp>
+
+lsfm::GroundTruthCriteria criteria;  // 1.5 px, 4 degrees, error 1
+criteria.max_angle.reset();          // leave the angle out
+for (const auto& match : lsfm::match_ground_truth(ground_truth, detected, criteria))
+  std::cout << match.truth << " " << match.line << " " << match.values.error << "\n";
+```
+
+### Line significance (NFA)
+
+Two functions give every line segment the value -log10(NFA), the number of
+false alarms being how often a line at least that good would turn up by chance.
+Higher is more significant; 0 means one false alarm is expected. Both rasterize
+a line with `cv::LineIterator` between its end points, rounded and clamped to the
+image, and give -1 for a line of fewer than two pixels.
+
+| Function | Needs | Value |
+|----------|-------|-------|
+| `line_nfa_contrast(lines, magnitude)` | Gradient magnitude | -log10(Nl * H(u)^l) |
+| `line_nfa_orientation(lines, gx, gy, tau=22.5, p=0.125)` | Gradient components | -log10(NT * B(n, k, p)) |
+
+- **Contrast:** u is the smallest magnitude along the l pixels of the line, H(u)
+  the share of pixels of at least u among the non-zero ones, and Nl the sum of
+  n * (n - 1) / 2 over all lines given, so a value depends on the whole set. An
+  image without a non-zero pixel gives -1.
+- **Orientation:** k of the n pixels have a gradient within `tau` degrees of the
+  line's gradient angle, so the side of the normal counts; a pixel without a
+  gradient is not aligned. B is the binomial tail, NT = (width * height)^2.
+
+Images have one channel of 8U, 16S, 32S, 32F or 64F values. An empty image,
+sizes that differ, a value or line end that is not finite, `tau` of 0 or less and
+`p` outside (0, 1) throw `std::invalid_argument` (`ValueError` in Python). The
+logarithms are taken term by term, so long lines and large sets stay finite.
+
+```cpp
+#include <algorithm/line_nfa.hpp>
+
+std::vector<double> contrast = lsfm::line_nfa_contrast(segments, magnitude);
+std::vector<double> orientation = lsfm::line_nfa_orientation(segments, gx, gy);
+```
+
+```python
+import le_algorithm as alg
+
+values = alg.line_nfa_contrast(lines, magnitude)  # lines: LineSegment_f64
+kept = [line for line, value in zip(lines, values) if value >= 0]
+```
 
 ### GroundTruthLoader
 
@@ -312,6 +454,53 @@ auto entry = lsfm::GroundTruthLoader::make_entry("test.png", segments);
 lsfm::GroundTruthLoader::save_csv("output.csv", entries);
 ```
 
+`load_csv` is for files of a trusted source: it skips what it cannot read.
+
+#### Text of Unknown Origin
+
+`parse(text, limits)` reads a whole file held in memory, such as an upload, and
+refuses all of it with `std::invalid_argument`, naming the line, at the first
+fault. The first line sets the format:
+
+| Fields | Header | Result |
+|--------|--------|--------|
+| `image_name,x1,y1,x2,y2` | that line, or none | one entry per image name, in the order of first appearance |
+| `x1,y1,x2,y2` | none | one entry with an empty name |
+
+Lines end with LF or CRLF; empty lines and a UTF-8 byte order mark are skipped.
+Refused are a missing or extra field, anything around a number (white space, a
+plus sign, quotes), a number that is not finite or out of range, a segment
+without length, a control character, and a name that is empty or not UTF-8.
+
+| Limit (`GroundTruthLimits`) | What it bounds |
+|-----------------------------|----------------|
+| `max_bytes` | size of the text |
+| `max_images` | number of image names |
+| `max_segments` | segments of all images together |
+| `max_segments_per_image` | segments of one image |
+| `max_line_bytes` | length of one line, without its end |
+| `max_name_bytes` | length of an image name |
+| `max_coordinate` | magnitude of a coordinate |
+
+The defaults are on the members in
+[`ground_truth.hpp`](include/algorithm/ground_truth.hpp).
+
+`parse(text, normalized, rows, limits)` reads normalized coordinates and maps
+them onto an image of `rows` rows, as the GT Inspector does:
+
+```
+x' = image_width * x / reduced_scale - offset / reduced_scale
+y' = rows - image_height * y / reduced_scale - offset / reduced_scale
+```
+
+The defaults of `NormalizedGroundTruth` are on its members in the same header.
+The mapped coordinates have to keep `max_coordinate` as well.
+
+```cpp
+auto entries = lsfm::GroundTruthLoader::parse(text);
+auto mapped = lsfm::GroundTruthLoader::parse(text, lsfm::NormalizedGroundTruth{}, image.rows);
+```
+
 ### ParamOptimizer
 
 Orchestrates a parameter search by:
@@ -323,6 +512,7 @@ Orchestrates a parameter search by:
 
 ```cpp
 #include <algorithm/param_search.hpp>
+#include <lsd/lsd_fgioi.hpp>
 
 // 1. Define the search space
 lsfm::SearchSpace space = {
@@ -336,7 +526,7 @@ lsfm::SearchSpace space = {
 auto detect_fn = [&](const cv::Mat& src,
                      const lsfm::ParamConfig& params)
     -> std::vector<lsfm::LineSegment<double>> {
-  LsdFGioi<double> lsd;
+  lsfm::LsdFGioi<double> lsd;
   lsd.value(params);   // inject parameters via ValueManager
   lsd.detect(src);
   return lsd.lineSegments();
@@ -447,7 +637,25 @@ auto mean_magnitudes = optimizer.optimize_all(gradient_magnitude, segments);
 
 // Or produce a refined copy
 std::vector<lsfm::LineSegment<double>> refined;
-auto mean_magnitudes = optimizer.optimize_copy(gradient_magnitude, segments, refined);
+auto refined_magnitudes = optimizer.optimize_copy(gradient_magnitude, segments, refined);
+```
+
+#### Quality Surface
+
+`surface(magnitude, line, shift_samples, rotation_samples)` shows why a line is
+where the optimizer puts it: the mean magnitude it maximizes, on a grid over
+`search_range_d` (columns) and `search_range_r` (rows), both ends included, with
+the same interpolation and sampling. A cell is the line shifted along its normal
+and then rotated about its center; a line without a sample in the image reads as
+0. The result also has the value at the line (the middle cell for an odd number
+of samples) and the shift, rotation in degrees and value the optimizer finds from
+there. At least 2 samples each and a `CV_32FC1` or `CV_32SC1` magnitude, or it
+throws `std::invalid_argument`. The rows are computed with `cv::parallel_for_`.
+
+```cpp
+optimizer.value("search_range_d", 2.0);
+const auto surface = optimizer.surface(gradient_magnitude, segments[0], 41, 41);
+const double middle = surface.values.at<double>(20, 20);  // == surface.value
 ```
 
 ### ImageAnalyzer
@@ -474,15 +682,18 @@ to 8-bit grayscale internally).
 #### Profile Hints
 
 `ImageProperties::suggest_profile()` returns a `ProfileHints` struct
-with heuristic slider suggestions and adaptive scaling factors:
+with heuristic slider suggestions and adaptive scaling factors. An image with
+the properties of a usual photo, as in York Urban and Wireframe, gets 50 for every
+slider and 1 for both factors, which are the tuned presets. Only what lies
+outside the usual range moves them:
 
 | Field | Range | Derivation Logic |
 |-------|-------|------------------|
-| `detail` | 10–90 | Increases with contrast, decreases with noise |
+| `detail` | 10–90 | Decreases with noise |
 | `gap_tolerance` | 10–90 | Increases with noise, decreases with edge density |
 | `min_length` | 10–90 | Increases with noise and edge density |
 | `precision` | 10–90 | Increases with dynamic range, decreases with noise |
-| `contrast_factor` | 0.5–2.0 | >1 for low-contrast images (raises thresholds) |
+| `contrast_factor` | 0.1–2.0 | <1 for low-contrast images (lowers thresholds, as their gradients are weak) |
 | `noise_factor` | 0.5–2.0 | >1 for noisy images (raises thresholds) |
 
 #### Usage
@@ -533,7 +744,7 @@ two multiplicative factors that modulate the parameter translation:
 
 | Factor | Range | Effect |
 |--------|-------|--------|
-| `contrast_factor` | 0.5–2.0 | Scales threshold-like parameters. >1 for low-contrast images. |
+| `contrast_factor` | 0.1–2.0 | Scales threshold-like parameters. <1 for low-contrast images. |
 | `noise_factor` | 0.5–2.0 | Scales threshold-like parameters. >1 for noisy images. |
 
 These factors are multiplied into threshold / gradient parameters during
@@ -545,10 +756,14 @@ on different image types.
 Each of the 9 detectors has its own mapping function (`map_lsd_cc()`, etc.)
 that translates the 4 human-readable sliders to a `ParamConfig` vector:
 
-1. The slider percentage is normalized to `[0, 1]`.
-2. Linear interpolation (`lerp`) maps each slider to the detector-specific
-   parameter range (e.g., `detail 0%→100%` maps `quant_error 3.0→0.5`
-   for LsdFGioi).
+1. With all sliders at 50, a detector gets its "balanced" preset of
+   `resources/presets/lsd_presets.json`, the best F1 of a search on York Urban with
+   every line marked.
+   Parameters the preset does not name keep the detector's default there.
+2. From there, each slider moves its parameters toward one value at 0 and
+   another one at 100, thresholds in logarithmic steps (e.g., `detail 0%→50%→100%`
+   maps `quant_error 8.8→6.5→3.3` for LsdFGioi). At `detail` 0 they are about those
+   of the "fast" preset, at 100 about half of those in the middle.
 3. Threshold-related parameters are multiplied by the combined adaptive
    factor `contrast_factor * noise_factor`.
 4. The resulting `ParamConfig` can be injected into a detector via
@@ -558,33 +773,34 @@ that translates the 4 human-readable sliders to a `ParamConfig` vector:
 
 | DetectorId | Name | Key Mapped Parameters |
 |-----------|------|----------------------|
-| `LSD_CC` | LsdCC | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error` |
-| `LSD_CP` | LsdCP | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error` |
-| `LSD_BURNS` | LsdBurns | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `angle_th` |
-| `LSD_FBW` | LsdFBW | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `angle_th` |
-| `LSD_FGIOI` | LsdFGioi | `quant_error`, `angle_th`, `min_length`, `refine` |
-| `LSD_EDLZ` | LsdEDLZ | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `min_length` |
-| `LSD_EL` | LsdEL | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error` |
-| `LSD_EP` | LsdEP | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error`, `pat_tol` |
+| `LSD_CC` | LsdCC | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_max_gap`, `split_error_distance` |
+| `LSD_CP` | LsdCP | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_max_gap`, `split_error_distance`, `edge_pattern_tolerance` |
+| `LSD_BURNS` | LsdBurns | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_partitions` |
+| `LSD_FBW` | LsdFBW | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `angle_th` |
+| `LSD_FGIOI` | LsdFGioi | `quant_error`, `log_eps`, `angle_th`, `density_th`, `bins` |
+| `LSD_EDLZ` | LsdEDLZ | `grad_th`, `anchor_th`, `scan_int`, `min_len`, `fit_error`, `validate` |
+| `LSD_EL` | LsdEL | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_max_gap`, `split_error_distance`, `split_min_length`, `nfa_precision` |
+| `LSD_EP` | LsdEP | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_max_gap`, `split_error_distance`, `split_min_length`, `edge_pat_tol` |
 | `LSD_HOUGHP` | LsdHoughP | `nms_th_low`, `nms_th_high`, `hough_rho`, `hough_theta`, `hough_vote_th`, `edge_min_len`, `edge_max_gap` |
 
 #### Usage
 
 ```cpp
 #include <algorithm/detector_profile.hpp>
+#include <lsd/lsd_cc.hpp>
 
 // Option 1: Manual slider values
 lsfm::DetectorProfile profile(/*detail=*/70, /*gap_tolerance=*/30,
                                /*min_length=*/50, /*precision=*/80);
 
 // Option 2: Image-adaptive (analyze + suggest + translate)
-auto profile = lsfm::DetectorProfile::from_image(image);
+auto adaptive = lsfm::DetectorProfile::from_image(image);
 
 // Generate concrete parameters for a specific detector
 auto params = profile.to_params(lsfm::DetectorId::LSD_CC);
 
 // Apply directly to a detector instance
-LsdCC<double> detector;
+lsfm::LsdCC<double> detector;
 profile.apply(detector, lsfm::DetectorId::LSD_CC);
 detector.detect(image);
 
@@ -603,6 +819,11 @@ auto names = lsfm::DetectorProfile::supported_detectors();
 The typical image-adaptive workflow is:
 
 ```cpp
+#include <algorithm/detector_profile.hpp>
+#include <algorithm/image_analyzer.hpp>
+#include <lsd/lsd_edlz.hpp>
+#include <lsd/lsd_fgioi.hpp>
+
 // 1. Analyze the image
 auto props = lsfm::ImageAnalyzer::analyze(image);
 
@@ -616,11 +837,11 @@ auto profile = lsfm::DetectorProfile::from_hints(hints);
 profile.set_detail(80);  // user wants more detail
 
 // 5. Apply to any number of detectors
-LsdFGioi<double> fgioi;
+lsfm::LsdFGioi<double> fgioi;
 profile.apply(fgioi, lsfm::DetectorId::LSD_FGIOI);
 fgioi.detect(image);
 
-LsdEDLZ<double> edlz;
+lsfm::LsdEDLZ<double> edlz;
 profile.apply(edlz, lsfm::DetectorId::LSD_EDLZ);
 edlz.detect(image);
 ```
@@ -745,7 +966,10 @@ This applies to:
 | `GridSearchStrategy` | `GridSearchStrategy` | — |
 | `RandomSearchStrategy` | `RandomSearchStrategy` | — |
 | `ParamOptimizer` | `ParamOptimizer` | — |
+| `CoverageMeasure` | `CoverageMeasure<double>` | (default) |
+| `CoverageMeasure_f32` | `CoverageMeasure<float>` | `_f32` |
 | `AccuracyResult` | `AccuracyResult` | — |
+| `CoverageResult` | `CoverageResult` | — |
 | `EvalResult` | `EvalResult` | — |
 | `SearchResult` | `SearchResult` | — |
 | `ImageProperties` | `ImageProperties` | — |
@@ -793,7 +1017,7 @@ libs/algorithm/
 ├── BUILD.bazel                              # Bazel build (project_cc_* macros)
 ├── README.md                                # This file
 ├── include/algorithm/
-│   ├── accuracy_measure.hpp                 # AccuracyMeasure, AccuracyResult
+│   ├── accuracy_measure.hpp                 # AccuracyMeasure, CoverageMeasure and their results
 │   ├── detector_profile.hpp                 # DetectorProfile, DetectorId
 │   ├── ground_truth.hpp                     # GroundTruthEntry, GroundTruthLoader
 │   ├── image_analyzer.hpp                   # ImageAnalyzer, ImageProperties, ProfileHints
@@ -823,27 +1047,31 @@ libs/algorithm/
 
 ### C++ Tests (Google Test)
 
-**test_algorithm** (30 tests):
+**test_algorithm** (36 tests):
 
 | Suite | Tests | Description |
 |-------|-------|-------------|
-| `LineMergeTest` | 6 | Collinear merge, distant preserve, perpendicular, empty, single, AVG |
+| `LineMergeTest` | 7 | Collinear merge, distant preserve, perpendicular, empty, single, AVG in both directions |
 | `LineConnectTest` | 3 | Empty input, single segment, ValueManager |
 | `AccuracyMeasureTest` | 7 | Perfect match, no detections, all FP, partial, both empty, reversed, sAP |
+| `CoverageMeasureTest` | 5 | Pieces of a line, overlapping pieces, tolerances, slanted segment, empty sets |
 | `GridSearchTest` | 5 | Single param, two params, empty space, int, bool |
 | `RandomSearchTest` | 3 | Correct count, reproducible, within bounds |
-| `ParamOptimizerTest` | 3 | Basic optimization, progress callback, cancellation |
+| `ParamOptimizerTest` | 4 | Basic optimization, search by coverage, progress callback, cancellation |
 | `GroundTruthTest` | 1 | make_entry |
 | `SearchResultTest` | 1 | top_n |
 
-**test_detector_profile** (31 tests):
+**test_detector_profile** (33 tests):
 
 | Suite | Tests | Description |
 |-------|-------|-------------|
 | `ImageAnalyzerTest` | 6 | Uniform, high contrast, noisy, empty throws, color, range validation |
-| `ProfileHintsTest` | 3 | Suggest from uniform, high noise factors, clamp |
+| `ProfileHintsTest` | 5 | Suggest from uniform, a usual photo keeps the presets, thresholds follow the contrast, noise factors, clamp |
 | `DetectorProfileTest` | 21 | Construction, from_hints, from_image, setters, name resolution, params for all 9 detectors, monotonicity (detail/gap/length/precision), adaptive factors, extreme values |
 | `IntegrationTest` | 1 | Analyze → profile → params for all detectors |
+
+**test_lsd_presets** (2 tests): the shipped presets of a detector name the same
+parameters, and `DetectorProfile` with every slider at 50 gives the "balanced" one.
 
 ### Python Tests (pytest)
 
@@ -852,6 +1080,7 @@ libs/algorithm/
 | `TestLineMerge` | 4 | Construction, collinear merge, distant preserve, empty |
 | `TestLineConnect` | 2 | Construction, empty input |
 | `TestAccuracyMeasure` | 4 | Perfect match, no detections, threshold property, sAP |
+| `TestCoverageMeasure` | 2 | Pieces of a line, search by coverage |
 | `TestGroundTruth` | 2 | make_entry, repr |
 | `TestSearchStrategy` | 4 | Grid single param, grid bool, random count, reproducible |
 | `TestParamOptimizer` | 2 | Construction, basic optimization |

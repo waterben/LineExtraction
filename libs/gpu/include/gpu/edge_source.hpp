@@ -144,7 +144,7 @@ struct EdgeSourceTraits<EdgeSourceGRAD<GRAD, NonMaximaSuppression<short, int, DT
     EdgeRequest request = filters(source);
     const auto& gradient = source.responseFilter();
     const auto& suppression = source.pixelExtractor();
-    request.use_direction = source.valueUseDir().getInt() != 0;
+    request.use_direction = source.valueUseDir().getBool();
     set_thresholds(request, gradient.magnitudeThreshold(suppression.thresholdLow()),
                    gradient.magnitudeThreshold(suppression.thresholdHigh()));
     return request;
@@ -372,8 +372,9 @@ class SwitchedEdgeSource : public CPU {
     static_assert(std::is_same_v<FT, float> || std::is_same_v<FT, double>, "the device computes in float or double");
     if (stage_.on_device()) {
       std::vector<std::size_t> bins(static_cast<std::size_t>(N));
-      if (stage_.histogram(estimator.scale(), std::is_same_v<FT, float>, bins)) {
-        return estimator.processHistogram(bins.data(), static_cast<int>(stage_.direction_map().total()));
+      std::vector<int> tops;
+      if (stage_.histogram(estimator.lower(), estimator.scale(), std::is_same_v<FT, float>, bins, tops)) {
+        return estimator.processHistogram(bins.data(), tops.data(), static_cast<int>(stage_.direction_map().total()));
       }
     }
     return estimator.process(magnitude());

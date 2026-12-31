@@ -349,3 +349,33 @@ TEST_F(LSDEdgeCasesTest, EdlzHoldsEveryEdgeOfNoise) {
     }
   }
 }
+
+/**
+ * @brief The code behind LsdFGioi ends the whole process on values it cannot work with
+ */
+TEST_F(LSDEdgeCasesTest, FGioiRefusesValuesThatWouldEndTheProcess) {
+  LsdFGioi<double> lsd;
+  for (const double angle : {-1.0, 0.0, 180.0, double(NAN)}) EXPECT_THROW(lsd.value("angle_th", angle), cv::Exception);
+  for (const double density : {-0.1, 1.1, double(NAN)}) EXPECT_THROW(lsd.value("density_th", density), cv::Exception);
+  EXPECT_THROW(lsd.value("quant_error", -1.0), cv::Exception);
+  for (const int bins : {-1, 0, 1 << 30}) EXPECT_THROW(lsd.value("bins", bins), cv::Exception);
+  lsd.detect(noise_img);
+}
+
+/**
+ * @brief Pieces of a few pixels have no direction to fit a line to
+ */
+TEST_F(LSDEdgeCasesTest, EdlzLinesAreNumbersForEveryLength) {
+  EXPECT_THROW(LsdEDLZ<double>(36, 8, 1, 1 << 30), cv::Exception);
+  Mat noise(200, 200, CV_8UC1);
+  RNG rng(3);
+  rng.fill(noise, RNG::UNIFORM, 0, 256);
+  for (const int min_len : {-1, 0, 1, 2, 3}) {
+    LsdEDLZ<double> lsd(0, 0, 1, min_len, 2, false);
+    lsd.detect(noise);
+    for (const auto& segment : lsd.lineSegments()) {
+      ASSERT_TRUE(std::isfinite(segment.normalX()) && std::isfinite(segment.start()) && std::isfinite(segment.end()))
+          << min_len;
+    }
+  }
+}

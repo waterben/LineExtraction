@@ -33,6 +33,9 @@ Examples demonstrating line segment matching and feature descriptors for stereo 
 ## Building & Running
 
 ```bash
+# Download the default stereo pair (~110 MB)
+./tools/scripts/setup_mdb_dataset.sh --resolution H
+
 # Build all LFD examples
 bazel build //examples/lfd:all
 
@@ -41,6 +44,10 @@ bazel run //examples/lfd:test_lfd_stereo_match
 
 # Run with custom stereo pair
 bazel run //examples/lfd:test_lfd_match -- left.jpg right.jpg
+
+# Run on a stereo video, left and right image side by side, with OpenCV's stereo calibration
+# (M1, D1, M2, D2 in the first file, R, T in the second)
+bazel run //examples/lfd:test_lfd_video_match -- stereo.avi intrinsics.yml extrinsics.yml
 ```
 
 ## Key Concepts

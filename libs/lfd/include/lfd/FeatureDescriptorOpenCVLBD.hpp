@@ -31,13 +31,14 @@ namespace lsfm {
 /// @tparam FT Float type for distance return values
 template <class FT>
 struct FdOpenCVLBD {
+  /// @brief Construct with an empty descriptor.
   FdOpenCVLBD() {}
 
   /// @brief Construct from a descriptor matrix row.
   /// @param d The descriptor data (1 x 32, CV_8U)
   explicit FdOpenCVLBD(const cv::Mat& d) : data(d) {}
 
-  cv::Mat data{};  ///< Binary descriptor data (1 x 32, CV_8U = 256 bits)
+  cv::Mat data{};  ///< @brief Binary descriptor data (1 x 32, CV_8U = 256 bits)
 
   /// @brief Compute Hamming distance to another binary descriptor.
   /// @param rhs The other descriptor

@@ -16,6 +16,7 @@
 #include <eval/task.hpp>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
+#include <pybind11/stl/filesystem.h>
 #include <utility/string_table.hpp>
 
 #include <sstream>
@@ -146,7 +147,7 @@ class PyTask : public Task {
   void reset() override { PYBIND11_OVERRIDE(void, Task, reset); }
 
   void saveVisualResults(const std::string& target_path) override {
-    PYBIND11_OVERRIDE(void, Task, saveVisualResults, target_path);
+    PYBIND11_OVERRIDE_NAME(void, Task, "save_visual_results", saveVisualResults, target_path);
   }
 };
 
@@ -155,10 +156,13 @@ class PyCVPerformanceTask : public CVPerformanceTaskBase {
  public:
   using CVPerformanceTaskBase::CVPerformanceTaskBase;
 
-  void prepareImpl(const cv::Mat& src) override { PYBIND11_OVERRIDE(void, CVPerformanceTaskBase, prepareImpl, src); }
+  // The names in Python are the snake_case ones the class binds, not the C++ ones.
+  void prepareImpl(const cv::Mat& src) override {
+    PYBIND11_OVERRIDE_NAME(void, CVPerformanceTaskBase, "prepare_impl", prepareImpl, src);
+  }
 
   void runImpl(const std::string& src_name, const cv::Mat& src) override {
-    PYBIND11_OVERRIDE(void, CVPerformanceTaskBase, runImpl, src_name, src);
+    PYBIND11_OVERRIDE_NAME(void, CVPerformanceTaskBase, "run_impl", runImpl, src_name, src);
   }
 };
 
@@ -231,8 +235,14 @@ void bind_eval_cv_data_provider(py::module_& m) {
       .def_readwrite("src", &CVPerformanceData::src, "Source image (BGR or gray).")
       .def_readwrite("src_gray", &CVPerformanceData::src_gray, "Grayscale version of source.");
 
+  // --- DataProvider<CVPerformanceData> ---
+  // The base CVPerformanceTest takes its providers as.
+  using CVPerfProvider = DataProvider<CVPerformanceData>;
+  const py::class_<CVPerfProvider, std::shared_ptr<CVPerfProvider>> provider_base(
+      m, "CVPerformanceDataProvider", "Base of the providers CVPerformanceTest reads.");
+
   // --- FileCVPerformanceDataProvider ---
-  py::class_<FileCVPerformanceDataProvider, std::shared_ptr<FileCVPerformanceDataProvider>>(
+  py::class_<FileCVPerformanceDataProvider, CVPerfProvider, std::shared_ptr<FileCVPerformanceDataProvider>>(
       m, "FileCVPerformanceDataProvider",
       "File-system data provider for performance benchmarks.\n\n"
       "Scans directories and provides CVPerformanceData with auto grayscale conversion.")
@@ -376,7 +386,8 @@ void bind_eval_performance_test(py::module_& m) {
           [](CVPerformanceTest& test, const std::shared_ptr<CVPerformanceTaskBase>& task) {
             test.input_tasks.push_back(task);
           },
-          py::arg("task"), "Add a performance task to the test.")
+          // Without it a task made in the call loses its Python object, and with it the overrides.
+          py::arg("task"), py::keep_alive<1, 2>(), "Add a performance task to the test.")
       .def("run", &CVPerformanceTest::run, py::arg("loops"), "Run all tasks over all data providers.")
       .def("result_table", &CVPerformanceTest::resultTable, py::arg("full_report") = false,
            "Get timing results as a StringTable.")

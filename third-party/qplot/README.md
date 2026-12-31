@@ -58,7 +58,6 @@ QCustomPlot is used for:
 **Integration Points:**
 
 - `apps/line_analyzer/` - Main application using QCustomPlot widgets
-- `examples/qt/` - Qt plotting examples
 
 ## GPL v3 Implications
 
@@ -109,7 +108,6 @@ If GPL v3 is incompatible with your project:
 2. **Use alternative plotting libraries:**
    - QtCharts (LGPL v3 in Qt 5.7+, commercial license available)
    - QWT (LGPL v2.1 with exceptions)
-   - Custom OpenGL visualization (see `libs/geometry/gl/`)
 
 ## Modifications
 

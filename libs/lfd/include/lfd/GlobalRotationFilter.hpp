@@ -71,7 +71,7 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
     const Direction& r = right_.at(static_cast<std::size_t>(rfIdx));
     const FT shorter = std::min(l.length, r.length);
     if (!(shorter > 0) || std::abs(l.length - r.length) > maxLengthDifference * shorter) return true;
-    return trusted_ && std::abs(wrap(r.angle - l.angle - rotation_)) > maxAngleDifference;
+    return trusted_ && smallestTurn(r.angle - l.angle - rotation_) > maxAngleDifference;
   }
 
  private:
@@ -140,6 +140,15 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param angle Angle in radians.
   /// @return The same direction within the range.
   static FT wrap(FT angle) { return std::remainder(angle, fullTurn); }
+
+  /// @brief Get std::abs(wrap(angle)), bit for bit, for an angle of at most one and a half turns. filter() runs once
+  /// per pair of lines, where std::remainder costs more than all the rest; both subtractions here are exact as well.
+  /// @param angle Difference of two directions and the rotation, each from -pi to pi.
+  /// @return The size of the smallest turn that does the same, from 0 to pi.
+  static FT smallestTurn(FT angle) {
+    const FT size = std::abs(angle);
+    return std::min(size, std::abs(size - fullTurn));
+  }
 
   /// @brief Get the bin of a direction. The bins are centered on the multiples of their size, so
   /// that horizontal and vertical lines, the most frequent ones, lie far from the bins' borders.

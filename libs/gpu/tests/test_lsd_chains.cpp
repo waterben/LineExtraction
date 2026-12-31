@@ -266,7 +266,7 @@ TEST(Detector, SettingsOutOfRangeAreRefusedAndChangeNothing) {
     EXPECT_THROW(detector.thresholdLow(threshold), std::invalid_argument) << threshold;
     EXPECT_THROW(detector.thresholdHigh(threshold), std::invalid_argument) << threshold;
   }
-  for (const float distance : {0.F, -1.F, nan, infinity}) {
+  for (const float distance : {-1.F, nan, infinity}) {
     EXPECT_THROW(detector.distance(distance), std::invalid_argument) << distance;
   }
   EXPECT_THROW(detector.minPixels(1), std::invalid_argument);
@@ -306,20 +306,18 @@ TEST(Detector, ARefusedImageLeavesNoLines) {
   EXPECT_TRUE(detector.lineSegments().empty());
 }
 
-TEST(Detector, ARingWithoutADirectionGivesNoSegment) {
+TEST(Detector, ARingWithoutADirectionGivesAHorizontalLine) {
   // The contour of a small disc spreads equally in every direction; a wide error distance keeps it in one range.
   cv::Mat image(40, 40, CV_8UC1, cv::Scalar(20));
   cv::circle(image, cv::Point(20, 20), 3, cv::Scalar(200), cv::FILLED);
-  ChainSettings settings;
-  settings.error_distance = 50.F;
-  const Segments all = reference(image, settings);
-  const auto without_line =
-      std::count_if(all.begin(), all.end(), [](const auto& s) { return std::isnan(s.normalX()); });
-  ASSERT_GT(without_line, 0);
   LsdChains<float> detector(policy_of(BackendMode::kCpu), context_of(false));
   detector.distance(50.F);
   detector.detect(image);
-  EXPECT_EQ(detector.lineSegments().size(), all.size() - static_cast<std::size_t>(without_line));
+  ASSERT_FALSE(detector.lineSegments().empty());
+  for (const auto& segment : detector.lineSegments()) {
+    EXPECT_EQ(segment.normalX(), 0.F);
+    EXPECT_EQ(std::abs(segment.normalY()), 1.F);
+  }
 }
 
 /// @brief Whether device 0 can run the kernels; without it the running test is skipped or, where a device is required,

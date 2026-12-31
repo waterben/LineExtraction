@@ -123,10 +123,18 @@ class Eth3dProvider : public CVPerformanceDataProvider {
     for (const auto& scene : std::filesystem::directory_iterator(root, error)) {
       const std::filesystem::path images = scene.path() / "images";
       if (!std::filesystem::is_directory(images, error)) continue;
-      auto files = std::make_shared<FileCVPerformanceDataProvider>(images, "ETH3D", true);
-      scenes_.emplace_back(scene.path().filename().string(), std::move(files));
+      // Each folder is read on its own, so that the file provider names an image by its file name alone.
+      std::vector<std::filesystem::path> folders{images};
+      for (const auto& entry : std::filesystem::recursive_directory_iterator(images, error)) {
+        if (entry.is_directory(error)) folders.push_back(entry.path());
+      }
+      std::sort(folders.begin(), folders.end());
+      for (const auto& folder : folders) {
+        auto files = std::make_shared<FileCVPerformanceDataProvider>(folder, "ETH3D", false);
+        scenes_.emplace_back(scene.path().filename().string(), std::move(files));
+      }
     }
-    std::sort(scenes_.begin(), scenes_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::stable_sort(scenes_.begin(), scenes_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
   }
 
   /// @brief The next image, named "<scene>/<file>"

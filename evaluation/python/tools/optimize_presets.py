@@ -1,16 +1,27 @@
 #!/usr/bin/env python3
 """Optimize LSD detector parameters over image databases to determine presets.
 
-This script runs parameter optimization for all 9 LSD detectors using
-ground truth line segment annotations from the York Urban and/or Wireframe
-datasets. Every detector tries random samples of its whole search space, and then as
-many again near the best ones. Three of all samples become its presets:
+This script runs parameter optimization for all 9 LSD detectors, and for the
+``LsdEL`` variants of the line analyzer, using ground truth line segment
+annotations from the York Urban and/or Wireframe datasets. Every detector tries
+random samples of its whole search space, and then as many again near the best
+ones. Three of all samples become its presets:
 
-- **Balanced** — the best **F1** (harmonic mean of P and R)
-- **Accurate** — the best **Recall** (find all lines)
+- **Balanced** — the best **F1** (harmonic mean of P and R), among the samples that
+  give no more than ``--max-lines`` lines per image
+- **Accurate** — the best **Recall** (find all lines) among the samples that keep a
+  share of the precision of "balanced" (``--min-precision-share``)
 - **Fast** — the best **Precision** (fewer, confident lines) among the samples
-  that still find a share of the lines "balanced" finds (``--min-recall-share``).
-  Precision alone would choose a sample that finds almost nothing.
+  that still find a share of the lines "balanced" finds (``--min-recall-share``),
+  within ``--max-lines`` too
+
+Recall or precision alone would choose a sample that finds almost everything or
+almost nothing.
+
+``--measure`` says what precision and recall count. ``coverage`` compares lengths
+and suits ground truth that marks every line. ``endpoints`` compares whole segments
+and suits any other: York Urban's own annotation and Wireframe mark only the main
+lines, so there every other line a detector finds counts as wrong.
 
 The optimization uses ``RandomSearchStrategy`` with configurable sample counts
 since grid search over 5–8 parameters is intractable.
@@ -23,11 +34,13 @@ Usage::
         --image-dir $PWD/resources/datasets/YorkUrban/images \\
         --detectors LsdFGioi --samples 50
 
-    # Full optimization on all detectors
+    # Full optimization on all detectors, as for the shipped presets
     bazel run -c opt //evaluation/python:optimize_presets -- \\
-        --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \\
+        --ground-truth \\
+            $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \\
         --image-dir $PWD/resources/datasets/YorkUrban/images \\
-        --samples 300 --jobs 4 --output $PWD/resources/presets/lsd_presets.json
+        --measure coverage --max-lines 400 \\
+        --samples 500 --jobs 4 --output $PWD/resources/presets/lsd_presets.json
 
     # Multiple ground truth files (combined evaluation)
     bazel run -c opt //evaluation/python:optimize_presets -- \\
@@ -37,8 +50,17 @@ Usage::
                     $PWD/resources/datasets/Wireframe/images \\
         --samples 300
 
+    # Score existing presets on photos the search did not see, without a search
+    bazel run -c opt //evaluation/python:optimize_presets -- \\
+        --ground-truth \\
+            $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \\
+        --image-dir $PWD/resources/datasets/YorkUrban/images \\
+        --measure coverage --jobs 4 \\
+        --score $PWD/resources/presets/lsd_presets.json
+
 Output:
-    JSON file with optimized parameter presets per detector and profile.
+    JSON file with optimized parameter presets per detector and profile, or a table
+    with ``--score``.
 """
 
 from __future__ import annotations
@@ -80,6 +102,7 @@ _le_algorithm = None
 _le_geometry = None
 _le_lsd = None
 _le_lsd_contrib = None
+_el_variants = None
 
 
 def _import_modules() -> None:
@@ -88,7 +111,7 @@ def _import_modules() -> None:
     This avoids import errors when the script is analyzed by linters
     or run outside of the Bazel environment.
     """
-    global _le_algorithm, _le_geometry, _le_lsd, _le_lsd_contrib  # noqa: PLW0603
+    global _le_algorithm, _le_geometry, _le_lsd, _le_lsd_contrib, _el_variants  # noqa: PLW0603
     if _le_algorithm is not None:
         return
     import le_algorithm
@@ -108,22 +131,29 @@ def _import_modules() -> None:
     else:
         _le_lsd_contrib = le_lsd_contrib
 
+    # So do the LsdEL variants of the line analyzer, for the SUSAN gradient.
+    try:
+        import el_variants
+    except ImportError:
+        _el_variants = None
+    else:
+        _el_variants = el_variants
+
 
 def _detector_class(cls_name: str) -> Any:
-    """Look up a detector class in ``le_lsd``, then in ``le_lsd_contrib``.
+    """Look up a detector class in ``le_lsd``, ``le_lsd_contrib``, ``el_variants``.
 
     :param cls_name: Python class name, e.g. ``"LsdCC_f64"``.
     :type cls_name: str
     :return: The detector class.
-    :raises AttributeError: If neither module provides the class.
+    :raises AttributeError: If no module provides the class.
     """
-    if hasattr(_le_lsd, cls_name):
-        return getattr(_le_lsd, cls_name)
-    if _le_lsd_contrib is not None and hasattr(_le_lsd_contrib, cls_name):
-        return getattr(_le_lsd_contrib, cls_name)
+    for module in (_le_lsd, _le_lsd_contrib, _el_variants):
+        if hasattr(module, cls_name):
+            return getattr(module, cls_name)
     raise AttributeError(
-        f"{cls_name} is in neither le_lsd nor le_lsd_contrib"
-        " (le_lsd_contrib holds the non-MIT detectors and is optional)"
+        f"{cls_name} is in none of le_lsd, le_lsd_contrib and el_variants"
+        " (the last two hold non-MIT code and are optional)"
     )
 
 
@@ -155,118 +185,85 @@ class DetectorDef:
     :param params: List of ``(name, type, min, max, step)`` tuples defining
         the search space for each parameter.
     :type params: list[tuple]
+    :param color: The detector takes a color image.
+    :type color: bool
+    :param keep: Keep one detector per image, which filters it only once.
+    :type keep: bool
     """
 
     name: str
     cls_name: str
     params: list[tuple[str, str, Any, Any, Any]] = field(default_factory=list)
+    color: bool = False
+    keep: bool = False
 
 
-# Each param tuple: (name, type, min, max, step)
-# The ranges are wide enough that the best parameter sets for York Urban do not
-# crowd at an end that could be moved.
-# type: "float", "int", "bool"
+#: The search spaces by detector, which the line analyzer's parameter search
+#: reads too: a list of (name, type, min, max, step) per detector. The ranges are
+#: wide enough that the best parameter sets for York Urban do not crowd at an end
+#: that could be moved.
+SEARCH_SPACES_FILE = (
+    Path(__file__).parents[3] / "resources/presets/lsd_search_spaces.json"
+)
+
+
+def _search_spaces() -> dict[str, list[tuple[str, str, Any, Any, Any]]]:
+    """Read the search spaces of all detectors.
+
+    :return: The parameters to search by detector name, in the file's order.
+    """
+    spaces = json.loads(SEARCH_SPACES_FILE.read_text(encoding="utf-8"))
+    return {name: [tuple(row) for row in rows] for name, rows in spaces.items()}
+
+
+_SPACES = _search_spaces()
+
 DETECTOR_DEFS: list[DetectorDef] = [
+    DetectorDef(name=name, cls_name=cls_name, params=_SPACES[name])
+    for name, cls_name in (
+        ("LsdCC", "LsdCC_f64"),
+        ("LsdCP", "LsdCP_f64"),
+        ("LsdBurns", "LsdBurns_f64"),
+        ("LsdFBW", "LsdFBW_f64"),
+        ("LsdFGioi", "LsdFGioi_f64"),
+        ("LsdEDLZ", "LsdEDLZ_f64"),
+        ("LsdEL", "LsdEL_f64"),
+        ("LsdEP", "LsdEP_f64"),
+        ("LsdHoughP", "LsdHoughP_f64"),
+    )
+]
+
+#: The "LSD EL ..." detectors of the line analyzer: name there after "LSD EL"
+#: and class in ``el_variants``. The gradients, quadrature filters and phase
+#: congruencies each have a magnitude of their own, so each has its own edge
+#: thresholds in the search spaces.
+EL_VARIANTS: list[tuple[str, str]] = [
+    ("QFSt Odd", "QfstOdd"),
+    ("SQ Odd", "SqOdd"),
+    ("SQF Odd", "SqfOdd"),
+    ("SQLGF Odd", "SqlgfOdd"),
+    ("QFSt Even", "QfstEven"),
+    ("SQ Even", "SqEven"),
+    ("SQF Even", "SqfEven"),
+    ("SQLGF Even", "SqlgfEven"),
+    ("PCLG", "Pclg"),
+    ("PCSQ", "Pcsq"),
+    ("PCLSq", "Pclsq"),
+    ("PCLSqf", "Pclsqf"),
+    ("SUSAN", "Susan"),
+    ("RMG", "Rmg"),
+    ("RCMG", "Rcmg"),
+]
+
+DETECTOR_DEFS += [
     DetectorDef(
-        name="LsdCC",
-        cls_name="LsdCC_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 100, 5),
-            ("edge_max_gap", "int", 0, 5, 1),
-            ("split_error_distance", "float", 0.5, 5.0, 0.5),
-        ],
-    ),
-    DetectorDef(
-        name="LsdCP",
-        cls_name="LsdCP_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 100, 5),
-            ("edge_max_gap", "int", 0, 5, 1),
-            ("split_error_distance", "float", 0.5, 5.0, 0.5),
-            ("edge_pattern_tolerance", "int", 1, 5, 1),
-        ],
-    ),
-    DetectorDef(
-        name="LsdBurns",
-        cls_name="LsdBurns_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 150, 5),
-            ("edge_partitions", "int", 4, 24, 4),
-        ],
-    ),
-    DetectorDef(
-        name="LsdFBW",
-        cls_name="LsdFBW_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 200, 5),
-            ("angle_th", "float", 10.0, 45.0, 5.0),
-        ],
-    ),
-    DetectorDef(
-        name="LsdFGioi",
-        cls_name="LsdFGioi_f64",
-        params=[
-            ("quant_error", "float", 0.5, 10.0, 0.5),
-            ("angle_th", "float", 10.0, 60.0, 5.0),
-            ("log_eps", "float", -5.0, 80.0, 5.0),
-            ("density_th", "float", 0.1, 1.0, 0.1),
-            ("bins", "int", 256, 2048, 256),
-        ],
-    ),
-    DetectorDef(
-        name="LsdEDLZ",
-        cls_name="LsdEDLZ_f64",
-        params=[
-            ("grad_th", "float", 5.0, 250.0, 5.0),
-            ("anchor_th", "float", 1.0, 25.0, 1.0),
-            ("scan_int", "int", 1, 4, 1),
-            ("min_len", "int", 5, 100, 5),
-            ("fit_error", "float", 0.5, 5.0, 0.5),
-            ("validate", "bool", 0, 1, 1),
-        ],
-    ),
-    DetectorDef(
-        name="LsdEL",
-        cls_name="LsdEL_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 200, 5),
-            ("split_error_distance", "float", 0.5, 15.0, 0.5),
-        ],
-    ),
-    DetectorDef(
-        name="LsdEP",
-        cls_name="LsdEP_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 200, 5),
-            ("split_error_distance", "float", 0.5, 15.0, 0.5),
-        ],
-    ),
-    DetectorDef(
-        name="LsdHoughP",
-        cls_name="LsdHoughP_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.500, 0.005),
-            ("hough_rho", "float", 0.5, 3.0, 0.5),
-            # The votes of a whole line count, so a high threshold loses short
-            # edges that no other edge continues.
-            ("hough_vote_th", "int", 10, 300, 10),
-            ("edge_min_len", "float", 5.0, 60.0, 5.0),
-            ("edge_max_gap", "float", 1.0, 15.0, 2.0),
-        ],
-    ),
+        name=f"LsdEL {variant}",
+        cls_name=cls_name,
+        params=_SPACES[f"LsdEL {variant}"],
+        color=variant == "RCMG",
+        keep=True,
+    )
+    for variant, cls_name in EL_VARIANTS
 ]
 
 #: The presets and the score each one is chosen by.
@@ -278,6 +275,9 @@ PRESET_PROFILES: dict[str, str] = {
 
 #: Least recall of "fast", as a share of the recall of "balanced".
 MIN_RECALL_SHARE = 0.5
+
+#: Least precision of "accurate", as a share of the precision of "balanced".
+MIN_PRECISION_SHARE = 0.75
 
 #: How far the second round of samples goes from a chosen one, to each side, as a
 #: share of the range of a parameter.
@@ -318,6 +318,19 @@ def build_param_ranges(
     return ranges
 
 
+def _gray_values(image: np.ndarray) -> np.ndarray:
+    """Convert a color image to gray, with the values ``load_images`` gives.
+
+    :param image: Grayscale image, or a color image in the order of OpenCV (uint8).
+    :type image: numpy.ndarray
+    :return: Grayscale image (uint8).
+    :rtype: numpy.ndarray
+    """
+    if image.ndim == 2:
+        return image
+    return np.array(Image.fromarray(image[..., ::-1]).convert("L"), dtype=np.uint8)
+
+
 def _compute_gradient_magnitude(gray: np.ndarray) -> np.ndarray:
     """Compute gradient magnitude from a grayscale image using Sobel.
 
@@ -336,6 +349,7 @@ def _compute_gradient_magnitude(gray: np.ndarray) -> np.ndarray:
 def make_detect_fn(
     detector_cls: type,
     refine: bool = False,
+    keep: bool = False,
 ) -> Any:
     """Create a detection function for the optimizer.
 
@@ -346,10 +360,23 @@ def make_detect_fn(
     :type detector_cls: type
     :param refine: Apply precision refinement after detection.
     :type refine: bool
+    :param keep: Keep one detector per image. Every call must set the same
+        parameters, and the images must stay as they are.
+    :type keep: bool
     :return: Detection function suitable for ParamOptimizer.optimize().
     :rtype: callable
     """
     precision_opt = _le_algorithm.PrecisionOptimize() if refine else None
+    kept: dict[int, Any] = {}
+
+    def detector_for(src: np.ndarray) -> Any:
+        """Make a detector, or take the one that has seen the image."""
+        if not keep:
+            return detector_cls()
+        key = src.ctypes.data
+        if key not in kept:
+            kept[key] = detector_cls()
+        return kept[key]
 
     def detect_fn(
         src: np.ndarray,
@@ -357,14 +384,14 @@ def make_detect_fn(
     ) -> list[Any]:
         """Detect line segments with the given parameters.
 
-        :param src: Grayscale input image (uint8).
+        :param src: Input image, gray or color as the detector takes it (uint8).
         :type src: np.ndarray
         :param params: Parameter configuration as list of name/value dicts.
         :type params: list[dict[str, Any]]
         :return: Detected line segments.
         :rtype: list[LineSegment_f64]
         """
-        det = detector_cls()
+        det = detector_for(src)
         for p in params:
             name = p["name"]
             value = p["value"]
@@ -379,7 +406,7 @@ def make_detect_fn(
 
         # Optional precision refinement
         if precision_opt is not None and segments:
-            mag = _compute_gradient_magnitude(src)
+            mag = _compute_gradient_magnitude(_gray_values(src))
             _, segments = precision_opt.optimize_all(mag, segments)
 
         return segments
@@ -391,6 +418,7 @@ def load_images(
     image_dirs: list[Path],
     gt_image_names: set[str],
     max_images: int = 0,
+    color: bool = False,
 ) -> list[tuple[str, np.ndarray]]:
     """Load images that have corresponding ground truth entries.
 
@@ -400,7 +428,9 @@ def load_images(
     :type gt_image_names: set[str]
     :param max_images: Maximum number of images to load (0 = all).
     :type max_images: int
-    :return: List of (image_name, grayscale_image) tuples.
+    :param color: Load the images as blue, green and red like OpenCV, not as gray.
+    :type color: bool
+    :return: List of (image_name, image) tuples.
     :rtype: list[tuple[str, np.ndarray]]
     """
     images: list[tuple[str, np.ndarray]] = []
@@ -417,8 +447,10 @@ def load_images(
             if name not in gt_image_names or name in seen:
                 continue
             try:
-                pil_img = Image.open(img_path).convert("L")
+                pil_img = Image.open(img_path).convert("RGB" if color else "L")
                 img = np.array(pil_img, dtype=np.uint8)
+                if color:
+                    img = np.ascontiguousarray(img[..., ::-1])
             except Exception:  # noqa: BLE001
                 log.warning("Failed to read image: %s", img_path)
                 continue
@@ -513,12 +545,15 @@ class Sample:
     :type recall: float
     :param f1: Mean F1 score.
     :type f1: float
+    :param lines: Mean number of detected lines.
+    :type lines: float
     """
 
     params: dict[str, Any]
     precision: float
     recall: float
     f1: float
+    lines: float
 
 
 @dataclass(frozen=True)
@@ -533,7 +568,10 @@ class SearchJob:
     :type gt_paths: list[Path]
     :param num_samples: Number of random parameter sets to try.
     :type num_samples: int
-    :param match_threshold: Endpoint distance threshold in pixels.
+    :param measure: What the scores count, ``"endpoints"`` or ``"coverage"``.
+    :type measure: str
+    :param match_threshold: Endpoint distance threshold in pixels, for the measure
+        ``"endpoints"`` only.
     :type match_threshold: float
     :param seed: Random seed, the same for all jobs of a detector.
     :type seed: int
@@ -547,6 +585,7 @@ class SearchJob:
     images: list[tuple[str, np.ndarray]]
     gt_paths: list[Path]
     num_samples: int
+    measure: str
     match_threshold: float
     seed: int
     refine: bool
@@ -584,12 +623,18 @@ def score_samples(job: SearchJob) -> list[Sample]:
         return True
 
     # Every result holds all three scores, so the metric does not matter here.
-    result = _le_algorithm.ParamOptimizer(match_threshold=job.match_threshold).optimize(
+    optimizer = _le_algorithm.ParamOptimizer(match_threshold=job.match_threshold)
+    optimizer.measure = getattr(_le_algorithm.OptimMeasure, job.measure.upper())
+    result = optimizer.optimize(
         _le_algorithm.RandomSearchStrategy(num_samples=job.num_samples, seed=job.seed),
         build_param_ranges(job.detector),
         job.images,
         load_ground_truth(job.gt_paths),
-        make_detect_fn(_detector_class(job.detector.cls_name), refine=job.refine),
+        make_detect_fn(
+            _detector_class(job.detector.cls_name),
+            refine=job.refine,
+            keep=job.detector.keep,
+        ),
         progress_callback,
     )
     return [
@@ -598,6 +643,7 @@ def score_samples(job: SearchJob) -> list[Sample]:
             r.accuracy.precision,
             r.accuracy.recall,
             r.accuracy.f1,
+            r.mean_detections,
         )
         for r in result.all_results
     ]
@@ -615,9 +661,12 @@ def merge_scores(parts: list[tuple[int, list[Sample]]]) -> list[Sample]:
     total = sum(count for count, _ in parts)
     sums: dict[tuple[tuple[str, Any], ...], np.ndarray] = {}
     for count, samples in parts:
-        for sample in samples:
-            scores = np.array([sample.precision, sample.recall, sample.f1])
-            key = tuple(sample.params.items())
+        # parameters that were drawn twice have two entries with the same scores
+        once = {tuple(sample.params.items()): sample for sample in samples}
+        for key, sample in once.items():
+            scores = np.array(
+                [sample.precision, sample.recall, sample.f1, sample.lines]
+            )
             sums[key] = sums.get(key, 0.0) + scores * count
     return [
         Sample(dict(key), *(round(float(v), 6) for v in sums[key] / total))
@@ -626,7 +675,10 @@ def merge_scores(parts: list[tuple[int, list[Sample]]]) -> list[Sample]:
 
 
 def choose_presets(
-    samples: list[Sample], min_recall_share: float = MIN_RECALL_SHARE
+    samples: list[Sample],
+    min_recall_share: float = MIN_RECALL_SHARE,
+    min_precision_share: float = MIN_PRECISION_SHARE,
+    max_lines: float = 0,
 ) -> dict[str, Sample]:
     """Choose the presets of a detector among its scored samples.
 
@@ -635,17 +687,27 @@ def choose_presets(
     :param min_recall_share: Least recall of "fast", as a share of the recall of
         "balanced".
     :type min_recall_share: float
+    :param min_precision_share: Least precision of "accurate", as a share of the
+        precision of "balanced".
+    :type min_precision_share: float
+    :param max_lines: Most lines per image of "fast" and "balanced", 0 for any.
+    :type max_lines: float
     :return: The chosen sample per name in :data:`PRESET_PROFILES`.
     :rtype: dict[str, Sample]
+    :raises ValueError: If every sample gives more lines than allowed.
     """
-    balanced = max(samples, key=lambda s: s.f1)
-    least = min_recall_share * balanced.recall
+    few = [s for s in samples if s.lines <= max_lines] if max_lines else samples
+    if not few:
+        raise ValueError(f"every sample gives more than {max_lines} lines per image")
+    balanced = max(few, key=lambda s: s.f1)
+    recall = min_recall_share * balanced.recall
+    precision = min_precision_share * balanced.precision
     return {
-        "fast": max(
-            (s for s in samples if s.recall >= least), key=lambda s: s.precision
-        ),
+        "fast": max((s for s in few if s.recall >= recall), key=lambda s: s.precision),
         "balanced": balanced,
-        "accurate": max(samples, key=lambda s: s.recall),
+        "accurate": max(
+            (s for s in samples if s.precision >= precision), key=lambda s: s.recall
+        ),
     }
 
 
@@ -671,6 +733,46 @@ def near(detector: DetectorDef, sample: Sample) -> DetectorDef:
     return replace(detector, params=params)
 
 
+def score_groups(
+    pool: Any,
+    space: DetectorDef,
+    num_samples: int,
+    groups: list[Any],
+    args: argparse.Namespace,
+) -> list[Sample]:
+    """Score random samples of a search space on all images.
+
+    :param pool: Processes that share the work.
+    :type pool: multiprocessing.pool.Pool
+    :param space: Detector definition with search space.
+    :type space: DetectorDef
+    :param num_samples: Number of random parameter sets to try.
+    :type num_samples: int
+    :param groups: Images of each process, as lists of (name, image) tuples.
+    :type groups: list[list[tuple[str, np.ndarray]]]
+    :param args: Parsed command-line arguments.
+    :type args: argparse.Namespace
+    :return: The scored samples.
+    :rtype: list[Sample]
+    """
+    jobs = [
+        SearchJob(
+            detector=space,
+            images=group,
+            gt_paths=[Path(p) for p in args.ground_truth],
+            num_samples=num_samples,
+            measure=args.measure,
+            match_threshold=args.match_threshold,
+            seed=args.seed,
+            refine=args.refine,
+            report=index == 0,
+        )
+        for index, group in enumerate(groups)
+    ]
+    parts = pool.map(score_samples, jobs, chunksize=1)
+    return merge_scores(list(zip(map(len, groups), parts)))
+
+
 def search(
     pool: Any, detector: DetectorDef, groups: list[Any], args: argparse.Namespace
 ) -> list[Sample]:
@@ -687,30 +789,115 @@ def search(
     :return: All scored samples.
     :rtype: list[Sample]
     """
-
-    def score(space: DetectorDef, num_samples: int) -> list[Sample]:
-        """Score samples of a search space on all images."""
-        jobs = [
-            SearchJob(
-                detector=space,
-                images=group,
-                gt_paths=[Path(p) for p in args.ground_truth],
-                num_samples=num_samples,
-                match_threshold=args.match_threshold,
-                seed=args.seed,
-                refine=args.refine,
-                report=index == 0,
-            )
-            for index, group in enumerate(groups)
-        ]
-        parts = pool.map(score_samples, jobs, chunksize=1)
-        return merge_scores(list(zip(map(len, groups), parts)))
-
-    samples = score(detector, args.samples)
-    chosen = choose_presets(samples, args.min_recall_share)
+    samples = score_groups(pool, detector, args.samples, groups, args)
+    chosen = choose(samples, args)
     for sample in chosen.values():
-        samples += score(near(detector, sample), -(-args.samples // len(chosen)))
+        samples += score_groups(
+            pool, near(detector, sample), -(-args.samples // len(chosen)), groups, args
+        )
     return samples
+
+
+def choose(samples: list[Sample], args: argparse.Namespace) -> dict[str, Sample]:
+    """Choose the presets by the limits on the command line.
+
+    :param samples: The scored samples, at least one.
+    :type samples: list[Sample]
+    :param args: Parsed command-line arguments.
+    :type args: argparse.Namespace
+    :return: The chosen sample per name in :data:`PRESET_PROFILES`.
+    :rtype: dict[str, Sample]
+    """
+    return choose_presets(
+        samples, args.min_recall_share, args.min_precision_share, args.max_lines
+    )
+
+
+def fixed(detector: DetectorDef, params: dict[str, Any]) -> DetectorDef:
+    """Narrow the search space of a detector to one parameter set.
+
+    :param detector: Detector definition with the whole search space.
+    :type detector: DetectorDef
+    :param params: Value of every parameter in the search space.
+    :type params: dict[str, Any]
+    :return: The same detector with that set as its only sample.
+    :rtype: DetectorDef
+    """
+    # A range of a switch always has both ends, but detectors take 0 and 1 as well.
+    # One set gains nothing from kept detectors, which fill the memory on many images.
+    return replace(
+        detector,
+        keep=False,
+        params=[
+            (name, "float", params[name], params[name], 1.0)
+            if ptype == "float"
+            else (name, "int", int(params[name]), int(params[name]), 1)
+            for name, ptype, *_ in detector.params
+        ],
+    )
+
+
+def score_presets(args: argparse.Namespace) -> dict[str, dict[str, Sample]]:
+    """Score the presets of a file without a search and print them as a table.
+
+    With ``args.preset_of`` every detector runs with the presets of that one, which
+    must set the same parameters. Without ``args.detectors`` these are then its
+    variants, such as "LsdEL SQ Odd" for "LsdEL".
+
+    :param args: Parsed command-line arguments.
+    :type args: argparse.Namespace
+    :return: Scores per detector and preset.
+    :rtype: dict[str, dict[str, Sample]]
+    :raises ValueError: When ``args.preset_of`` lacks a parameter of a detector.
+    """
+    _import_modules()
+    with open(args.score, encoding="utf-8") as f:
+        presets = json.load(f)["detectors"]
+    names = {
+        e.image_name for e in load_ground_truth([Path(p) for p in args.ground_truth])
+    }
+    image_dirs = [Path(d) for d in args.image_dir]
+    scores: dict[str, dict[str, Sample]] = {}
+    selected = args.detectors or presets
+    if args.preset_of and not args.detectors:
+        selected = [name for name in presets if name.startswith(f"{args.preset_of} ")]
+    print(f"| {'Detector':<16} | {'Preset':<8} |     P |     R |    F1 | lines/img |")
+    print(f"|:{'-' * 16}-|:{'-' * 8}-|------:|------:|------:|----------:|")
+    groups: dict[bool, list[Any]] = {}
+    with multiprocessing.Pool(args.jobs) as pool:
+        for detector in DETECTOR_DEFS:
+            if detector.name not in selected:
+                continue
+            if detector.color not in groups:
+                images = load_images(
+                    image_dirs, names, args.max_images, color=detector.color
+                )
+                jobs = min(args.jobs, len(images))
+                groups[detector.color] = [images[i::jobs] for i in range(jobs)]
+            scores[detector.name] = {}
+            owner = args.preset_of or detector.name
+            for preset in PRESET_PROFILES:
+                params = presets[owner][preset]["params"]
+                missing = [name for name, *_ in detector.params if name not in params]
+                if missing:
+                    raise ValueError(
+                        f"the presets of {owner} do not set {', '.join(missing)}"
+                        f" of {detector.name}"
+                    )
+                (sample,) = score_groups(
+                    pool,
+                    fixed(detector, params),
+                    1,
+                    groups[detector.color],
+                    args,
+                )
+                scores[detector.name][preset] = sample
+                print(
+                    f"| {detector.name:<16} | {preset:<8} | {sample.precision:.3f}"
+                    f" | {sample.recall:.3f} | {sample.f1:.3f} | {sample.lines:9.0f} |",
+                    flush=True,
+                )
+    return scores
 
 
 def run_optimization(args: argparse.Namespace) -> dict[str, Any]:
@@ -768,18 +955,27 @@ def run_optimization(args: argparse.Namespace) -> dict[str, Any]:
             "num_images": len(images),
             "num_gt_segments": sum(len(e.segments) for e in ground_truth),
             "num_samples": args.samples,
-            "match_threshold": args.match_threshold,
+            "measure": args.measure,
             "seed": args.seed,
+            "max_lines": args.max_lines,
             "min_recall_share": args.min_recall_share,
+            "min_precision_share": args.min_precision_share,
             "refine": args.refine,
         },
         "detectors": {},
     }
 
+    if args.measure == "endpoints":
+        results["metadata"]["match_threshold"] = args.match_threshold
+
     total_start = time.time()
     jobs = min(args.jobs, len(images))
     # Interleaved, so that every group gets images of all datasets.
     groups = [images[i::jobs] for i in range(jobs)]
+    color_groups = groups
+    if any(d.color for d in defs):
+        images = load_images(image_dirs, gt_image_names, args.max_images, color=True)
+        color_groups = [images[i::jobs] for i in range(jobs)]
 
     with multiprocessing.Pool(jobs) as pool:
         for number, det_def in enumerate(defs, start=1):
@@ -792,7 +988,9 @@ def run_optimization(args: argparse.Namespace) -> dict[str, Any]:
                 len(det_def.params),
             )
             start = time.time()
-            samples = search(pool, det_def, groups, args)
+            samples = search(
+                pool, det_def, color_groups if det_def.color else groups, args
+            )
             elapsed = round(time.time() - start, 1)
             log.info("  [%s] complete in %s", det_def.name, format_duration(elapsed))
             results["detectors"][det_def.name] = {
@@ -802,12 +1000,11 @@ def run_optimization(args: argparse.Namespace) -> dict[str, Any]:
                     "precision": sample.precision,
                     "recall": sample.recall,
                     "f1": sample.f1,
+                    "lines_per_image": sample.lines,
                     "configs_evaluated": len(samples),
                     "duration_seconds": elapsed,
                 }
-                for preset, sample in choose_presets(
-                    samples, args.min_recall_share
-                ).items()
+                for preset, sample in choose(samples, args).items()
             }
 
     total_elapsed = time.time() - total_start
@@ -891,10 +1088,26 @@ def main() -> None:
         help="Maximum number of images to use (0 = all, default: 0)",
     )
     parser.add_argument(
+        "--measure",
+        choices=["endpoints", "coverage"],
+        default="endpoints",
+        help="What precision and recall count: whole segments by their endpoints, "
+        "or the shared length, for ground truth that marks every line "
+        "(default: endpoints)",
+    )
+    parser.add_argument(
         "--match-threshold",
         type=float,
         default=5.0,
-        help="Endpoint distance threshold in pixels (default: 5.0)",
+        help="Endpoint distance threshold in pixels, for --measure endpoints "
+        "(default: 5.0)",
+    )
+    parser.add_argument(
+        "--max-lines",
+        type=float,
+        default=0,
+        help='Most lines per image that "fast" and "balanced" may give on average, '
+        "0 for any (default: 0)",
     )
     parser.add_argument(
         "--seed",
@@ -910,6 +1123,13 @@ def main() -> None:
         f'"balanced" (default: {MIN_RECALL_SHARE})',
     )
     parser.add_argument(
+        "--min-precision-share",
+        type=float,
+        default=MIN_PRECISION_SHARE,
+        help='Least precision of the "accurate" preset, as a share of the precision '
+        f'of "balanced" (default: {MIN_PRECISION_SHARE})',
+    )
+    parser.add_argument(
         "--jobs",
         type=int,
         default=1,
@@ -920,6 +1140,19 @@ def main() -> None:
         type=str,
         default="lsd_presets.json",
         help="Output JSON file path (default: lsd_presets.json)",
+    )
+    parser.add_argument(
+        "--score",
+        type=str,
+        metavar="PRESETS",
+        help="Do not search, but score the presets of this JSON file and print them",
+    )
+    parser.add_argument(
+        "--preset-of",
+        type=str,
+        metavar="NAME",
+        help="With --score, run every detector with the presets of this one; without "
+        "--detectors its variants, such as those of LsdEL",
     )
     parser.add_argument(
         "--refine",
@@ -939,9 +1172,19 @@ def main() -> None:
         parser.error("--samples and --jobs must be 1 or more")
     if not 0 <= args.min_recall_share <= 1:
         parser.error("--min-recall-share must be between 0 and 1")
+    if not 0 <= args.min_precision_share <= 1:
+        parser.error("--min-precision-share must be between 0 and 1")
+    if args.max_lines < 0:
+        parser.error("--max-lines must be 0 or more")
+    if args.preset_of and not args.score:
+        parser.error("--preset-of needs --score")
 
     if args.verbose:
         log.setLevel(logging.DEBUG)
+
+    if args.score:
+        score_presets(args)
+        return
 
     # Print available detectors if none specified
     log.info("Available detectors: %s", ", ".join(d.name for d in DETECTOR_DEFS))

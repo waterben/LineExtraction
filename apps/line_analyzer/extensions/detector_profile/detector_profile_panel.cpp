@@ -108,7 +108,7 @@ void DetectorProfilePanel::applyToDetector() {
   }
 
   QString det_name = ctrl->getCurrentDetectorName();
-  auto [found, det_id] = resolveDetectorId(det_name);
+  auto [found, det_id] = Analyzer::resolveDetectorId(det_name);
   if (!found) {
     setStatus(QString("Unsupported detector: %1").arg(det_name));
     return;
@@ -116,7 +116,9 @@ void DetectorProfilePanel::applyToDetector() {
 
   try {
     auto profile = buildProfile();
-    profile.apply(*det->lsd, det_id);
+    // The profile knows LSD EL only with its default edge source.
+    det->lsd->value(ctrl->presets().carry_over(profile.to_params(det_id), lsfm::detector_id_to_name(det_id),
+                                               Analyzer::presetKey(det_name)));
     ctrl->refreshDetectorOptions();
     std::cout << "Applied detector profile to " << det_name.toStdString() << " (detail=" << ui->slider_detail->value()
               << ", gap=" << ui->slider_gap_tolerance->value() << ", min_len=" << ui->slider_min_length->value()
@@ -142,33 +144,6 @@ void DetectorProfilePanel::resetDefaults() {
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
-
-std::pair<bool, lsfm::DetectorId> DetectorProfilePanel::resolveDetectorId(const QString& name) {
-  // The app uses display names like "LSD CC", "LSD CP", "LSD BURNS", etc.
-  // Variant suffixes (e.g., "QFSt Odd", "SQ Odd", "RMG", "RCMG") use the
-  // same base detector engine, so we strip to the first token after "LSD ".
-  //
-  // Names that have no DetectorId counterpart (e.g., "LSD ED", "LSD ES",
-  // "LSD HOUGH") are reported as unsupported.
-  static const struct {
-    const char* prefix;
-    lsfm::DetectorId id;
-  } kMap[] = {
-      {"LSD CC", lsfm::DetectorId::LSD_CC},         {"LSD CP", lsfm::DetectorId::LSD_CP},
-      {"LSD BURNS", lsfm::DetectorId::LSD_BURNS},   {"LSD FBW", lsfm::DetectorId::LSD_FBW},
-      {"LSD FGIOI", lsfm::DetectorId::LSD_FGIOI},   {"LSD EDLZ", lsfm::DetectorId::LSD_EDLZ},
-      {"LSD EDTA", lsfm::DetectorId::LSD_EDLZ},  // EDTA maps to EDLZ profile
-      {"LSD EL", lsfm::DetectorId::LSD_EL},         {"LSD EP", lsfm::DetectorId::LSD_EP},
-      {"LSD HOUGHP", lsfm::DetectorId::LSD_HOUGHP},
-  };
-
-  for (const auto& entry : kMap) {
-    if (name.startsWith(entry.prefix)) {
-      return {true, entry.id};
-    }
-  }
-  return {false, lsfm::DetectorId::LSD_CC};
-}
 
 lsfm::DetectorProfile DetectorProfilePanel::buildProfile() const {
   lsfm::DetectorProfile profile(

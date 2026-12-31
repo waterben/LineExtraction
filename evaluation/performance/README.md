@@ -44,14 +44,23 @@ segments, or with `--descriptors 9x7` to their LBD descriptors
 
 ```bash
 # Build
-bazel build //evaluation/performance:eval_performance
+bazel build --config=release //evaluation/performance:eval_performance
 
 # Run all benchmarks
-bazel run //evaluation/performance:eval_performance
+bazel run --config=release //evaluation/performance:eval_performance
 
-# Run with options (e.g., 50 repetitions, high priority, no show)
-bazel run //evaluation/performance:eval_performance -- -r 50 -hp -ns
+# Run with options: 50 repetitions, high priority, no standard deviation (-h lists all)
+bazel run --config=release //evaluation/performance:eval_performance -- -r 50 -hp -ns
 ```
+
+Without `--config=release` the times say little: the default build is not optimized. The
+program prints which build it is, and warns when it is not the fastest one
+([Build Modes](../../docs/BAZEL.md#build-modes)).
+
+Every benchmark is registered; `-f <name>` runs one of them, such as `-f LSD`.
+The run times on the machine of the thesis are compared with its tables in
+[Run Times Against the Thesis](../../docs/results/thesis-runtime.md) and stored in
+[`tables`](tables).
 
 ## Architecture
 
@@ -85,6 +94,11 @@ run and machine.
 `test_providers` holds them to their size and to repeating, and the ETH3D
 provider to being empty without a download and to naming each image by its scene.
 
+A result names an image by its file name. One in a subfolder, such as a Middlebury
+scene's `im0.png`, is named by its data set and path: `MDB-Q_Adirondack_im0.png`.
+`tools/scripts/prepare_mdb_benchmark.sh` keeps the left images of the scenes that are
+measured.
+
 ## GPU Support
 
 The required behavior of these benchmarks is specified in
@@ -98,7 +112,7 @@ CUDA toolkit and an NVIDIA GPU ([CUDA](../../docs/BAZEL.md#cuda)):
 bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda
 
 # The GPU benchmarks alone, printed to the console
-bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f GPU
+bazel run --config=release --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f GPU
 ```
 
 `./tools/scripts/detect_bazel_features.sh` turns the flag on for good on a

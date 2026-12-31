@@ -119,7 +119,7 @@ The easiest option for most users is the **web viewer**.
 Start Rerun in web-serve mode and open the URL in your Windows browser:
 
 ```bash
-rerun --serve &
+rerun --serve-web &
 ```
 
 Rerun prints a URL like `http://localhost:9090`. Open it in any browser on the Windows host.
@@ -170,7 +170,7 @@ Add these exports to `~/.bashrc` to persist across sessions.
 Inside Docker containers (including the project DevContainer) there is no display. Use the web viewer:
 
 ```bash
-rerun --serve --bind 0.0.0.0 &
+rerun --serve-web --bind 0.0.0.0 &
 ```
 
 Then open the printed URL from your host browser.
@@ -196,7 +196,7 @@ import numpy as np
 rr.init("my_notebook_demo")
 
 # Log data
-rr.set_time_sequence("frame", 0)
+rr.set_time("frame", sequence=0)
 rr.log("image", rr.Image(np.random.randint(0, 255, (480, 640, 3), dtype=np.uint8)))
 
 # Render the Rerun viewer inline in the notebook output cell
@@ -219,7 +219,7 @@ rr.init("my_notebook_demo")
 rr.connect_grpc()   # connects to rerun viewer at localhost:9876
 
 # Then start the viewer (in a terminal or at the top of the notebook):
-# rerun --serve &   (WSL / headless)
+# rerun --serve-web &   (WSL / headless)
 # rerun &           (native Linux with display)
 ```
 
@@ -252,7 +252,7 @@ The demo logs a synthetic gradient image with a rotating star line pattern and g
 Choose the appropriate method for your platform (see above). For the web viewer:
 
 ```bash
-rerun --serve &
+rerun --serve-web &
 # Open http://localhost:9090 in your browser
 ```
 
@@ -271,7 +271,7 @@ and exits. The viewer retains the recording in memory — use the timeline slide
 |-------|-------|-----|
 | `Could not find wayland compositor` | No Wayland session | Use `WAYLAND_DISPLAY= rerun &` or the web viewer |
 | `Failed to flush` | Viewer not running or wrong port | Start the viewer before running the demo |
-| `Connection refused` / `exit_on_failure` | gRPC port 9876 not reachable | Ensure `rerun` or `rerun --serve` is running |
+| `Connection refused` / `exit_on_failure` | gRPC port 9876 not reachable | Ensure `rerun` or `rerun --serve-web` is running |
 | Build takes ~15 min on first run | Arrow 18.0.0 is compiled from source | Expected; subsequent builds use the Bazel cache |
 
 ---
@@ -377,24 +377,24 @@ rerun /tmp/output.rrd
 | Mode | Command | Use case |
 |------|---------|----------|
 | Native window | `rerun` | Native Linux with display |
-| Web viewer | `rerun --serve` | WSL, Docker, headless, remote |
+| Web viewer | `rerun --serve-web` | WSL, Docker, headless, remote |
 | Save to file | _(SDK-side)_ `--save <path>.rrd` | Offline analysis, CI |
 | Connect (gRPC) | _(default)_ `rec.connect_grpc()` | C++ and Python SDK, any platform |
 
 The gRPC port (default **9876**) and web port (default **9090**) can be changed:
 
 ```bash
-rerun --serve --port 9091 --grpc-port 9877
+rerun --serve-web --web-viewer-port 9091 --port 9877
 ```
 
 Update the SDK call accordingly:
 
 ```cpp
 // C++
-rec.connect_grpc("rerun+http://localhost:9877").exit_on_failure();
+rec.connect_grpc("rerun+http://localhost:9877/proxy").exit_on_failure();
 ```
 
 ```python
 # Python
-rr.connect_grpc("rerun+http://localhost:9877")
+rr.connect_grpc("rerun+http://localhost:9877/proxy")
 ```

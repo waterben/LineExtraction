@@ -142,6 +142,18 @@ void createTests() {
 
 }  // namespace lsfm
 
+/// @brief Say how the program was compiled, and warn when its times are not those of the fastest build
+void printBuild() {
+#if !defined(__OPTIMIZE__) && !defined(NDEBUG)
+  std::cout << "Warning: built without optimization, the times say little. Build with --config=release." << std::endl;
+#elif defined(LSFM_FAST_MATH)
+  std::cout << "Build: release, -O3 with fast-math. Results can differ from a safe build in the last digits."
+            << std::endl;
+#else
+  std::cout << "Warning: built without fast-math, slower than --config=release." << std::endl;
+#endif
+}
+
 void help() {
   std::cout << "Performance test options:" << std::endl
             << "\t-help(h)\t\t\tthis information" << std::endl
@@ -164,6 +176,7 @@ void help() {
 
 int main(int argc, char** argv) {
   std::cout << "C++ version: " << __cplusplus << std::endl;
+  printBuild();
 
   // Initialize runfiles for Bazel data dependency resolution
   lsfm::g_runfiles = lsfm::Runfiles::Create(argv[0]);

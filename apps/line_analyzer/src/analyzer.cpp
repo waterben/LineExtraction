@@ -740,6 +740,16 @@ std::pair<bool, lsfm::DetectorId> Analyzer::resolveDetectorId(const QString& nam
   return {false, lsfm::DetectorId::LSD_CC};
 }
 
+std::string Analyzer::presetKey(const QString& name) {
+  auto [found, detId] = resolveDetectorId(name);
+  if (!found) return {};
+  std::string key = lsfm::detector_id_to_name(detId);
+  // The variants of LSD EL differ in the edge source, whose magnitudes need
+  // thresholds of their own.
+  if (detId == lsfm::DetectorId::LSD_EL) key += name.mid(QString("LSD EL").size()).toStdString();
+  return key;
+}
+
 void Analyzer::updatePresetCombo() {
   if (cbPreset == nullptr) return;
 
@@ -749,14 +759,9 @@ void Analyzer::updatePresetCombo() {
   if (presetStore.empty()) {
     cbPreset->setEnabled(false);
   } else {
-    QString detName = getCurrentDetectorName();
-    auto [found, detId] = resolveDetectorId(detName);
-    // Enable only if we have presets for this detector.
-    bool hasPresets = found && presetStore.has(detId, lsfm::PresetStore::BALANCED);
-
-    // Detectors like "LSD ED", "LSD ES", "LSD HOUGH" have no preset support,
-    // but specialized EL variants (QFSt, SUSAN, etc.) share the EL preset.
-    cbPreset->setEnabled(hasPresets);
+    // Enable only if we have presets for this detector. "LSD ED", "LSD ES" and
+    // "LSD HOUGH" have none.
+    cbPreset->setEnabled(presetStore.has(presetKey(getCurrentDetectorName()), lsfm::PresetStore::BALANCED));
   }
   cbPreset->blockSignals(false);
 }
@@ -772,8 +777,8 @@ void Analyzer::applyPreset(int presetIndex) {
   DetectorPtr detector = detectors[detectorIndex];
   if (!detector || !detector->lsd) return;
 
-  auto [found, detId] = resolveDetectorId(detector->name);
-  if (!found) return;
+  const std::string key = presetKey(detector->name);
+  if (key.empty()) return;
 
   // Map combo index to preset name.
   std::string presetName;
@@ -791,14 +796,14 @@ void Analyzer::applyPreset(int presetIndex) {
       return;
   }
 
-  if (!presetStore.has(detId, presetName)) {
+  if (!presetStore.has(key, presetName)) {
     std::cerr << "No preset '" << presetName << "' for detector '" << detector->name.toStdString() << "'" << std::endl;
     return;
   }
 
   try {
-    presetStore.apply(*detector->lsd, detId, presetName);
-    double score = presetStore.score(detId, presetName);
+    presetStore.apply(*detector->lsd, key, presetName);
+    double score = presetStore.score(key, presetName);
     std::cout << "Applied preset '" << presetName << "' to " << detector->name.toStdString() << " (score: " << score
               << ")" << std::endl;
 

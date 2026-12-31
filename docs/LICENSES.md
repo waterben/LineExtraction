@@ -18,7 +18,8 @@ added or removed.
   `third-party/contrib/` or `third-party/qplot/`, and the `libs/` wrappers
   around it are separate targets tagged `contrib`:
   `//libs/lsd:lib_lsd_contrib`, `//libs/imgproc:lib_imgproc_contrib`,
-  `//libs/imgproc:lib_imgproc_susan`, `//libs/lsd/python:le_lsd_contrib`,
+  `//libs/imgproc:lib_imgproc_susan`, `//libs/lsd:lib_lsd_susan`,
+  `//libs/lsd/python:le_lsd_contrib`, `//libs/lsd/python:le_lsd_susan`,
   `//libs/imgproc/python:le_imgproc_contrib`.
 - The `lsfm-contrib` wheel holds the contrib modules whose terms allow passing them
   on: LSD, EDLines and SUSAN. Each module keeps its own license, and
@@ -27,14 +28,18 @@ added or removed.
 - The `lsfm` wheel carries the notices of the code it contains: every library
   linked into its modules is listed with its license in
   `python/THIRD_PARTY_NOTICES.txt`.
+- The `lsfm-analyzer` wheel holds LineExtraction's own code alone, under MIT: the
+  Python package, its front end and the parameter presets. It requires the
+  `lsfm` wheel of the same version, never the contrib one.
 - Datasets and model weights are downloaded by scripts, never committed, and
   each script states the data's terms.
 
 `tools/license_check.py` checks the first rule: it asks Bazel for the
 transitive dependencies of every target under `//libs/...` that is not tagged
 `contrib`, plus `//python:lsfm_wheel`, and fails if any of them is a
-non-permissive target. It also fails if `//python:lsfm_contrib_wheel` reaches
-the MATLAB Coder output or the GUI components.
+non-permissive target. It holds `//python:lsfm_analyzer_wheel` to the same
+list. It also fails if `//python:lsfm_contrib_wheel` reaches the MATLAB Coder
+output or the GUI components.
 
 ## Vendored code
 
@@ -42,7 +47,7 @@ the MATLAB Coder output or the GUI components.
 |------|----------|---------|----------|----------------|
 | `third-party/contrib/lsd_external/` `lsd_fgioi*` | LSD, Grompone von Gioi et al. | **AGPL-3.0** | File headers | `lib_lsd_contrib` and the `lsfm-contrib` wheel |
 | `third-party/contrib/lsd_external/` `lsd_edlz*` | EDLines, Akinlar & Topal | BSD-style, citation requested | File headers. The code is Lilian Zhang's implementation as ported by M. Tamburrano and S. Fabri; its NFA functions are R. Grompone von Gioi's, who also released them under MIT (`binomial_nfa`) | `lib_lsd_contrib` and the `lsfm-contrib` wheel |
-| `third-party/contrib/imgproc_external/susan_core.hpp` | SUSAN, S. Smith | **Crown Copyright, research use only, must not be sold** | File header; it may be passed on with the header intact | `lib_imgproc_susan`, `lib_imgproc_contrib` and the `lsfm-contrib` wheel |
+| `third-party/contrib/imgproc_external/include/susan_core.hpp` | SUSAN, S. Smith | **Crown Copyright, research use only, must not be sold** | File header; it may be passed on with the header intact | `lib_imgproc_susan`, `lib_imgproc_contrib`, `lib_lsd_susan` and the `lsfm-contrib` wheel |
 | `third-party/contrib/matlab_coder/` | MATLAB Coder output of P. Kovesi's phase congruency | Academic (MATLAB Coder) | Component README | `lib_imgproc_contrib` only |
 | `third-party/qplot/` | QCustomPlot, E. Eichhammer | **GPL-3.0** | Component README | `apps/line_analyzer` only |
 | `third-party/qplot3d/` `qwt3d_*` | QwtPlot3D 0.2.7, M. Bieber, altered | zlib | `COPYING` of that release (files carry no header) | `apps/line_analyzer` only |
@@ -74,8 +79,6 @@ whether they are reimplementations or adaptations of someone else's source.
 | zlib | (BCR) | Zlib | Through OpenCV |
 | lbfgspp (LBFGS++) | 0.4.0 | MIT | Header-only, pinned by commit; built against the eigen module below |
 | cppoptlib (CppNumericalSolvers) | 2.0.0 | MIT | Header-only; only with `--//tools/bazel/features:cppoptlib=true` and in the line optimizer's test |
-| arpackpp | 2.4.0 | BSD-3-Clause | Links system ARPACK, LAPACK, BLAS (BSD-3-Clause) |
-| superlu | 7.0.1 | BSD-3-Clause | |
 | eigen | 3.4.0 | MPL-2.0 | Used unmodified, header-only |
 | pybind11 / pybind11_bazel | 3.0.1 | BSD-3-Clause | |
 | cvnp | 1.0.0 | MIT | |
@@ -111,10 +114,58 @@ NVIDIA's own, under the CUDA EULA.
 ## Python environment
 
 The uv environment (`pyproject.toml`, `uv.lock`) is a development environment,
-not a dependency of the wheel. `ultralytics` (**AGPL-3.0**) and
+not a dependency of a wheel. `ultralytics` (**AGPL-3.0**) and
 `segment-anything` (Apache-2.0) are in the optional `segmentation` extra, used
-only by `examples/notebooks/demo_pytorch_esd.ipynb`. The wheel itself requires
-only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU).
+only by `examples/notebooks/demo_pytorch_esd.ipynb`. The `lsfm` wheel itself
+requires only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU). The
+`lsfm-analyzer` wheel requires `lsfm`, those two, `tornado`, `anywidget` and
+`traitlets`.
+The web server of
+`lsfm_analyzer` (`python/lsfm_analyzer/server.py`) uses `tornado`
+(Apache-2.0); the `lsfm` wheel does not require it. The notebook widget of
+`lsfm_analyzer` (`python/lsfm_analyzer/widget.py`) uses `anywidget` (MIT) and
+`traitlets` (BSD-3-Clause). `anywidget` requires `ipywidgets`, `psygnal`
+(BSD-3-Clause), `typing-extensions` (PSF-2.0) and, through `ipywidgets`,
+IPython with what it needs, all under BSD, MIT, ISC or Apache-2.0 licenses;
+the `lsfm` wheel does not require them either.
+
+## Development tools of the front end
+
+Used to build and test the front end of `lsfm_analyzer`, in development and CI
+only; nothing of them is shipped. The `static/viewer.js` that esbuild writes
+holds the repository's own code.
+
+| Package | Version | License | Pinned in | Used for |
+|---------|---------|---------|-----------|----------|
+| esbuild | 0.28.2 | MIT | `MODULE.bazel` (`esbuild_*`) | bundles `web/`, entered at `viewer.ts`, into the committed `static/viewer.js` |
+| typescript | 6.0.3 | Apache-2.0 | `tools/typescript/package.json` | type-checks `web/` |
+| playwright | 1.63.0 | Apache-2.0 | `pyproject.toml`, group `dev` | drives the page in the browser tests |
+| pyee, greenlet | as in `uv.lock` | MIT; MIT and PSF-2.0 | `uv.lock` | what `playwright` requires |
+
+The browser tests run the builds that `playwright install` downloads:
+Chromium (BSD-3-Clause with parts under other licenses), Firefox (MPL-2.0) and
+WebKit (LGPL-2.1 and BSD). They are fetched and run as programs, not committed,
+linked against or shipped.
+
+## Tools an evaluation script fetches
+
+`evaluation/python/tools/point_matches.py` and `disk_descriptors.py` make input
+files for `line_graph_benchmark`. `uv run --script` installs what their headers
+name into an environment of its own, and the models download their weights. None
+of it is committed, built by Bazel, part of a wheel or needed for any other
+result.
+
+| What | Version | License | Used for |
+|------|---------|---------|----------|
+| lomatch (LoMa) | 1.2.0 | MIT; its matcher Apache-2.0, from LightGlue | point matches |
+| LoMa-B weights `commercial_loma_B.pt` | release `loma` | trained on commercially licensed data only, as its authors state | point matches |
+| DaD, DeDoDe weights | as LoMa fetches them | MIT | keypoints and descriptors of LoMa |
+| DINOv2 ViT-L/14 weights | as LoMa fetches them | Apache-2.0 | the DeDoDe descriptor |
+| kornia | 0.10.0 | Apache-2.0 | DISK |
+| DISK weights `depth-save.pth` | as kornia fetches them | Apache-2.0, the license of the DISK repository | segment descriptors |
+| torch, torchvision | 2.16.0, 0.29.2 | BSD-3-Clause | both |
+| opencv-python | 5.1.0.95 | Apache-2.0 | SIFT, epipolar geometry |
+| numpy, pillow | 2.6.0, 13.0.0 | BSD-3-Clause, MIT-CMU | both |
 
 ## Datasets
 
@@ -129,7 +180,8 @@ here.
 | Middlebury Stereo 2014 | `tools/scripts/setup_mdb_dataset.sh` | No license stated; cite the papers |
 | Wireframe | `tools/scripts/setup_wireframe.sh` | No dataset license stated |
 | York Urban | `tools/scripts/setup_york_urban.sh` | No license stated |
-| BSDS500 | `@bsds500` in `MODULE.bazel`, used by `//evaluation/performance` | Berkeley terms: non-commercial research and education |
+| York Urban, every line marked (Cho, Yuille & Lee) | `tools/scripts/setup_york_urban_lines.sh` | No license stated; cite the papers |
+| BSDS500 | `@bsds500` in `MODULE.bazel`, used by `//evaluation/performance` and `//evaluation/thesis` | Berkeley terms: non-commercial research and education |
 
 "No license stated" means research use is customary but nothing grants
 redistribution or commercial use. Check the source before publishing results

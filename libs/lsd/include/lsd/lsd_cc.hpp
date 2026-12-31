@@ -11,6 +11,7 @@
 
 #include <edge/edge_segment.hpp>
 #include <lsd/lsd_cc_base.hpp>
+#include <utility/check.hpp>
 
 
 namespace lsfm {
@@ -200,7 +201,7 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
         lineData_(),
         segments_() {
     CV_Assert(max_gap >= 0 && min_pix > 1 && th_high <= 1 && th_high > 0 && th_low <= 1 && th_low > 0 &&
-              th_high >= th_low && err_dist > 0);
+              th_high >= th_low && err_dist >= 0);
 
     init();
   }
@@ -232,7 +233,7 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
         lineData_(),
         segments_() {
     CV_Assert(max_gap_ >= 0 && min_pix_ > 1 && th_high_ <= 1 && th_high_ > 0 && th_low_ <= 1 && th_low_ > 0 &&
-              th_high_ >= th_low_ && err_dist_ > 0);
+              th_high_ >= th_low_ && err_dist_ >= 0);
 
     init();
   }
@@ -251,7 +252,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
   //! @brief Set the minimum number of supporting pixels for line segment detection.
   //! @param mp The new minimum pixels value. Must be > 1. Typical range [5..20].
-  void minPixels(int mp) { min_pix_ = mp; }
+  //! @throws cv::Exception If the value is below 2.
+  void minPixels(int mp) { min_pix_ = checkAtLeast("edge_min_pixels", mp, 2); }
 
   //! @brief Get or set the maximum gap search distance for connecting nearby pixels.
   //! @param mg The new maximum gap value, or Value::NAV() to only query.
@@ -267,7 +269,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
   //! @brief Set the maximum gap search distance for connecting nearby pixels.
   //! @param mg The new maximum gap value. Must be >= 0. Typical range [0..X].
-  void maxGap(int mg) { max_gap_ = mg; }
+  //! @throws cv::Exception If the value is negative.
+  void maxGap(int mg) { max_gap_ = checkAtLeast("edge_max_gap", mg, 0); }
 
   //! @brief Get or set the error distance threshold for segment splitting.
   //! @param d The new distance value in pixels, or Value::NAV() to only query.
@@ -282,8 +285,9 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   FT distance() const { return err_dist_; }
 
   //! @brief Set the error distance threshold for segment splitting.
-  //! @param d The new error distance value in pixels. Must be > 0.
-  void distance(FT d) { err_dist_ = d; }
+  //! @param d The new error distance value in pixels. Must be >= 0.
+  //! @throws cv::Exception If the value is negative or not a number.
+  void distance(FT d) { err_dist_ = checkAtLeast("split_error_distance", d, FT(0)); }
 
   //! @brief Get or set the detection flags controlling algorithm behavior.
   //! @param f The new flags value, or Value::NAV() to only query.
@@ -370,40 +374,19 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     lsmap_.row(rows_ - 1).setTo(-1);
     lsmap_.col(cols_ - 1).setTo(-1);
 
-    size_t size = static_cast<size_t>(static_cast<FT>(seeds_.size()) * th_high_ / th_low_);
+    size_t size = detail::expectedSupport(seeds_.size(), th_low_, th_high_, lsmap_.total());
     points_.clear();
     points_.reserve(size);
     segments_.clear();
-    segments_.reserve(static_cast<size_t>(size / static_cast<size_t>(min_pix_ * min_pix_) + 100));
+    segments_.reserve(detail::expectedSegments(size, min_pix_));
 
-    short dmapStore[28][4] = {{-1, -1, 0, 0},
-                              {static_cast<short>(-1 - cols_), -1, -1, 1},
-                              {static_cast<short>(-cols_), 0, -1, 2},
-                              {static_cast<short>(1 - cols_), 1, -1, 3},
-                              {1, 1, 0, 4},
-                              {static_cast<short>(1 + cols_), 1, 1, 5},
-                              {static_cast<short>(cols_), 0, 1, 6},
-                              {static_cast<short>(-1 + cols_), -1, 1, 7},
-                              {-1, -1, 0, 0},
-                              {static_cast<short>(-1 - cols_), -1, -1, 1},
-                              {static_cast<short>(-cols_), 0, -1, 2},
-                              {static_cast<short>(1 - cols_), 1, -1, 3},
-                              {1, 1, 0, 4},
-                              {static_cast<short>(1 + cols_), 1, 1, 5},
-                              {static_cast<short>(cols_), 0, 1, 6},
-                              {static_cast<short>(-1 + cols_), -1, 1, 7},
-                              {-1, -1, 0, 0},
-                              {static_cast<short>(-1 - cols_), -1, -1, 1},
-                              {static_cast<short>(-cols_), 0, -1, 2},
-                              {static_cast<short>(1 - cols_), 1, -1, 3},
-                              {1, 1, 0, 4},
-                              {static_cast<short>(1 + cols_), 1, 1, 5},
-                              {static_cast<short>(cols_), 0, 1, 6},
-                              {static_cast<short>(-1 + cols_), -1, 1, 7},
-                              {-1, -1, 0, 0},
-                              {static_cast<short>(-1 - cols_), -1, -1, 1},
-                              {static_cast<short>(-cols_), 0, -1, 2},
-                              {static_cast<short>(1 - cols_), 1, -1, 3}};
+    int dmapStore[28][4] = {{-1, -1, 0, 0}, {-1 - cols_, -1, -1, 1}, {-cols_, 0, -1, 2}, {1 - cols_, 1, -1, 3},
+                            {1, 1, 0, 4},   {1 + cols_, 1, 1, 5},    {cols_, 0, 1, 6},   {-1 + cols_, -1, 1, 7},
+                            {-1, -1, 0, 0}, {-1 - cols_, -1, -1, 1}, {-cols_, 0, -1, 2}, {1 - cols_, 1, -1, 3},
+                            {1, 1, 0, 4},   {1 + cols_, 1, 1, 5},    {cols_, 0, 1, 6},   {-1 + cols_, -1, 1, 7},
+                            {-1, -1, 0, 0}, {-1 - cols_, -1, -1, 1}, {-cols_, 0, -1, 2}, {1 - cols_, 1, -1, 3},
+                            {1, 1, 0, 4},   {1 + cols_, 1, 1, 5},    {cols_, 0, 1, 6},   {-1 + cols_, -1, 1, 7},
+                            {-1, -1, 0, 0}, {-1 - cols_, -1, -1, 1}, {-cols_, 0, -1, 2}, {1 - cols_, 1, -1, 3}};
 
     char diffmapStore[] = {1, 2, 3, -4, -3, -2, -1, 0, 1, 2, 3, 4, -3, -2, -1};
     char abs_diffmapStore[] = {1, 2, 3, 4, 3, 2, 1, 0, 1, 2, 3, 4, 3, 2, 1};
@@ -412,8 +395,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     int* plsmap = lsmap_.template ptr<int>();
     const mag_type* pmag = grad_.magnitude().template ptr<mag_type>();
 
-    const short (*dmap)[4] = &dmapStore[8];
-    const short (*pdmap)[4] = dmap;
+    const int (*dmap)[4] = &dmapStore[8];
+    const int (*pdmap)[4] = dmap;
     const char* diffmap = &diffmapStore[7];
     const char* abs_diffmap = &abs_diffmapStore[7];
 
@@ -690,8 +673,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       // CV_Assert(initial_state.x != 83 | initial_state.y != 61);
 
       // rv: <---, fw: --->
-      const short (*rvdmap)[4] = dmap + 4;
-      const short (*fwdmap)[4] = dmap;
+      const int (*rvdmap)[4] = dmap + 4;
+      const int (*fwdmap)[4] = dmap;
 
       switch (initial_state.dir) {
         case 0:  // <---x---> : fw: <---, rv: --->
@@ -827,7 +810,9 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
           no_gap = false;
       }
 
-      if (max_h > err_dist_ * std::sqrt(squaredNorm(n))) {
+      // in double: the squared length of a line over 46340 pixels does not fit an int
+      const double nx = getX(n), ny = getY(n);
+      if (max_h > err_dist_ * std::sqrt(nx * nx + ny * ny)) {
         size_t max_end = max_point;
 
         if (max_count != 0) {

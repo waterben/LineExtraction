@@ -21,9 +21,20 @@ Usage::
     bazel run //evaluation/python:reconstruction_benchmark -- \\
         --methods midpoint plane opencv --min-length 15
 
+    # Depth of the 3D lines against Middlebury's disparity maps, which
+    # MiddEval3-GT0-H.zip of https://vision.middlebury.edu/stereo/submit3/ holds
+    bazel run -c opt //evaluation/python:reconstruction_benchmark -- \\
+        --ground-truth $PWD/resources/datasets/MDB/MiddEval3-H
+
+The reprojection error is the distance between the centers of a matched left
+segment and of the 3D segment projected back into the left image.  The 3D
+segment spans the rows of both segments, so the error says how much their ends
+differ, and not how far the 3D line is from the truth; ``--ground-truth``
+measures that.
+
 Output:
-    Per-scene and aggregate statistics printed to stdout.  Optionally
-    writes a CSV summary to ``evaluation/python/reports/recon_benchmark.csv``.
+    Per-scene and aggregate statistics printed to stdout.  ``--csv`` writes
+    them to a file too.
 """
 
 from __future__ import annotations
@@ -71,6 +82,11 @@ class SceneResult:
     :param length_median: Median 3D segment length.
     :param length_mean: Mean 3D segment length.
     :param depth_median: Median depth (z-coordinate of midpoints).
+    :param across_median: Median of the reprojection error across the line (px).
+    :param along_median: Median of the reprojection error along the line (px).
+    :param depth_known: 3D segments whose depth the ground truth knows.
+    :param depth_right: Of those, the segments within 5 % of the true depth.
+    :param depth_error: Median relative error of the depth.
     """
 
     scene: str = ""
@@ -90,6 +106,82 @@ class SceneResult:
     length_median: float = 0.0
     length_mean: float = 0.0
     depth_median: float = 0.0
+    across_median: float = 0.0
+    along_median: float = 0.0
+    depth_known: int = 0
+    depth_right: int = 0
+    depth_error: float = 0.0
+
+
+# ---------------------------------------------------------------------------
+# Ground truth
+# ---------------------------------------------------------------------------
+
+
+def read_pfm(path: Path) -> np.ndarray:
+    """Read a little-endian PFM file of one channel, as Middlebury's.
+
+    :param path: The file.
+    :type path: Path
+    :return: The values, the first row on top.
+    :rtype: numpy.ndarray
+    """
+    with open(path, "rb") as f:
+        if f.readline().strip() != b"Pf":
+            raise ValueError(f"not a PFM file of one channel: {path}")
+        width, height = (int(v) for v in f.readline().split())
+        if float(f.readline()) >= 0:
+            raise ValueError(f"not little-endian: {path}")
+        data = np.frombuffer(f.read(), dtype="<f4")
+    return data.reshape(height, width)[::-1]
+
+
+def depth_error(
+    segment: Any,
+    line_3d: Any,
+    disparity: np.ndarray,
+    calib: dict[str, Any],
+) -> float | None:
+    """Relative error of the depth of a 3D line along its left segment.
+
+    :param segment: The segment of the left image.
+    :param line_3d: The 3D segment made of it.
+    :param disparity: Ground truth disparity of the left image.
+    :type disparity: numpy.ndarray
+    :param calib: Calibration of the scene.
+    :type calib: dict
+    :return: Median over points of the segment, or ``None`` where the ground
+        truth knows too little.
+    :rtype: float or None
+    """
+    x1, y1, x2, y2 = segment.end_points()
+    start = np.array(line_3d.start_point())
+    along = np.array(line_3d.end_point()) - start
+    errors = []
+    for t in np.linspace(0.0, 1.0, 11):
+        x, y = x1 + t * (x2 - x1), y1 + t * (y2 - y1)
+        col, row = int(round(x)), int(round(y))
+        if not (0 <= col < disparity.shape[1] and 0 <= row < disparity.shape[0]):
+            continue
+        d = float(disparity[row, col])
+        if not np.isfinite(d):
+            continue
+        truth = calib["focal_x"] * calib["baseline"] / (d + calib["doffs"])
+        ray = np.array(
+            [
+                (x - calib["offset_x"]) / calib["focal_x"],
+                (y - calib["offset_y"]) / calib["focal_y"],
+                1.0,
+            ]
+        )
+        # the point of the 3D line that lies nearest to the viewing ray
+        a, b, c = ray @ ray, ray @ along, along @ along
+        denom = a * c - b * b
+        if denom <= 1e-12 * a * c:
+            continue
+        v = (b * (ray @ start) - a * (along @ start)) / denom
+        errors.append(abs(float(start[2] + v * along[2]) - truth) / truth)
+    return float(np.median(errors)) if len(errors) >= 6 else None
 
 
 # ---------------------------------------------------------------------------
@@ -107,6 +199,9 @@ def benchmark_scene(
     method: str = "midpoint",
     min_length: float = 25.0,
     max_reproj: float = 10.0,
+    ratio: float = 0.75,
+    disparity: np.ndarray | None = None,
+    calib: dict[str, Any] | None = None,
 ) -> SceneResult:
     """Run the full reconstruction pipeline on a stereo pair.
 
@@ -128,15 +223,24 @@ def benchmark_scene(
     :type min_length: float
     :param max_reproj: Maximum reprojection error for filtering.
     :type max_reproj: float
+    :param ratio: Largest share the distance of a match may be of the second
+        best one; 1 keeps every match.
+    :type ratio: float
+    :param disparity: Ground truth disparity of the left image, or ``None``.
+    :type disparity: numpy.ndarray or None
+    :param calib: Calibration of the scene, needed with ``disparity``.
+    :type calib: dict or None
     :return: Benchmark result.
     :rtype: SceneResult
     """
+    import le_geometry
     from lsfm.reconstruction import StereoConfig, reconstruct_lines_stereo
 
     config = StereoConfig(
         min_length=min_length,
         triangulation_method=method,
         max_reproj_error=max_reproj,
+        ratio_threshold=ratio,
         merge_enabled=False,
     )
     sr = reconstruct_lines_stereo(
@@ -175,6 +279,38 @@ def benchmark_scene(
         res.depth_median = float(np.median(depths))
 
     res.time_total = res.time_detect + res.time_desc + res.time_match + res.time_triang
+
+    if sr.reproj_errors is None or sr.reproj_errors.size == 0:
+        return res
+
+    # the 3D segments are those of the matches below the threshold, in order
+    kept = [
+        int(sr.matches[k][0])
+        for k in range(len(sr.matches))
+        if sr.reproj_errors[k] < max_reproj
+    ]
+    across, along = [], []
+    errors = []
+    projector = le_geometry.CameraPluecker_f64(cam_left)
+    for index, line_3d in zip(kept, good_3d, strict=True):
+        segment = sr.segments_left[index]
+        x1, y1, x2, y2 = segment.end_points()
+        direction = np.array([x2 - x1, y2 - y1]) / np.hypot(x2 - x1, y2 - y1)
+        back = projector.project_line_segment(line_3d)
+        shift = np.array(back.center_point()) - np.array(segment.center_point())
+        across.append(abs(direction[0] * shift[1] - direction[1] * shift[0]))
+        along.append(abs(float(direction @ shift)))
+        if disparity is not None and calib is not None:
+            error = depth_error(segment, line_3d, disparity, calib)
+            if error is not None:
+                errors.append(error)
+    if across:
+        res.across_median = float(np.median(across))
+        res.along_median = float(np.median(along))
+    if errors:
+        res.depth_known = len(errors)
+        res.depth_right = int(np.sum(np.array(errors) < 0.05))
+        res.depth_error = float(np.median(errors))
     return res
 
 
@@ -196,7 +332,8 @@ def format_table(results: list[SceneResult]) -> str:
     header = (
         f"{'Scene':<20} {'Method':<10} {'SegL':>5} {'SegR':>5} "
         f"{'Match':>5} {'3D':>5} {'RPmed':>6} {'RPavg':>6} "
-        f"{'Len':>7} {'Depth':>7} {'Time':>7}"
+        f"{'Len':>7} {'Depth':>7} {'Time':>7} "
+        f"{'Across':>6} {'Along':>6} {'Known':>5} {'<5%':>5} {'DErr':>6}"
     )
     sep = "-" * len(header)
 
@@ -207,7 +344,9 @@ def format_table(results: list[SceneResult]) -> str:
             f"{r.n_segs_right:>5} {r.n_matches:>5} {r.n_3d:>5} "
             f"{r.reproj_median:>6.2f} {r.reproj_mean:>6.2f} "
             f"{r.length_median:>7.1f} {r.depth_median:>7.1f} "
-            f"{r.time_total:>7.3f}\n"
+            f"{r.time_total:>7.3f} "
+            f"{r.across_median:>6.3f} {r.along_median:>6.1f} "
+            f"{r.depth_known:>5} {r.depth_right:>5} {r.depth_error:>6.3f}\n"
         )
     buf.write(f"{sep}\n")
 
@@ -223,8 +362,12 @@ def format_table(results: list[SceneResult]) -> str:
             buf.write(
                 f"  {m:<10}: {n3d:>5} total 3D lines, "
                 f"reproj_med={avg_reproj:.2f} px, "
-                f"avg_time={avg_time:.3f}s\n"
+                f"avg_time={avg_time:.3f}s"
             )
+            if known := sum(r.depth_known for r in group):
+                share = sum(r.depth_right for r in group) / known
+                buf.write(f", depth within 5 % for {share:.1%} of {known}")
+            buf.write("\n")
 
     return buf.getvalue()
 
@@ -297,10 +440,22 @@ def main() -> None:
         help="Maximum reprojection error for filtering (pixels).",
     )
     parser.add_argument(
+        "--ratio",
+        type=float,
+        default=0.75,
+        help="Ratio test of the matches; 1 switches it off.",
+    )
+    parser.add_argument(
         "--csv",
         type=str,
         default=None,
-        help="Path for CSV output (default: evaluation/python/reports/recon_benchmark.csv).",
+        help="Path for CSV output; none is written without it.",
+    )
+    parser.add_argument(
+        "--ground-truth",
+        type=Path,
+        default=None,
+        help="Folder with <scene>/disp0GT.pfm, to score the depth of the lines.",
     )
     parser.add_argument(
         "--verbose",
@@ -353,6 +508,12 @@ def main() -> None:
             logger.warning("No calibration for %s: %s", scene, exc)
             continue
 
+        disparity = None
+        calib = None
+        if args.ground_truth:
+            disparity = read_pfm(args.ground_truth / scene / "disp0GT.pfm")
+            calib = ds.stereo_calibration(scene, "H")
+
         for method in args.methods:
             logger.info("  %s / %s ...", scene, method)
             res = benchmark_scene(
@@ -364,22 +525,18 @@ def main() -> None:
                 method=method,
                 min_length=args.min_length,
                 max_reproj=args.max_reproj,
+                ratio=args.ratio,
+                disparity=disparity,
+                calib=calib,
             )
             results.append(res)
 
     # Print results
     print(format_table(results))
 
-    # Write CSV
-    csv_path = args.csv
-    if csv_path is None:
-        # Default location
-        ws_root = Path(__file__).resolve().parents[2]
-        csv_path = str(
-            ws_root / "evaluation" / "python" / "reports" / "recon_benchmark.csv"
-        )
-    write_csv(results, Path(csv_path))
-    print(f"CSV saved: {csv_path}")
+    if args.csv:
+        write_csv(results, Path(args.csv))
+        print(f"CSV saved: {args.csv}")
 
 
 if __name__ == "__main__":

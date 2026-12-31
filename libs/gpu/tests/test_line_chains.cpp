@@ -533,7 +533,7 @@ TEST(LineChains, SettingsOutOfRangeThrow) {
   settings.min_pixels = 1;
   EXPECT_THROW(detect(settings), cv::Exception);
   settings = ChainSettings{};
-  settings.error_distance = 0.F;
+  settings.error_distance = -1.F;
   EXPECT_THROW(detect(settings), cv::Exception);
   for (const int max_gap : {-1, 32768}) {
     settings = ChainSettings{};
@@ -594,11 +594,6 @@ TEST(LineChains, SplitAndFitEqualLsdCc) {
         const double ny = static_cast<double>(ours.directionX());
         const double their_nx = -static_cast<double>(theirs.directionY());
         const double their_ny = static_cast<double>(theirs.directionX());
-        // Points that spread equally in every direction, such as a small closed square, have no line in either.
-        if (std::isnan(their_ny)) {
-          ASSERT_TRUE(std::isnan(ny)) << i;
-          continue;
-        }
         const double dot = nx * their_nx + ny * their_ny;
         const double cross = nx * their_ny - ny * their_nx;
         const double angle = std::atan2(std::abs(cross), std::abs(dot));
@@ -657,9 +652,6 @@ void expect_reference(const LineChains& actual, const LineChains& expected, Devi
     deviation.offset = std::max(deviation.offset, static_cast<double>(std::abs(ours.cx - theirs.cx)));
     deviation.offset = std::max(deviation.offset, static_cast<double>(std::abs(ours.cy - theirs.cy)));
     ASSERT_LE(deviation.offset, 1e-3) << i;
-    // Points that spread equally in every direction have no line.
-    ASSERT_EQ(std::isnan(ours.nx), std::isnan(theirs.nx)) << i;
-    if (std::isnan(theirs.nx)) continue;
     const double cross =
         static_cast<double>(ours.nx) * theirs.ny - static_cast<double>(ours.ny) * static_cast<double>(theirs.nx);
     const double dot =
@@ -819,16 +811,15 @@ TEST(LineChainsOnDevice, WhatTheReferenceRefusesThrows) {
   settings.min_pixels = 1;
   EXPECT_THROW(detect(img, settings), cv::Exception);
   settings = ChainSettings{};
-  settings.error_distance = 0.F;
+  settings.error_distance = -1.F;
   EXPECT_THROW(detect(img, settings), cv::Exception);
   settings = ChainSettings{};
   settings.max_gap = -1;
   EXPECT_THROW(detect(img, settings), cv::Exception);
 }
 
-/// @brief The descriptors `SwitchedLbd` gives on the CPU for the segments that have a line.
-cv::Mat described_on_cpu(const cv::Mat& image, LineChains chains, const LbdSpec& spec, int taps) {
-  lsfm::detail::remove_undirected(chains);
+/// @brief The descriptors `SwitchedLbd` gives on the CPU for the segments.
+cv::Mat described_on_cpu(const cv::Mat& image, const LineChains& chains, const LbdSpec& spec, int taps) {
   cv::Mat dx;
   cv::Mat dy;
   lsfm::SobelDerivative<uchar, short>(taps).process(image, dx, dy);

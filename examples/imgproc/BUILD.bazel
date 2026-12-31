@@ -8,6 +8,7 @@ package(default_visibility = ["//visibility:public"])
 # Common dependencies for imgproc examples
 _IMGPROC_DEPS = [
     "//libs/utility:lib_utility",
+    "//libs/utility:lib_utility_gui",
     "//libs/edge:lib_edge",
     "//libs/imgproc:lib_imgproc",
     "@opencv",
@@ -15,6 +16,7 @@ _IMGPROC_DEPS = [
 
 # Common data dependencies for test images
 _TEST_DATA = [
+    "//resources:circle",
     "//resources:windmill",
     "//resources/datasets:noise",
 ]
@@ -50,7 +52,7 @@ cc_binary(
     data = _TEST_DATA,
     deps = [
         "//libs/utility:lib_utility",
-        "//libs/utility:lib_utility_gui",  # For showMat()
+        "//libs/utility:lib_utility_gui",
         "@opencv",
     ],
 )
@@ -71,6 +73,7 @@ cc_binary(
     deps = [
         "//libs/imgproc:lib_imgproc",
         "//libs/utility:lib_utility",
+        "//libs/utility:lib_utility_gui",
         "@opencv",
     ],
 )

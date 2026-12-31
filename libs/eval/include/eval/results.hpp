@@ -6,18 +6,15 @@
 //*****************************************************************************************
 /// @file results.hpp
 /// @brief Visualization and serialization helpers for evaluation results.
-/// Provides functions for saving direction maps, edge maps, phase maps,
-/// and filter results to image files.
+/// Provides functions for saving direction maps, edge maps and phase maps to image files.
 
 #pragma once
 
-#include <edge/zc.hpp>
-#include <imgproc/filter.hpp>
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
-#include <fstream>
-#include <iostream>
+#include <cmath>
+#include <string>
 
 
 namespace lsfm {
@@ -29,14 +26,15 @@ namespace lsfm {
 /// @return BGR color vector
 template <class FT>
 inline cv::Vec3b dirColor(FT val) {
-  static FT r = static_cast<FT>(CV_PI / 4);
-  static cv::Vec3b colors[] = {cv::Vec3b(255, 0, 150), cv::Vec3b(255, 0, 255), cv::Vec3b(0, 0, 255),
-                               cv::Vec3b(0, 150, 255), cv::Vec3b(0, 255, 255), cv::Vec3b(0, 255, 0),
-                               cv::Vec3b(255, 255, 0), cv::Vec3b(255, 0, 0),   cv::Vec3b(255, 0, 150)};
-  FT div = val / r;
-  int divi = static_cast<int>(div);
-  cv::Vec<FT, 3> a = colors[divi + 4], b = colors[divi + 4 + (val < 0 ? -1 : 1)];
-  return a + (b - a) * (std::abs(div) - std::abs(divi));
+  static const cv::Vec3b colors[] = {cv::Vec3b(255, 0, 150), cv::Vec3b(255, 0, 255), cv::Vec3b(0, 0, 255),
+                                     cv::Vec3b(0, 150, 255), cv::Vec3b(0, 255, 255), cv::Vec3b(0, 255, 0),
+                                     cv::Vec3b(255, 255, 0), cv::Vec3b(255, 0, 0)};
+  // eight steps make a full turn, and the first color stands for -pi
+  auto color = [](int step) { return cv::Vec<FT, 3>(colors[static_cast<size_t>(((step + 4) % 8 + 8) % 8)]); };
+  const FT div = val / static_cast<FT>(CV_PI / 4);
+  const int divi = static_cast<int>(div);
+  const cv::Vec<FT, 3> a = color(divi), b = color(divi + (val < 0 ? -1 : 1));
+  return a + (b - a) * (std::abs(div) - static_cast<FT>(std::abs(divi)));
 }
 
 /// @brief Convert a matrix to the specified floating-point type.
@@ -55,10 +53,11 @@ inline cv::Mat convertTo(const cv::Mat& in) {
 
 /// @brief Apply border to input matrix in-place.
 /// @param inout Input/output matrix to add border to
-/// @param border Border size in pixels
-/// @param borderType OpenCV border type (default: BORDER_CONSTANT)
-/// @param color Fill color for constant border
-/// @return Reference to the modified matrix
+/// @param border Border width in pixels. A positive value enlarges the image by that much on each side, a negative
+///        value keeps the size and paints a frame of that width over the outer pixels, 0 changes nothing.
+/// @param borderType OpenCV border type (default: BORDER_CONSTANT), used for a positive @p border only
+/// @param color Color of a constant border or of the painted frame
+/// @return The modified matrix (shares its data with @p inout)
 cv::Mat applyBorder(cv::Mat& inout,
                     int border,
                     int borderType = cv::BORDER_CONSTANT,
@@ -66,18 +65,20 @@ cv::Mat applyBorder(cv::Mat& inout,
 
 /// @brief Apply border to input matrix and return a new matrix.
 /// @param in Input matrix (unchanged)
-/// @param border Border size in pixels
-/// @param borderType OpenCV border type (default: BORDER_CONSTANT)
-/// @param color Fill color for constant border
+/// @param border Border width in pixels, with the same meaning as for applyBorder()
+/// @param borderType OpenCV border type (default: BORDER_CONSTANT), used for a positive @p border only
+/// @param color Color of a constant border or of the painted frame
 /// @return New matrix with border applied
 cv::Mat applyBorderCopy(const cv::Mat& in,
                         int border,
                         int borderType = cv::BORDER_CONSTANT,
                         const cv::Scalar& color = cv::Scalar());
 
-/// @brief Create non-maxima suppression visualization from an edge map.
-/// @param emap Input edge map
-/// @return Visualization image
+/// @brief Create a color image of a direction coded edge map.
+///
+/// Pixels with the values 0 to 7 each get their own color, all others are black.
+/// @param emap Single channel direction map
+/// @return Image of type CV_8UC3 and the size of @p emap
 cv::Mat createNMS(const cv::Mat& emap);
 
 /// @brief Save direction map as a color-coded PNG image.
@@ -141,8 +142,8 @@ void savePhase(const cv::Mat& data, const std::string& name, const cv::Mat& ener
   cv::imwrite(name + ".png", applyBorder(tmp, border));
 }
 
-/// @brief Save edge map as a PNG image.
-/// @param data Binary or grayscale edge map
+/// @brief Save a direction coded edge map as a color PNG image, colored as by createNMS().
+/// @param data Single channel direction map
 /// @param name Output filename (without extension)
 /// @param border Border size to add around the image
 void saveEdge(const cv::Mat& data, const std::string& name, int border = 0);
@@ -153,153 +154,4 @@ void saveEdge(const cv::Mat& data, const std::string& name, int border = 0);
 /// @param border Border size to add around the image
 void saveNormalized(const cv::Mat& data, const std::string& name, int border = 0);
 
-/// @brief Save all filter results as individual images.
-/// Processes each filter result (mag, dir, phase, edge, etc.) and saves
-/// color-coded or normalized visualizations, optionally with edge detection.
-/// @tparam FT Floating-point type
-/// @param results Map of filter name to FilterResult
-/// @param name Output filename prefix
-/// @param sqr If true, take square root of magnitude data before saving
-/// @param border Border size to add around images
-/// @param th_low Low hysteresis threshold ratio
-/// @param th_high High hysteresis threshold ratio
-template <class FT>
-void saveFilterResults(const lsfm::FilterResults& results,
-                       const std::string& name,
-                       bool sqr = false,
-                       int border = 0,
-                       double th_low = 0,
-                       double th_high = 0) {
-  static ZeroCrossing<FT, FT, FT, FastZC<FT, FT, FT>> zc;
-  static NonMaximaSuppression<FT, FT, FT, FastNMS8<FT, FT, FT>> nms;
-  lsfm::FilterResults::const_iterator f;
-  double low, high;
-
-  for_each(results.begin(), results.end(), [&](const FilterResult& result) {
-    cv::Mat tmp, tmpx, tmpy;
-    std::string filter = result.first;
-    tmp = convertTo<FT>(result.second.data);
-    if (filter == "phase") {
-      f = results.find("energy");
-      if (f != results.end())
-        savePhase<FT>(tmp, name + "_" + f->first, f->second.data, border);
-      else
-        saveDir<FT>(tmp, name + "_" + f->first, border);
-      return;
-    }
-
-    if (filter == "dir") {
-      f = results.find("odd");
-      if (f == results.end()) f = results.find("mag");
-      if (f != results.end()) {
-        cv::Mat mask = convertTo<FT>(f->second.data);
-        if (sqr) {
-          cv::sqrt(mask, mask);
-        }
-        saveDir<FT>(tmp, name + "_" + f->first, mask);
-      } else
-        saveDir<FT>(tmp, name + "_" + f->first);
-      return;
-    }
-
-    if (filter == "laplace") {
-      if (th_high != 0) {
-        zc.process(tmpx, f->second.range.size() * th_low, f->second.range.size() * th_high);
-        saveEdge(zc.hysteresis(), name + "_edge_laplace", border);
-      }
-    }
-
-    else if (filter == "mag") {
-      // std::cout << "mag range upper: " << f->second.range.upper << std::endl;
-      low = f->second.range.upper * th_low;
-      high = f->second.range.upper * th_high;
-      f = results.find("gx");
-      if (f->second.data.type() != cv::DataType<FT>::type) tmpx = convertTo<FT>(f->second.data);
-
-      f = results.find("gy");
-      if (f->second.data.type() != cv::DataType<FT>::type) tmpy = convertTo<FT>(f->second.data);
-
-      if (th_high != 0) {
-        nms.process(tmpx, tmpy, tmp, low, high);
-        saveEdge(nms.hysteresis(), name + "_edge_mag", border);
-      }
-    }
-
-    else if (filter == "even") {
-      // std::cout << "even range upper: " << f->second.range.upper << std::endl;
-
-      low = f->second.range.size() * th_low;
-      high = f->second.range.size() * th_high;
-      f = results.find("oddx");
-      if (f->second.data.type() != cv::DataType<FT>::type) tmpx = convertTo<FT>(f->second.data);
-
-      f = results.find("oddy");
-      if (f->second.data.type() != cv::DataType<FT>::type) tmpy = convertTo<FT>(f->second.data);
-
-      if (th_high != 0 && !tmpx.empty() && !tmpy.empty()) {
-        zc.process(tmpx, tmpy, tmp, low, high);
-        saveEdge(zc.hysteresis(), name + "_edge_even", border);
-      }
-      tmpx = cv::Mat();
-      tmpy = cv::Mat();
-    }
-
-    else if (filter == "odd") {
-      // std::cout << "odd range upper: " << f->second.range.upper << std::endl;
-
-      low = f->second.range.upper * th_low;
-      high = f->second.range.upper * th_high;
-
-      f = results.find("oddx");
-      if (f->second.data.type() != cv::DataType<FT>::type) tmpx = convertTo<FT>(f->second.data);
-
-      f = results.find("oddy");
-      if (f->second.data.type() != cv::DataType<FT>::type) tmpy = convertTo<FT>(f->second.data);
-
-      if (th_high != 0 && !tmpx.empty() && !tmpy.empty()) {
-        nms.process(tmpx, tmpy, tmp, low, high);
-        saveEdge(nms.hysteresis(), name + "_edge_odd", border);
-      }
-    }
-
-    else if (filter == "energy" || filter == "pc") {
-      // std::cout << filter << " range upper: " << f->second.range.upper << std::endl;
-
-      low = f->second.range.upper * th_low;
-      high = f->second.range.upper * th_high;
-
-      f = results.find("oddx");
-      if (f->second.data.type() != cv::DataType<FT>::type) tmpx = convertTo<FT>(f->second.data);
-
-      f = results.find("oddy");
-      if (f->second.data.type() != cv::DataType<FT>::type) tmpy = convertTo<FT>(f->second.data);
-
-      if (th_high != 0 && !tmpx.empty() && !tmpy.empty()) {
-        nms.process(tmpx, tmpy, tmp, low, high);
-        saveEdge(nms.hysteresis(), name + "_edge_" + filter, border);
-      }
-
-      tmpx = cv::Mat();
-      tmpy = cv::Mat();
-    }
-
-    else if (filter == "pclx" || filter == "pcly") {
-      // std::cout << "pcl range upper: " << f->second.range.upper << std::endl;
-
-      if (th_high != 0) {
-        zc.process(tmp, f->second.range.size() * th_low * th_low, f->second.range.size() * th_high * th_high);
-        saveEdge(zc.hysteresis(), name + "_edge_" + filter, border);
-      }
-
-    } else
-      // nothing to save
-      return;
-
-    if (sqr) cv::sqrt(tmp, tmp);
-
-    saveNormalized(tmp, name + "_" + filter, border);
-    if (!tmpx.empty()) saveNormalized(tmpx, name + "_" + filter + "_x", border);
-    if (!tmpy.empty()) saveNormalized(tmpy, name + "_" + filter + "_y", border);
-  });
-}
 }  // namespace lsfm

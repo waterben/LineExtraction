@@ -1,0 +1,2 @@
+Method;noise 10;noise 20;noise 30;noise 40;noise 50;
+Laplace SQFF;0.015;0.033;0.054;0.078;0.105;

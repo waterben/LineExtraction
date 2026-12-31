@@ -108,12 +108,15 @@ class EdgeStage {
   [[nodiscard]] double magnitude_max() const;
 
   /// @brief Count the squared magnitudes on the device as `ThresholdOtsu` does.
+  /// @param lower The magnitude at which the first bin begins.
   /// @param scale The bins per unit of magnitude.
   /// @param single_precision True to compute the bin in `float`, false in `double`.
   /// @param[out] bins The counts, whose size says how many bins there are.
+  /// @param[out] tops The largest magnitude of each bin, 0 for an empty one.
   /// @return False when the caller has to count on the CPU: there are too many bins, the scale is not positive and
   /// finite, or the device is gone or failed.
-  [[nodiscard]] bool histogram(double scale, bool single_precision, std::vector<std::size_t>& bins) const;
+  [[nodiscard]] bool histogram(
+      double lower, double scale, bool single_precision, std::vector<std::size_t>& bins, std::vector<int>& tops) const;
 
   /// @brief Link the last image's edges to their seeds on the device, as `lsfm::hysteresis` does.
   /// @param[out] out The `CV_8S` map.

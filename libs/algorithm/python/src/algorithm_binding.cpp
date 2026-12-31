@@ -2,28 +2,39 @@
 /// @brief pybind11 bindings for the algorithm library.
 ///
 /// Binds LineMerge, LineConnect, AccuracyMeasure, GroundTruthLoader,
-/// search strategies, ParamOptimizer, and PrecisionOptimize to Python.
+/// search strategies, ParamOptimizer, PrecisionOptimize and the line
+/// significance to Python.
 
 #include "algorithm_binding.hpp"
 
 #include <algorithm/accuracy_measure.hpp>
 #include <algorithm/detector_profile.hpp>
 #include <algorithm/ground_truth.hpp>
+#include <algorithm/ground_truth_match.hpp>
 #include <algorithm/image_analyzer.hpp>
 #include <algorithm/line_connect.hpp>
 #include <algorithm/line_continuity.hpp>
 #include <algorithm/line_merge.hpp>
+#include <algorithm/line_nfa.hpp>
 #include <algorithm/param_search.hpp>
 #include <algorithm/precision_optimize.hpp>
 #include <algorithm/preset_store.hpp>
 #include <algorithm/search_strategy.hpp>
 #include <cvnp/cvnp.h>
 #include <pybind11/functional.h>
+#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace py = pybind11;
@@ -58,6 +69,120 @@ static py::list param_config_to_python(const ParamConfig& config) {
     result.append(d);
   }
   return result;
+}
+
+/// @brief Convert a Python list of {'name', 'value'} dicts to a C++ ParamConfig.
+/// @throws py::key_error If a dict lacks one of the two keys.
+/// @throws py::type_error If a value is no bool, int, float or str.
+static ParamConfig param_config_from_python(const std::vector<py::dict>& params) {
+  ParamConfig config;
+  config.reserve(params.size());
+  for (const auto& param : params) {
+    const auto name = param["name"].cast<std::string>();
+    const py::object value = param["value"];
+    // bool comes before int, because a Python bool is an int too
+    if (py::isinstance<py::bool_>(value))
+      config.emplace_back(name, Value(value.cast<bool>()));
+    else if (py::isinstance<py::int_>(value))
+      config.emplace_back(name, Value(value.cast<int>()));
+    else if (py::isinstance<py::float_>(value))
+      config.emplace_back(name, Value(value.cast<double>()));
+    else if (py::isinstance<py::str>(value))
+      config.emplace_back(name, Value(value.cast<std::string>()));
+    else
+      throw py::type_error("the value of " + name + " is no bool, int, float or str");
+  }
+  return config;
+}
+
+// ============================================================================
+// Helpers: line segments on NumPy arrays
+// ============================================================================
+
+/// @brief A NumPy array of doubles in row order; other numbers are converted.
+using DoubleArray = py::array_t<double, py::array::c_style | py::array::forcecast>;
+
+/// @brief Check the shape (n, columns) of an array and that its values are finite.
+static void check_rows(const DoubleArray& rows, py::ssize_t columns, const char* name) {
+  if (rows.ndim() != 2 || rows.shape(1) != columns) {
+    throw py::value_error(std::string(name) + " must have the shape (n, " + std::to_string(columns) + ")");
+  }
+  if (rows.shape(0) > std::numeric_limits<std::int32_t>::max()) {
+    throw py::value_error(std::string(name) + " has too many rows");
+  }
+  const double* values = rows.data();
+  for (py::ssize_t i = 0; i < rows.size(); ++i) {
+    if (!std::isfinite(values[i])) throw py::value_error(std::string(name) + " holds a value that is not finite");
+  }
+}
+
+/// @brief A ground truth line from x1, y1, x2, y2.
+static LineSegment2d truth_segment(const double* row) {
+  if (std::hypot(row[2] - row[0], row[3] - row[1]) < std::numeric_limits<double>::epsilon()) {
+    throw py::value_error("a ground truth line has no length");
+  }
+  return LineSegment2d(cv::Point2d(row[0], row[1]), cv::Point2d(row[2], row[3]));
+}
+
+/// @brief A detected line from x1, y1, x2, y2, normal_x, normal_y; the normal gives its angle.
+static LineSegment2d line_segment(const double* row) {
+  const double norm = std::hypot(row[4], row[5]);
+  if (!(norm > 1e-9) || !std::isfinite(norm)) throw py::value_error("a line has no normal");
+  return LineSegment2d(row[4] / norm, row[5] / norm, row[0], row[1], row[0], row[1], row[2], row[3]);
+}
+
+/// @brief Ground truth lines from an (n, 4) array.
+static std::vector<LineSegment2d> truth_segments(const DoubleArray& rows) {
+  check_rows(rows, 4, "truth");
+  std::vector<LineSegment2d> result;
+  result.reserve(static_cast<std::size_t>(rows.shape(0)));
+  for (py::ssize_t i = 0; i < rows.shape(0); ++i) result.push_back(truth_segment(rows.data() + 4 * i));
+  return result;
+}
+
+/// @brief Detected lines from an (m, 6) array.
+static std::vector<LineSegment2d> line_segments(const DoubleArray& rows) {
+  check_rows(rows, 6, "lines");
+  std::vector<LineSegment2d> result;
+  result.reserve(static_cast<std::size_t>(rows.shape(0)));
+  for (py::ssize_t i = 0; i < rows.shape(0); ++i) result.push_back(line_segment(rows.data() + 6 * i));
+  return result;
+}
+
+/// @brief Detected lines of an (m, 6) array in the precision of a measure.
+template <class FT>
+static std::vector<LineSegment<FT, Vec2>> measured_lines(const DoubleArray& rows) {
+  const auto lines = line_segments(rows);
+  return std::vector<LineSegment<FT, Vec2>>(lines.begin(), lines.end());
+}
+
+/// @brief Ground truth lines of an (n, 4) array in the precision of a measure.
+template <class FT>
+static std::vector<LineSegment<FT, Vec2>> measured_truth(const DoubleArray& rows) {
+  const auto truth = truth_segments(rows);
+  return std::vector<LineSegment<FT, Vec2>>(truth.begin(), truth.end());
+}
+
+/// @brief Index pairs as a (k, 2) int32 array.
+static py::array_t<std::int32_t> index_pairs(const std::vector<std::pair<std::size_t, std::size_t>>& pairs) {
+  py::array_t<std::int32_t> result({static_cast<py::ssize_t>(pairs.size()), py::ssize_t{2}});
+  auto rows = result.mutable_unchecked<2>();
+  py::ssize_t row = 0;
+  for (const auto& [first, second] : pairs) {
+    rows(row, 0) = static_cast<std::int32_t>(first);
+    rows(row, 1) = static_cast<std::int32_t>(second);
+    ++row;
+  }
+  return result;
+}
+
+/// @brief Write error, angle_diff, length_diff, dist_start and dist_end of a comparison.
+static void write_values(const GroundTruthComparison& values, double* row) {
+  row[0] = values.error;
+  row[1] = values.angle_diff;
+  row[2] = values.length_diff;
+  row[3] = values.dist_start;
+  row[4] = values.dist_end;
 }
 
 // ============================================================================
@@ -108,20 +233,21 @@ void bind_line_connect(py::module_& m, const std::string& suffix) {
   const std::string cls = "LineConnect" + suffix;
 
   py::class_<LC>(m, cls.c_str(),
-                 ("Connect nearby line segments using gradient magnitude" + suffix +
+                 ("Connect segments of one line using gradient magnitude" + suffix +
                   ".\n\n"
-                  "Finds pairs of nearby segment endpoints and connects them if\n"
-                  "the gradient response along the connecting path is strong enough.")
+                  "Connects two segments that lie on one line, whose nearest endpoints\n"
+                  "are close and have a strong gradient response between them.")
                      .c_str())
       .def(py::init<>(), "Construct with default parameters.")
-      .def(py::init<FT, FT, FT, FT>(), py::arg("max_radius") = FT(15), py::arg("accuracy") = FT(2),
-           py::arg("threshold") = FT(10), py::arg("max_angle") = FT(0),
+      .def(py::init<FT, FT, FT, FT, FT>(), py::arg("max_radius") = FT(15), py::arg("accuracy") = FT(2),
+           py::arg("threshold") = FT(10), py::arg("max_angle") = FT(0), py::arg("max_distance") = FT(1),
            "Construct with explicit parameters.\n\n"
            "Args:\n"
            "    max_radius: Maximum endpoint distance for connection candidates.\n"
            "    accuracy: Sampling step along the connecting path.\n"
            "    threshold: Minimum average gradient magnitude for connection.\n"
-           "    max_angle: Maximum angle difference in degrees (0 = disabled).")
+           "    max_angle: Maximum angle difference in degrees (0 = disabled).\n"
+           "    max_distance: Largest distance of an endpoint from the joined line.")
       .def(
           "connect_lines",
           [](const LC& self, const std::vector<LST>& input, const cv::Mat& magnitude) {
@@ -149,13 +275,13 @@ void bind_accuracy_measure(py::module_& m, const std::string& suffix) {
   using LST = LineSegment<FT, Vec2>;
   const std::string cls = "AccuracyMeasure" + suffix;
 
-  py::class_<AM>(m, cls.c_str(),
-                 ("Accuracy metrics for line segment detection" + suffix +
-                  ".\n\n"
-                  "Matches detected segments to ground truth using endpoint\n"
-                  "distance and computes precision, recall, F1, and sAP.")
-                     .c_str())
-      .def(py::init<double>(), py::arg("threshold") = 5.0, "Construct with matching threshold in pixels.")
+  py::class_<AM> accuracy(m, cls.c_str(),
+                          ("Accuracy metrics for line segment detection" + suffix +
+                           ".\n\n"
+                           "Matches detected segments to ground truth using endpoint\n"
+                           "distance and computes precision, recall, F1, and sAP.")
+                              .c_str());
+  accuracy.def(py::init<double>(), py::arg("threshold") = 5.0, "Construct with matching threshold in pixels.")
       .def_property("threshold", &AM::threshold, &AM::set_threshold, "Matching threshold in pixels.")
       .def(
           "evaluate",
@@ -174,6 +300,72 @@ void bind_accuracy_measure(py::module_& m, const std::string& suffix) {
           "Compute structural AP averaging F1 across thresholds.")
       .def("__repr__",
            [cls](const AM& self) { return "<" + cls + "(threshold=" + std::to_string(self.threshold()) + ")>"; });
+
+  // The array methods take the double precision of the analyzer's rows.
+  if constexpr (std::is_same_v<FT, double>) {
+    accuracy
+        .def(
+            "match_rows",
+            [](const AM& self, const DoubleArray& lines, const DoubleArray& truth) {
+              const auto detected = measured_lines<FT>(lines);
+              const auto ground_truth = measured_truth<FT>(truth);
+              std::vector<std::pair<std::size_t, std::size_t>> pairs;
+              {
+                py::gil_scoped_release release;
+                pairs = self.match(detected, ground_truth);
+              }
+              return index_pairs(pairs);
+            },
+            py::arg("lines"), py::arg("truth"),
+            "Name the pairs evaluate_rows counts.\n\n"
+            "Args:\n"
+            "    lines: (m, 6) rows x1, y1, x2, y2, normal_x, normal_y.\n"
+            "    truth: (n, 4) rows x1, y1, x2, y2.\n\n"
+            "Returns:\n"
+            "    (k, 2) int32 array of line and truth indices, the nearest pair first.")
+        .def(
+            "evaluate_rows",
+            [](const AM& self, const DoubleArray& lines, const DoubleArray& truth) {
+              const auto detected = measured_lines<FT>(lines);
+              const auto ground_truth = measured_truth<FT>(truth);
+              py::gil_scoped_release release;
+              return self.evaluate(detected, ground_truth);
+            },
+            py::arg("lines"), py::arg("truth"), "evaluate on (m, 6) line rows and (n, 4) truth rows.")
+        .def(
+            "structural_ap_rows",
+            [](const AM& self, const DoubleArray& lines, const DoubleArray& truth,
+               const std::vector<double>& thresholds) {
+              const auto detected = measured_lines<FT>(lines);
+              const auto ground_truth = measured_truth<FT>(truth);
+              py::gil_scoped_release release;
+              return self.structural_ap(detected, ground_truth, thresholds);
+            },
+            py::arg("lines"), py::arg("truth"), py::arg("thresholds") = std::vector<double>{5, 10, 15},
+            "structural_ap on (m, 6) line rows and (n, 4) truth rows.");
+    m.attr("AccuracyMeasure_f64") = accuracy;
+  }
+
+  using CM = CoverageMeasure<FT>;
+  const std::string coverage_cls = "CoverageMeasure" + suffix;
+  py::class_<CM>(m, coverage_cls.c_str(),
+                 ("Comparison of detected segments with ground truth by length" + suffix +
+                  ".\n\n"
+                  "A piece of a segment is covered if a segment of the other set runs\n"
+                  "beside it. Needs ground truth that marks every line.")
+                     .c_str())
+      .def(py::init<double, double>(), py::arg("max_distance") = 2.0, py::arg("max_angle") = 10.0,
+           "Construct with the largest distance in pixels and the largest angle in degrees.")
+      .def_property_readonly("max_distance", &CM::max_distance, "Largest distance of a match in pixels.")
+      .def_property_readonly("max_angle", &CM::max_angle, "Largest angle of a match in degrees.")
+      .def("evaluate", &CM::evaluate, py::arg("detected"), py::arg("ground_truth"),
+           "Compare detected segments with ground truth.\n\n"
+           "Returns:\n"
+           "    CoverageResult with precision, recall, F1 and the lengths in pixels.")
+      .def("__repr__", [coverage_cls](const CM& self) {
+        return "<" + coverage_cls + "(max_distance=" + std::to_string(self.max_distance()) +
+               ", max_angle=" + std::to_string(self.max_angle()) + ")>";
+      });
 }
 
 // ============================================================================
@@ -201,6 +393,133 @@ void bind_ground_truth(py::module_& m) {
                   "Save ground truth entries to CSV file.")
       .def_static("make_entry", &GroundTruthLoader::make_entry, py::arg("image_name"), py::arg("segments"),
                   "Create a GroundTruthEntry from image name and segments.");
+
+  py::class_<NormalizedGroundTruth>(m, "NormalizedGroundTruth",
+                                    "How normalized ground truth coordinates map onto an image.")
+      .def(py::init([](double image_width, double image_height, double reduced_scale, double offset) {
+             return NormalizedGroundTruth{image_width, image_height, reduced_scale, offset};
+           }),
+           py::arg("image_width") = 16384.0, py::arg("image_height") = 16384.0, py::arg("reduced_scale") = 16.0,
+           py::arg("offset") = 0.5)
+      .def_readwrite("image_width", &NormalizedGroundTruth::image_width, "Width of the large image.")
+      .def_readwrite("image_height", &NormalizedGroundTruth::image_height, "Height of the large image.")
+      .def_readwrite("reduced_scale", &NormalizedGroundTruth::reduced_scale, "Reduction factor, above 0.")
+      .def_readwrite("offset", &NormalizedGroundTruth::offset, "Shift in pixels of the large image.");
+
+  m.def(
+      "parse_ground_truth",
+      [](const py::object& data, const std::optional<NormalizedGroundTruth>& normalized, int rows) {
+        // Only immutable objects, so the text stays in place while other threads run.
+        const char* bytes = nullptr;
+        py::ssize_t size = 0;
+        if (py::isinstance<py::bytes>(data)) {
+          char* buffer = nullptr;
+          if (PyBytes_AsStringAndSize(data.ptr(), &buffer, &size) != 0) throw py::error_already_set();
+          bytes = buffer;
+        } else if (py::isinstance<py::str>(data)) {
+          bytes = PyUnicode_AsUTF8AndSize(data.ptr(), &size);
+          if (bytes == nullptr) throw py::error_already_set();
+        } else {
+          throw py::type_error("data must be bytes or str");
+        }
+        const std::string_view text(bytes, static_cast<std::size_t>(size));
+        std::vector<GroundTruthEntry> entries;
+        {
+          py::gil_scoped_release release;
+          entries = normalized ? GroundTruthLoader::parse(text, *normalized, rows) : GroundTruthLoader::parse(text);
+        }
+
+        py::dict result;
+        for (const auto& entry : entries) {
+          py::array_t<double> lines({static_cast<py::ssize_t>(entry.segments.size()), py::ssize_t{4}});
+          double* row = lines.mutable_data();
+          for (const auto& segment : entry.segments) {
+            const auto start = segment.startPoint();
+            const auto end = segment.endPoint();
+            row[0] = getX(start);
+            row[1] = getY(start);
+            row[2] = getX(end);
+            row[3] = getY(end);
+            row += 4;
+          }
+          result[py::str(entry.image_name)] = std::move(lines);
+        }
+        return result;
+      },
+      py::arg("data"), py::arg("normalized") = py::none(), py::arg("rows") = 0,
+      "Read ground truth text strictly and within bounds.\n\n"
+      "Args:\n"
+      "    data: The whole file as bytes or str, never a path.\n"
+      "    normalized: NormalizedGroundTruth for normalized coordinates, else None.\n"
+      "    rows: Height of the image, needed with normalized.\n\n"
+      "Returns:\n"
+      "    Dict of image name to an (n, 4) array x1, y1, x2, y2, in order of\n"
+      "    appearance; a file without names has the name ''.\n\n"
+      "Raises:\n"
+      "    ValueError: With the line number, if the file is refused.");
+
+  m.def(
+      "match_ground_truth",
+      [](const DoubleArray& truth, const DoubleArray& lines, std::optional<double> max_distance,
+         std::optional<double> max_angle, std::optional<double> max_error, std::optional<std::size_t> max_matches) {
+        const auto ground_truth = truth_segments(truth);
+        const auto detected = line_segments(lines);
+        const GroundTruthCriteria criteria{max_distance, max_angle, max_error};
+        std::vector<GroundTruthMatch> matches;
+        {
+          py::gil_scoped_release release;
+          matches = match_ground_truth(ground_truth, detected, criteria,
+                                       max_matches.value_or(std::numeric_limits<std::size_t>::max()));
+        }
+
+        const auto count = static_cast<py::ssize_t>(matches.size());
+        py::array_t<std::int32_t> pairs({count, py::ssize_t{2}});
+        py::array_t<double> values({count, py::ssize_t{5}});
+        std::int32_t* pair = pairs.mutable_data();
+        double* value = values.mutable_data();
+        for (const auto& match : matches) {
+          pair[0] = static_cast<std::int32_t>(match.truth);
+          pair[1] = static_cast<std::int32_t>(match.line);
+          write_values(match.values, value);
+          pair += 2;
+          value += 5;
+        }
+        return py::make_tuple(pairs, values);
+      },
+      py::arg("truth"), py::arg("lines"), py::arg("max_distance") = 1.5, py::arg("max_angle") = 4.0,
+      py::arg("max_error") = 1.0, py::arg("max_matches") = py::none(),
+      "Find for every ground truth line all lines that pass the set checks.\n\n"
+      "Args:\n"
+      "    truth: (n, 4) rows x1, y1, x2, y2.\n"
+      "    lines: (m, 6) rows x1, y1, x2, y2, normal_x, normal_y.\n"
+      "    max_distance, max_angle, max_error: Checks in pixels, degrees and\n"
+      "        pixels; None leaves one out.\n"
+      "    max_matches: Largest number of matches.\n\n"
+      "Returns:\n"
+      "    (pairs, values): (k, 2) int32 truth and line indices, and (k, 5)\n"
+      "    float64 error, angle_diff, length_diff, dist_start, dist_end.\n\n"
+      "Raises:\n"
+      "    ValueError: For a bad array or more than max_matches matches.");
+
+  m.def(
+      "compare_to_truth",
+      [](const DoubleArray& truth, const DoubleArray& line) {
+        if (truth.ndim() != 1 || truth.size() != 4 || line.ndim() != 1 || line.size() != 6) {
+          throw py::value_error("truth must hold 4 values and line 6");
+        }
+        for (const auto* values : {&truth, &line}) {
+          for (py::ssize_t i = 0; i < values->size(); ++i) {
+            if (!std::isfinite(values->data()[i])) throw py::value_error("a value is not finite");
+          }
+        }
+        py::array_t<double> result(py::ssize_t{5});
+        write_values(compare_to_truth(truth_segment(truth.data()), line_segment(line.data())), result.mutable_data());
+        return result;
+      },
+      py::arg("truth"), py::arg("line"),
+      "Compare one line (6 values) with one ground truth line (4 values).\n\n"
+      "Returns:\n"
+      "    error, angle_diff, length_diff and the signed dist_start and dist_end.");
 }
 
 // ============================================================================
@@ -223,6 +542,24 @@ void bind_search_strategy(py::module_& m) {
         std::ostringstream os;
         os << "AccuracyResult(precision=" << r.precision << ", recall=" << r.recall << ", f1=" << r.f1
            << ", tp=" << r.true_positives << ", fp=" << r.false_positives << ", fn=" << r.false_negatives << ")";
+        return os.str();
+      });
+
+  // CoverageResult (bound once, used by all CoverageMeasure variants)
+  py::class_<CoverageResult>(m, "CoverageResult",
+                             "Result of a comparison by length.\n\n"
+                             "Contains precision, recall, F1, and the lengths in pixels.")
+      .def(py::init<>())
+      .def_readwrite("precision", &CoverageResult::precision, "Share of the detected length on ground truth.")
+      .def_readwrite("recall", &CoverageResult::recall, "Share of the ground truth length that is detected.")
+      .def_readwrite("f1", &CoverageResult::f1, "F1 score.")
+      .def_readwrite("detected_length", &CoverageResult::detected_length)
+      .def_readwrite("detected_covered", &CoverageResult::detected_covered)
+      .def_readwrite("truth_length", &CoverageResult::truth_length)
+      .def_readwrite("truth_covered", &CoverageResult::truth_covered)
+      .def("__repr__", [](const CoverageResult& r) {
+        std::ostringstream os;
+        os << "CoverageResult(precision=" << r.precision << ", recall=" << r.recall << ", f1=" << r.f1 << ")";
         return os.str();
       });
 
@@ -253,6 +590,11 @@ void bind_search_strategy(py::module_& m) {
       .value("F1", OptimMetric::F1, "F1 score (harmonic mean of precision/recall).")
       .value("PRECISION", OptimMetric::PRECISION, "Precision only.")
       .value("RECALL", OptimMetric::RECALL, "Recall only.");
+
+  // OptimMeasure enum
+  py::enum_<OptimMeasure>(m, "OptimMeasure", "How ParamOptimizer compares detections with ground truth.")
+      .value("ENDPOINTS", OptimMeasure::ENDPOINTS, "AccuracyMeasure: whole segments, by their endpoints.")
+      .value("COVERAGE", OptimMeasure::COVERAGE, "CoverageMeasure: the shared length.");
 
   // SearchStrategy base class (abstract — not directly constructible)
   // The py::class_ registers the type with the module; nothing else names it.
@@ -318,6 +660,7 @@ void bind_param_optimizer(py::module_& m) {
           "Parameter configuration as list of dicts.")
       .def_readwrite("accuracy", &EvalResult::accuracy)
       .def_readwrite("score", &EvalResult::score)
+      .def_readwrite("mean_detections", &EvalResult::mean_detections, "Mean number of segments per image.")
       .def("__repr__", [](const EvalResult& r) { return "<EvalResult(score=" + std::to_string(r.score) + ")>"; });
 
   // SearchResult — best_params converted to Python dicts
@@ -347,6 +690,8 @@ void bind_param_optimizer(py::module_& m) {
            "    metric: Optimization metric (F1, PRECISION, RECALL).\n"
            "    match_threshold: Endpoint distance threshold for matching.\n"
            "    verbose: Enable verbose output.")
+      .def_property("measure", &ParamOptimizer::measure, &ParamOptimizer::set_measure,
+                    "How detections are compared with the ground truth (OptimMeasure).")
       .def(
           "optimize",
           [](ParamOptimizer& self, SearchStrategy& strategy, const SearchSpace& space,
@@ -422,13 +767,14 @@ void bind_image_analyzer(py::module_& m) {
   // ProfileHints
   py::class_<ProfileHints>(m, "ProfileHints",
                            "Suggested knob values and adaptive scaling factors.\n\n"
-                           "Knobs are in [0, 100] percent. Factors are in [0.5, 2.0].")
+                           "Knobs are in [0, 100] percent. The contrast factor is in [0.1, 2.0],\n"
+                           "the noise factor in [0.5, 2.0].")
       .def(py::init<>())
       .def_readwrite("detail", &ProfileHints::detail, "Detail level [0, 100].")
       .def_readwrite("gap_tolerance", &ProfileHints::gap_tolerance, "Gap tolerance [0, 100].")
       .def_readwrite("min_length", &ProfileHints::min_length, "Minimum length [0, 100].")
       .def_readwrite("precision", &ProfileHints::precision, "Precision [0, 100].")
-      .def_readwrite("contrast_factor", &ProfileHints::contrast_factor, "Contrast scaling factor [0.5, 2.0].")
+      .def_readwrite("contrast_factor", &ProfileHints::contrast_factor, "Contrast scaling factor [0.1, 2.0].")
       .def_readwrite("noise_factor", &ProfileHints::noise_factor, "Noise scaling factor [0.5, 2.0].")
       .def("clamp", &ProfileHints::clamp, "Clamp all values to valid ranges.")
       .def("__repr__", [](const ProfileHints& h) {
@@ -504,7 +850,7 @@ void bind_detector_profile(py::module_& m) {
                     "Minimum length [0, 100].")
       .def_property("precision", &DetectorProfile::precision, &DetectorProfile::set_precision, "Precision [0, 100].")
       .def_property("contrast_factor", &DetectorProfile::contrast_factor, &DetectorProfile::set_contrast_factor,
-                    "Contrast factor [0.5, 2.0].")
+                    "Contrast factor [0.1, 2.0].")
       .def_property("noise_factor", &DetectorProfile::noise_factor, &DetectorProfile::set_noise_factor,
                     "Noise factor [0.5, 2.0].")
       // Parameter generation
@@ -532,6 +878,44 @@ void bind_detector_profile(py::module_& m) {
 // ============================================================================
 // PrecisionOptimize binding
 // ============================================================================
+
+namespace {
+
+constexpr const char* kSurfaceDoc =
+    "Sample the mean magnitude the optimizer maximizes around a line.\n\n"
+    "The columns run over the shifts from -search_range_d to search_range_d and\n"
+    "the rows over the rotations from -search_range_r to search_range_r, both\n"
+    "ends included. A cell of a line without a sample in the image is 0.\n\n"
+    "Args:\n"
+    "    magnitude: Gradient magnitude image (float32 or int32).\n"
+    "    line: Line segment, not changed.\n"
+    "    shift_samples: Number of shifts, at least 2.\n"
+    "    rotation_samples: Number of rotations, at least 2.\n\n"
+    "Returns:\n"
+    "    Tuple of (values, value, best_shift, best_rotation, best_value): a float64\n"
+    "    array (rotation_samples, shift_samples), the value at the line, and the\n"
+    "    shift in pixels, rotation in degrees and value the optimizer finds from\n"
+    "    the line within the same ranges.\n\n"
+    "Raises:\n"
+    "    ValueError: For fewer than 2 samples or another magnitude type.";
+
+/// @brief Compute a surface without the global lock and turn it into a tuple.
+py::tuple surface_to_python(const PrecisionOptimize& optimizer,
+                            const cv::Mat& magnitude,
+                            const LineSegment<double, Vec2>& line,
+                            int shift_samples,
+                            int rotation_samples) {
+  // a copy, which another thread cannot change while the lock is released
+  const LineSegment<double, Vec2> base(line, line.octave());
+  PrecisionOptimize::Surface surface;
+  {
+    const py::gil_scoped_release release;
+    surface = optimizer.surface(magnitude, base, shift_samples, rotation_samples);
+  }
+  return py::make_tuple(surface.values, surface.value, surface.best_shift, surface.best_rotation, surface.best_value);
+}
+
+}  // namespace
 
 void bind_precision_optimize(py::module_& m) {
   using LST = LineSegment<double, Vec2>;
@@ -663,7 +1047,11 @@ void bind_precision_optimize(py::module_& m) {
           "optimize_line",
           [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LST& line) {
             LST copy = line;
-            const double mean = self.optimize_line(magnitude, copy);
+            double mean = 0;
+            {
+              const py::gil_scoped_release release;
+              mean = self.optimize_line(magnitude, copy);
+            }
             return py::make_tuple(mean, copy);
           },
           py::arg("magnitude"), py::arg("line"),
@@ -680,7 +1068,11 @@ void bind_precision_optimize(py::module_& m) {
           "optimize_line",
           [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LineSegment<float, Vec2>& line) {
             LST dbl_line(line);
-            const double mean = self.optimize_line(magnitude, dbl_line);
+            double mean = 0;
+            {
+              const py::gil_scoped_release release;
+              mean = self.optimize_line(magnitude, dbl_line);
+            }
             return py::make_tuple(mean, LineSegment<float, Vec2>(dbl_line));
           },
           py::arg("magnitude"), py::arg("line"),
@@ -698,7 +1090,11 @@ void bind_precision_optimize(py::module_& m) {
           "optimize_all",
           [](const PrecisionOptimize& self, const cv::Mat& magnitude, const std::vector<LST>& lines) {
             std::vector<LST> output;
-            auto means = self.optimize_copy(magnitude, lines, output);
+            std::vector<double> means;
+            {
+              const py::gil_scoped_release release;
+              means = self.optimize_copy(magnitude, lines, output);
+            }
             return py::make_tuple(means, output);
           },
           py::arg("magnitude"), py::arg("lines"),
@@ -720,7 +1116,11 @@ void bind_precision_optimize(py::module_& m) {
               dbl_lines.emplace_back(seg);
             }
             std::vector<LST> output;
-            auto means = self.optimize_copy(magnitude, dbl_lines, output);
+            std::vector<double> means;
+            {
+              const py::gil_scoped_release release;
+              means = self.optimize_copy(magnitude, dbl_lines, output);
+            }
             std::vector<LineSegment<float, Vec2>> result;
             result.reserve(output.size());
             for (const auto& seg : output) {
@@ -738,6 +1138,21 @@ void bind_precision_optimize(py::module_& m) {
           "Returns:\n"
           "    Tuple of (mean_magnitudes, optimized_lines) where mean_magnitudes has\n"
           "    the maximized mean gradient magnitude along each line; higher is better.")
+      // Quality surface
+      .def(
+          "surface",
+          [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LST& line, int shift_samples,
+             int rotation_samples) {
+            return surface_to_python(self, magnitude, line, shift_samples, rotation_samples);
+          },
+          py::arg("magnitude"), py::arg("line"), py::arg("shift_samples"), py::arg("rotation_samples"), kSurfaceDoc)
+      .def(
+          "surface",
+          [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LineSegment<float, Vec2>& line,
+             int shift_samples, int rotation_samples) {
+            return surface_to_python(self, magnitude, LST(line), shift_samples, rotation_samples);
+          },
+          py::arg("magnitude"), py::arg("line"), py::arg("shift_samples"), py::arg("rotation_samples"), kSurfaceDoc)
       .def("__repr__", [](const PrecisionOptimize&) { return "<PrecisionOptimize>"; });
 }
 
@@ -809,6 +1224,27 @@ void bind_preset_store(py::module_& m) {
       .def("has_by_name",
            static_cast<bool (PresetStore::*)(const std::string&, const std::string&) const>(&PresetStore::has),
            py::arg("detector_name"), py::arg("preset_name"), "Check if a preset exists by detector name string.")
+      .def(
+          "carry_over",
+          [](const PresetStore& self, const std::vector<py::dict>& params, const std::string& source,
+             const std::string& target) {
+            return param_config_to_python(self.carry_over(param_config_from_python(params), source, target));
+          },
+          py::arg("params"), py::arg("source"), py::arg("target"),
+          "Carry parameters over from a detector to a variant of it.\n\n"
+          "Every number both 'balanced' presets name is multiplied by the ratio\n"
+          "of the two, so the balanced parameters of source become those of target.\n\n"
+          "Args:\n"
+          "    params: List of {'name': str, 'value': ...} dicts for source, as\n"
+          "        DetectorProfile.to_params gives them.\n"
+          "    source: Name of the detector the parameters are for.\n"
+          "    target: Name of the variant.\n\n"
+          "Returns:\n"
+          "    A new list for target; equal to params if one of the two has no\n"
+          "    'balanced' preset.\n\n"
+          "Raises:\n"
+          "    KeyError: If a dict lacks 'name' or 'value'.\n"
+          "    TypeError: If a value is no bool, int, float or str.")
       // Enumeration
       .def("preset_names", &PresetStore::preset_names, "Get all preset profile names in the store.")
       .def("detector_names", &PresetStore::detector_names, "Get all detector names that have presets.")
@@ -839,6 +1275,50 @@ void bind_preset_store(py::module_& m) {
         os << ">";
         return os.str();
       });
+}
+
+// ============================================================================
+// Line significance binding
+// ============================================================================
+
+void bind_line_nfa(py::module_& m) {
+  using LST = LineSegment<double, Vec2>;
+
+  m.def(
+      "line_nfa_contrast",
+      [](const std::vector<LST>& lines, const cv::Mat& magnitude) { return line_nfa_contrast(lines, magnitude); },
+      py::arg("lines"), py::arg("magnitude"), py::call_guard<py::gil_scoped_release>(),
+      "Significance of each line by the smallest gradient magnitude along it.\n\n"
+      "Args:\n"
+      "    lines: List of LineSegment_f64.\n"
+      "    magnitude: Gradient magnitude, one channel of uint8, int16, int32,\n"
+      "        float32 or float64.\n\n"
+      "Returns:\n"
+      "    -log10(NFA) per line, higher is more significant; -1 for a line of\n"
+      "    fewer than two pixels. The values depend on all the lines given.\n\n"
+      "Raises:\n"
+      "    ValueError: If the image or a line is not usable.");
+
+  m.def(
+      "line_nfa_orientation",
+      [](const std::vector<LST>& lines, const cv::Mat& gx, const cv::Mat& gy, double tau, double p) {
+        return line_nfa_orientation(lines, gx, gy, tau, p);
+      },
+      py::arg("lines"), py::arg("gx"), py::arg("gy"), py::arg("tau") = 22.5, py::arg("p") = 0.125,
+      py::call_guard<py::gil_scoped_release>(),
+      "Significance of each line by how many gradients agree with its normal.\n\n"
+      "Args:\n"
+      "    lines: List of LineSegment_f64.\n"
+      "    gx: Gradient in x, one channel of uint8, int16, int32, float32 or\n"
+      "        float64.\n"
+      "    gy: Gradient in y, of the size of gx.\n"
+      "    tau: Angle tolerance in degrees.\n"
+      "    p: Probability that a pixel is aligned by chance.\n\n"
+      "Returns:\n"
+      "    -log10(NFA) per line, higher is more significant; -1 for a line of\n"
+      "    fewer than two pixels.\n\n"
+      "Raises:\n"
+      "    ValueError: If an image, a parameter or a line is not usable.");
 }
 
 // ============================================================================

@@ -57,7 +57,10 @@ QuadratureLgfSpec validated(const QuadratureLgfSpec& spec) {
 
 PhaseCongruencySpec validated(const PhaseCongruencySpec& spec) {
   const char* owner = "SwitchedPhaseCongruency";
-  if (spec.scales < 1) throw std::invalid_argument(std::string(owner) + " needs at least 1 scale");
+  // The range PCLgf and PCSqf take.
+  if (spec.scales < 1 || spec.scales > 16) {
+    throw std::invalid_argument(std::string(owner) + " needs 1 to 16 scales, got " + std::to_string(spec.scales));
+  }
   if (spec.kind == PhaseCongruencyKind::kLgf) {
     require_positive(spec.min_wavelength, owner, "min_wavelength");
     require_positive(spec.wavelength_factor, owner, "wavelength_factor");

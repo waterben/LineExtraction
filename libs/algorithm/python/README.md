@@ -10,15 +10,17 @@ parameter optimization for line segment detection pipelines:
 - **LineMerge** — merge collinear / near-collinear line segments
 - **LineConnect** — connect nearby segments via gradient evidence
 - **AccuracyMeasure** — precision, recall, F1, and structural AP (sAP)
+- **CoverageMeasure** — precision, recall and F1 by the length that lines share
 - **GroundTruthLoader** — load / save ground truth annotations (CSV)
 - **ImageAnalyzer** — image property analysis (contrast, noise, edges, range)
 - **DetectorProfile** — intuitive 4-slider parameter profiles for all 9 LSD detectors
 - **ParamOptimizer** — automated hyperparameter search (grid + random)
-- **AccuracyResult**, **EvalResult**, **SearchResult** — result containers
+- **AccuracyResult**, **CoverageResult**, **EvalResult**, **SearchResult** — result containers
 - **ParamRange** — search space definition helpers
 - **PrecisionOptimize** — headless line position optimizer (L-BFGS-B)
 - **PresetStore** — load/query optimized detector parameter presets (JSON)
 - **LineContinuityOptimizer** — unified geometry + gradient-assisted merge
+- **line_nfa_contrast**, **line_nfa_orientation** — significance of each line (number of false alarms)
 - **Enums**: `MergeType`, `OptimMetric`, `DetectorId`, `PrecisionSearchStrategy`, `PrecisionStopStrategy`, `InterpolationMode`, `ContinuityMergeType`
 
 Images are passed as NumPy arrays and automatically converted to/from
@@ -183,6 +185,69 @@ print(f"sAP = {sap:.3f}")
 | `false_positives` | int | Detected segments without match |
 | `false_negatives` | int | Ground truth segments without match |
 
+### On NumPy Arrays
+
+`AccuracyMeasure` (also named `AccuracyMeasure_f64`) measures arrays directly,
+with no object per line. `lines` holds the analyzer's `(m, 6)` rows `x1, y1,
+x2, y2, normal_x, normal_y`, `truth` holds `(n, 4)` rows `x1, y1, x2, y2`.
+
+```python
+result = measure.evaluate_rows(lines, truth)        # AccuracyResult
+sap = measure.structural_ap_rows(lines, truth)      # thresholds 5, 10, 15
+pairs = measure.match_rows(lines, truth)            # (k, 2) int32: line, truth
+```
+
+The array functions release Python's lock while they compare. Values that are
+not finite, a ground truth line without length and a line row without a normal
+raise `ValueError`.
+
+## Matching with Ground Truth
+
+Unlike `AccuracyMeasure`, every line that passes the set checks matches, as in
+the Line Analyzer's GT Inspector
+([values and checks](../README.md#matching-lines-with-ground-truth)).
+
+```python
+# None leaves a check out; the defaults are 1.5 px, 4 degrees and an error of 1.
+pairs, values = alg.match_ground_truth(truth, lines, max_distance=1.5,
+                                       max_angle=4.0, max_error=1.0,
+                                       max_matches=None)
+# pairs:  (k, 2) int32    truth and line indices
+# values: (k, 5) float64  error, angle_diff, length_diff, dist_start, dist_end
+
+one = alg.compare_to_truth(truth[0], lines[0])      # (5,), distances signed
+```
+
+The angle of a line is that of its normal. `error` is not a number if both ends
+of a line project onto the point where it crosses the truth line. More than
+`max_matches` matches raise `ValueError`.
+
+## CoverageMeasure
+
+Compares by length instead of by segment: precision is the share of the detected
+length that lies on ground truth, recall the share of the ground truth length that is
+detected. A line found in pieces counts for what the pieces cover. It needs ground
+truth that marks every line.
+
+```python
+measure = alg.CoverageMeasure(max_distance=2.0, max_angle=10.0)  # pixels, degrees
+result = measure.evaluate(detected, ground_truth)
+print(f"P={result.precision:.3f}  R={result.recall:.3f}  F1={result.f1:.3f}")
+print(f"{result.truth_covered:.0f} of {result.truth_length:.0f} px found")
+```
+
+A `ParamOptimizer` uses it after `optimizer.measure = alg.OptimMeasure.COVERAGE`.
+
+### CoverageResult
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `precision` | float | `detected_covered / detected_length` |
+| `recall` | float | `truth_covered / truth_length` |
+| `f1` | float | Harmonic mean of precision and recall |
+| `detected_length`, `detected_covered` | float | Length of the detected segments, and the part on ground truth, in pixels |
+| `truth_length`, `truth_covered` | float | Length of the ground truth, and the detected part, in pixels |
+
 ## GroundTruthLoader
 
 Load and save ground truth annotations in CSV format.
@@ -197,6 +262,20 @@ img002.png,0,0,200,200
 ```
 
 Segments are automatically grouped by image name.
+
+### Text of Unknown Origin
+
+`parse_ground_truth` reads a whole file from `bytes` or `str`, never from a path,
+strictly and [within bounds](../README.md#text-of-unknown-origin). It returns a
+dict of image name to an `(n, 4)` array, in the order of first appearance; a file
+of `x1,y1,x2,y2` lines has the one name `""`.
+
+```python
+images = alg.parse_ground_truth(data)               # ValueError names the line
+options = alg.NormalizedGroundTruth(image_width=16384, image_height=16384,
+                                    reduced_scale=16, offset=0.5)
+images = alg.parse_ground_truth(data, normalized=options, rows=image.shape[0])
+```
 
 ### Usage
 
@@ -273,14 +352,14 @@ values and adaptive scaling factors.
 | `gap_tolerance` | float | 0–100 | Suggested gap tolerance |
 | `min_length` | float | 0–100 | Suggested minimum length |
 | `precision` | float | 0–100 | Suggested precision level |
-| `contrast_factor` | float | 0.5–2.0 | Adaptive contrast scaling (>1 for low-contrast images) |
+| `contrast_factor` | float | 0.1–2.0 | Adaptive contrast scaling (<1 for low-contrast images) |
 | `noise_factor` | float | 0.5–2.0 | Adaptive noise scaling (>1 for noisy images) |
 
 Methods:
 
 | Method | Description |
 |--------|-------------|
-| `clamp()` | Clamp sliders to [0, 100] and factors to [0.5, 2.0] |
+| `clamp()` | Clamp sliders to [0, 100], the contrast factor to [0.1, 2.0] and the noise factor to [0.5, 2.0] |
 
 ## DetectorProfile
 
@@ -333,7 +412,7 @@ for p in params:
 | `gap_tolerance` | float | 0–100 | Gap tolerance (read/write) |
 | `min_length` | float | 0–100 | Minimum length (read/write) |
 | `precision` | float | 0–100 | Precision level (read/write) |
-| `contrast_factor` | float | 0.5–2.0 | Adaptive contrast factor (read/write) |
+| `contrast_factor` | float | 0.1–2.0 | Adaptive contrast factor (read/write) |
 | `noise_factor` | float | 0.5–2.0 | Adaptive noise factor (read/write) |
 
 ### Static Methods
@@ -586,7 +665,8 @@ result = optimizer.optimize(strategy, space, images, gt, detect_fn,
 | Field / Property | Type | Description |
 |------------------|------|-------------|
 | `params` | list[dict] | Parameter configuration (read-only) |
-| `accuracy` | AccuracyResult | Full accuracy metrics |
+| `accuracy` | AccuracyResult | Mean precision, recall and F1 of the chosen `measure` |
+| `mean_detections` | float | Mean number of detected segments per image |
 | `score` | float | Optimized metric value |
 
 ## Parameter Dict Convention
@@ -648,6 +728,28 @@ descs = opt.param_descriptions()  # dict of descriptions
 opt.set_params({"search_range_d": 3.0})  # ValueError for an unknown name
 ```
 
+### Quality Surface
+
+The mean magnitude the optimizer maximizes, on a grid around a line:
+
+```python
+opt = alg.PrecisionOptimize({"search_range_d": 2.0, "search_range_r": 3.0})
+values, value, shift, rotation, best = opt.surface(magnitude, segment, 41, 21)
+```
+
+`values` is a `float64` array of shape `(rotation_samples, shift_samples)`: the
+columns run over the shifts from `-search_range_d` to `search_range_d`, the rows
+over the rotations from `-search_range_r` to `search_range_r` (degrees), both
+ends included, and a cell of a line without a sample in the image is 0. `value`
+is the mean at the line, the middle of the grid for odd numbers of samples.
+`shift` (pixels), `rotation` (degrees) and `best` are what the optimizer finds
+from the line within the same ranges. Fewer than 2 samples, or a magnitude that
+is not `float32` or `int32`, raise a `ValueError`.
+
+`surface`, `optimize_line` and `optimize_all` release the Python interpreter
+lock while they work, so other threads keep running. Do not change the
+optimizer's parameters or the magnitude array from another thread meanwhile.
+
 ### Related Enums
 
 | Enum | Values | Description |
@@ -679,6 +781,11 @@ print(store.preset_names())    # ["fast", "balanced", "accurate"]
 print(store.detector_names())  # ["LsdCC", "LsdBurns", ...]
 print(store.has(alg.DetectorId.LSD_CC, "fast"))  # True
 score = store.score(alg.DetectorId.LSD_CC, "balanced")
+
+# Carry parameters over to a variant with another edge source: every number both
+# "balanced" presets name is multiplied by the ratio of the two
+params = alg.DetectorProfile(80, 50, 50, 50).to_params(alg.DetectorId.LSD_EL)
+params = store.carry_over(params, "LsdEL", "LsdEL SQ Odd")
 
 # Preset name constants
 alg.PresetStore.FAST       # "fast"
@@ -746,6 +853,27 @@ descs = lco.param_descriptions()
 | `ContinuityMergeType.STANDARD` | Keep the two furthest endpoints |
 | `ContinuityMergeType.AVG` | Average endpoint positions |
 
+## Line Significance
+
+Two functions give every line the value -log10(NFA): higher is more significant,
+and 0 means that one false alarm is expected. A line of fewer than two pixels
+gets -1.
+
+```python
+# Contrast: by the smallest gradient magnitude along the line
+values = alg.line_nfa_contrast(lines, magnitude)
+
+# Orientation: by how many gradients agree with the line's normal
+values = alg.line_nfa_orientation(lines, gx, gy, tau=22.5, p=0.125)
+
+kept = [line for line, value in zip(lines, values) if value >= 0]
+```
+
+`lines` are `LineSegment_f64`. The images have one channel of `uint8`, `int16`,
+`int32`, `float32` or `float64` values; an unusable image, parameter or line
+raises `ValueError`. A contrast value depends on all the lines given. See
+[Line significance](../README.md#line-significance-nfa) for the definitions.
+
 ## Type Suffixes
 
 Templated classes are available in double (default) and float variants:
@@ -758,6 +886,8 @@ Templated classes are available in double (default) and float variants:
 | `LineConnect_f32` | `LineConnect<float>` | f32 |
 | `AccuracyMeasure` | `AccuracyMeasure<double>` | f64 |
 | `AccuracyMeasure_f32` | `AccuracyMeasure<float>` | f32 |
+| `CoverageMeasure` | `CoverageMeasure<double>` | f64 |
+| `CoverageMeasure_f32` | `CoverageMeasure<float>` | f32 |
 | `LineContinuityOptimizer` | `LineContinuityOptimizer<double>` | f64 |
 | `LineContinuityOptimizer_f32` | `LineContinuityOptimizer<float>` | f32 |
 
@@ -770,7 +900,7 @@ Non-templated classes (`GroundTruthLoader`, `ParamOptimizer`, `PrecisionOptimize
 # Build the Python extension module
 bazel build //libs/algorithm/python:le_algorithm
 
-# Run Python tests (39 tests, 9 test classes)
+# Run Python tests
 bazel test //libs/algorithm/python:test_le_algorithm
 
 # Run with verbose output

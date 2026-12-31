@@ -24,7 +24,7 @@ struct ChainSettings {
   float low = 0.004F;          ///< @brief A pixel can be an edge where its relative magnitude is above this
   float high = 0.012F;         ///< @brief A chain is kept when one of its pixels is above this relative magnitude
   int min_pixels = 10;         ///< @brief The fewest pixels of a chain and of a segment, above 1
-  float error_distance = 2.F;  ///< @brief The distance in pixels above which a range is split, above 0
+  float error_distance = 2.F;  ///< @brief The distance in pixels above which a range is split, 0 or more
   int kernel_size = 3;         ///< @brief The taps of the Sobel kernel, 3, 5 or 7
   int max_gap = 0;             ///< @brief The most missing pixels over which two chains are joined, 0 to 32767
   bool corner_rule = false;    ///< @brief Whether chains are cut where they turn sharply, as with `CC_CORNER_RULE`
@@ -96,7 +96,7 @@ void link_chains(const ChainEdges& edges, int min_pixels, int max_gap, LineChain
 /// @param chains The range of every chain, or of every piece `cut_chains` makes of them.
 /// @param settings The fewest pixels of a range and the error distance.
 /// @return The ranges, in chain order and then by ascending begin; neighbors may share a point.
-/// @throws cv::Exception When `min_pixels` is below 2 or `error_distance` is not above 0.
+/// @throws cv::Exception When `min_pixels` is below 2 or `error_distance` is below 0.
 [[nodiscard]] std::vector<PointRange> split_chains(const std::vector<ChainPoint>& points,
                                                    const std::vector<PointRange>& chains,
                                                    const ChainSettings& settings);

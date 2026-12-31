@@ -3,12 +3,11 @@
 ///
 /// Comprehensive comparison of Line Segment Detection algorithms:
 /// - LsdCC: Connected component-based LSD
-/// - LsdCP: Control point-based LSD
+/// - LsdCP: Connected component LSD that links by patterns
 /// - LsdEL: Edge linking LSD
 /// - LsdEP: Edge pattern LSD
 /// - LsdBurns: Burns' algorithm
 /// - LsdFGIOI: Grompone's fast LSD (a contrario)
-/// - LsdHCV: Hierarchical chaining validation
 ///
 /// Reports timing and detected line count for each algorithm.
 ///
@@ -20,6 +19,7 @@
 #include <lsd/lsd_cp.hpp>
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <iostream>
@@ -87,8 +87,8 @@ void showData(const cv::Mat& src, const Entry<FT>& e) {
     // Vec2<FT> p1 = l.normalLineDist(0, l.centerPoint()), p2 = l.normalLineDist(10, l.centerPoint());
     // line(img, p1, p2, cv::Scalar(0, 0, 255));
   });
-  cv::imshow(e.name, img);
-  cv::waitKey(1);
+  showImage(e.name, img);
+  waitForKey(1);
 }
 
 int main(int argc, char** argv) {
@@ -134,8 +134,8 @@ int main(int argc, char** argv) {
     showData(src, entry);
   });
 
-  cv::imshow("quiver", quiver<short>(src, vlsd[0].lsd->imageData("gx"), vlsd[0].lsd->imageData("gy"), 2, 2, 2, 2, 10));
-  cv::waitKey();
+  showImage("quiver", quiver<short>(src, vlsd[0].lsd->imageData("gx"), vlsd[0].lsd->imageData("gy"), 2, 2, 2, 2, 10));
+  waitForKey();
 
   return 0;
 }

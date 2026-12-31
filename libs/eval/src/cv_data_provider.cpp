@@ -29,17 +29,16 @@ void FileCVDataProvider::parse(const fs::path& folder, bool recursive) {
 }
 
 bool FileCVDataProvider::get(CVData& data) {
-  if (pos_ >= files_.size()) return false;
-  fs::path file = files_[pos_++];
-  data.name = file.filename().generic_string();
-  data.src = cv::imread(file.generic_string());
+  while (pos_ < files_.size()) {
+    const fs::path& file = files_[pos_++];
+    data.name = file.filename().generic_string();
+    data.src = cv::imread(file.generic_string());
+    if (!data.src.empty()) return true;
 
-  if (data.src.empty()) {
+    // one unreadable file does not end the run
     std::cout << "Can not open " << file.generic_string() << std::endl;
-    return false;
   }
-
-  return true;
+  return false;
 }
 
 }  // namespace lsfm

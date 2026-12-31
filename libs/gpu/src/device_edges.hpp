@@ -76,7 +76,8 @@ class DeviceEdges {
   /// @param scale The bins per unit of magnitude, positive and finite.
   /// @param single_precision True to compute the bin in `float`, false in `double`.
   /// @param[in,out] bins The counts; the size says how many bins there are, at most `kMaxDeviceBins`.
-  virtual void histogram(double scale, bool single_precision, std::vector<std::size_t>& bins) = 0;
+  virtual void histogram(
+      double lower, double scale, bool single_precision, std::vector<std::size_t>& bins, std::vector<int>& tops) = 0;
 
   /// @brief The largest squared magnitude of the last image.
   /// @param border The width of the frame that is left out.

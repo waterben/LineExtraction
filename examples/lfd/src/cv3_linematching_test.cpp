@@ -26,6 +26,7 @@
 #  include <opencv2/line_descriptor.hpp>
 #  include <opencv2/line_descriptor/descriptor.hpp>
 #  include <opencv2/opencv.hpp>
+#  include <utility/show_image.hpp>
 #  include <utility/test_images.hpp>
 
 #  include <chrono>
@@ -63,8 +64,9 @@ int main(int argc, char** argv) {
   cv::Mat srcR = imread(filename2, IMREAD_GRAYSCALE);
 
   if (srcL.empty() || srcR.empty()) {
-    cout << "Can not open files" << endl;
-    return -1;
+    cout << "Can not open the stereo images. Pass a left and a right image, or download the Middlebury images"
+         << " with tools/scripts/setup_mdb_dataset.sh --resolution H" << endl;
+    return 1;
   }
 
   resize(srcL, srcL, Size(0, 0), 0.6, 0.6);
@@ -173,16 +175,16 @@ int main(int argc, char** argv) {
 
   cv::Mat lImage = srcL.clone();
   lImage = lsfm::drawLines<double>(srcL, leftLines);  //, visibleLineModel3dIDs, cv::Scalar(0, 0, 255), 2);
-  cv::imshow("camLeft", lImage);
+  showImage("camLeft", lImage);
 
   cv::Mat rImage = srcR.clone();
   rImage = lsfm::drawLines<double>(srcR, rightLines);  //, visibleLineModel3dIDs, cv::Scalar(0, 0, 255), 2);
-  cv::imshow("camRight", rImage);
+  showImage("camRight", rImage);
   /*
-      imshow("Detected matches, cv3 lbd matching", drawKeyLineMatches<MyFloat,DescriptorMatch<MyFloat>>(srcL, octave0_1,
-     srcR, octave0_2, lsd_matches)); imshow("Detected matches filtered2, cv3 lbd matching",
+      showImage("Detected matches, cv3 lbd matching", drawKeyLineMatches<MyFloat,DescriptorMatch<MyFloat>>(srcL,
+     octave0_1, srcR, octave0_2, lsd_matches)); showImage("Detected matches filtered2, cv3 lbd matching",
      drawKeyLineMatches<MyFloat,DescriptorMatch<MyFloat>>(srcL, octave0_1, srcR, octave0_2, filtered_matches2));
-      imshow("Detected matches removed_maches, cv3 lbd matching",
+      showImage("Detected matches removed_maches, cv3 lbd matching",
      drawKeyLineMatches<MyFloat,DescriptorMatch<MyFloat>>(srcL, octave0_1, srcR, octave0_2, removed_maches));
   */
 
@@ -210,7 +212,7 @@ int main(int argc, char** argv) {
       }
 
       /* show lines on image */
-  /*    imshow( "Lines left", output );
+  /*    showImage( "Lines left", output );
    */
   /* plot matches */
   /*    cv::Mat lsd_outImg;
@@ -220,9 +222,9 @@ int main(int argc, char** argv) {
       drawLineMatches( srcL, octave0_1, srcR, octave0_2, good_matches, lsd_outImg, Scalar::all( -1 ), Scalar::all( -1 ),
      lsd_mask, DrawLinesMatchesFlags::DEFAULT );
 
-      imshow( "LSD matches", lsd_outImg );
+      showImage( "LSD matches", lsd_outImg );
   */
-  waitKey();
+  waitForKey();
 
   return 0;
 }
