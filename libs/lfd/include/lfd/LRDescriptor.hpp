@@ -94,10 +94,11 @@ class FdcGenericLR : public Fdc<FT, GT, LRDescritpor<FT, Helper::dscSize>> {
 
   /// @brief Construct a left-right descriptor creator.
   /// @param data Input data map (images, gradients, etc.)
-  /// @param pos Position offset from line center (default: -1)
+  /// @param pos Offset of the first band from the line, to the left in one half and to the right in the other
+  ///        (default: 2). With 0 or less the two halves read rows on the same side or the same rows.
   /// @param stepDir Step direction for sampling (default: 1)
   /// @param lstep Length step for sampling (default: 1)
-  FdcGenericLR(const MatMap& data, FT pos = -1, FT stepDir = 1, FT lstep = 1)
+  FdcGenericLR(const MatMap& data, FT pos = 2, FT stepDir = 1, FT lstep = 1)
       : data_(), pos_(pos), stepDir_(stepDir), lstep_(lstep) {
     data_.resize(Helper::inputData().size());
     FdcGenericLR::setData(data);
@@ -109,7 +110,7 @@ class FdcGenericLR : public Fdc<FT, GT, LRDescritpor<FT, Helper::dscSize>> {
   /// @param stepDir Step direction for sampling
   /// @param lstep Length step for sampling
   /// @return Shared pointer to a new FdcGenericLR
-  static FdcPtr createFdc(const MatMap& data, FT pos = -1, FT stepDir = 1, FT lstep = 1) {
+  static FdcPtr createFdc(const MatMap& data, FT pos = 2, FT stepDir = 1, FT lstep = 1) {
     return FdcPtr(new FdcGenericLR<FT, GT, Helper>(data, pos, stepDir, lstep));
   }
 

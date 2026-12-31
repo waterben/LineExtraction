@@ -233,20 +233,21 @@ void bind_line_connect(py::module_& m, const std::string& suffix) {
   const std::string cls = "LineConnect" + suffix;
 
   py::class_<LC>(m, cls.c_str(),
-                 ("Connect nearby line segments using gradient magnitude" + suffix +
+                 ("Connect segments of one line using gradient magnitude" + suffix +
                   ".\n\n"
-                  "Finds pairs of nearby segment endpoints and connects them if\n"
-                  "the gradient response along the connecting path is strong enough.")
+                  "Connects two segments that lie on one line, whose nearest endpoints\n"
+                  "are close and have a strong gradient response between them.")
                      .c_str())
       .def(py::init<>(), "Construct with default parameters.")
-      .def(py::init<FT, FT, FT, FT>(), py::arg("max_radius") = FT(15), py::arg("accuracy") = FT(2),
-           py::arg("threshold") = FT(10), py::arg("max_angle") = FT(0),
+      .def(py::init<FT, FT, FT, FT, FT>(), py::arg("max_radius") = FT(15), py::arg("accuracy") = FT(2),
+           py::arg("threshold") = FT(10), py::arg("max_angle") = FT(0), py::arg("max_distance") = FT(1),
            "Construct with explicit parameters.\n\n"
            "Args:\n"
            "    max_radius: Maximum endpoint distance for connection candidates.\n"
            "    accuracy: Sampling step along the connecting path.\n"
            "    threshold: Minimum average gradient magnitude for connection.\n"
-           "    max_angle: Maximum angle difference in degrees (0 = disabled).")
+           "    max_angle: Maximum angle difference in degrees (0 = disabled).\n"
+           "    max_distance: Largest distance of an endpoint from the joined line.")
       .def(
           "connect_lines",
           [](const LC& self, const std::vector<LST>& input, const cv::Mat& magnitude) {

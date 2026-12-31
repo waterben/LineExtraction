@@ -129,10 +129,11 @@ The mean does not gain from more bands, so the default of 9 stays.
 ### Left-right and Generic Descriptors
 
 `FdcGeneric` and `FdcGenericLR` with their three readers, beside `FdcLBD`, on the same
-50 pairs (measured 2026-12-29, any machine). `LsdCC` detects the segments, two segments
+50 pairs (measured 2026-12-30, any machine). `LsdCC` detects the segments, two segments
 that are each other's closest are a match, and a match is right if both show the same
 line under the true homography (within 4 px and 8°). This rule is stricter than the one
-of the tables above, and there is no ratio test, so the figures of LBD differ.
+of the tables above, and there is no ratio test, so the figures of LBD differ. `pos` is
+the offset of the first band from the line.
 
 | Descriptor | Matches | Right | Precision | 30 best right | Found of the findable |
 |---|---:|---:|---:|---:|---:|
@@ -140,17 +141,26 @@ of the tables above, and there is no ratio test, so the figures of LBD differ.
 | Generic, image | 362 | 6 | 1.7 % | 1.5 % | 1.4 % |
 | Generic, gradient | 297 | 19 | 6.9 % | 5.0 % | 4.7 % |
 | Generic, gradient and image | 277 | 27 | 9.6 % | 5.2 % | 6.4 % |
-| Left-right, image | 362 | 6 | 1.7 % | 1.5 % | 1.4 % |
-| Left-right, gradient | 297 | 19 | 6.9 % | 5.0 % | 4.7 % |
-| Left-right, gradient and image | 277 | 27 | 9.6 % | 5.2 % | 6.4 % |
+| Left-right, image, pos -1 | 362 | 6 | 1.7 % | 1.5 % | 1.4 % |
+| Left-right, gradient, pos -1 | 297 | 19 | 6.9 % | 5.0 % | 4.7 % |
+| Left-right, gradient and image, pos -1 | 277 | 27 | 9.6 % | 5.2 % | 6.4 % |
+| Left-right, image, pos 1 | 319 | 18 | 5.9 % | 3.9 % | 4.4 % |
+| Left-right, gradient, pos 1 | 259 | 60 | 22.2 % | 15.9 % | 14.3 % |
+| Left-right, gradient and image, pos 1 | 254 | 64 | 23.0 % | 12.1 % | 14.9 % |
 | Left-right, image, pos 2 | 316 | 21 | 6.8 % | 5.1 % | 5.0 % |
 | Left-right, gradient, pos 2 | 253 | 73 | 27.0 % | 21.5 % | 17.1 % |
 | Left-right, gradient and image, pos 2 | 252 | 80 | 28.4 % | 18.1 % | 18.3 % |
+| Left-right, image, pos 3 | 308 | 21 | 7.0 % | 5.1 % | 4.9 % |
+| Left-right, gradient, pos 3 | 252 | 76 | 28.9 % | 23.0 % | 18.0 % |
+| Left-right, gradient and image, pos 3 | 250 | 83 | 29.9 % | 21.6 % | 19.2 % |
 
-- LBD finds 39.5 % of the lines that can be found. The best of the others finds 18.3 %.
-- With the constructors' default offset `pos` of -1, a left-right descriptor reads the
-  same two rows of pixels for its left and its right half, and ranks the matches as the
-  generic one does. With `pos` 2 the halves lie on the two sides of the line.
+- LBD finds 39.5 % of the lines that can be found. The best of the others finds 19.2 %.
+- With an offset `pos` of -1, a left-right descriptor reads the same two rows of pixels
+  for its left and its right half, and ranks the matches as the generic one does. This
+  was the default of `FdcGenericLR` until 2026-12-30.
+- With the default of 2 the halves lie on the two sides of the line: with the gradient and
+  the image it finds 18.3 % instead of 6.4 %. An offset of 1 finds less, and 3 finds
+  1 point more. The default is the one `createGenericLRFdc` already passed.
 - The helper that reads the image alone tells few lines apart. With the gradient, a
   left-right descriptor with `pos` 2 finds about four times as many as a generic one.
 

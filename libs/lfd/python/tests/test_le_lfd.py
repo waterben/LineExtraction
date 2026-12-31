@@ -20,6 +20,7 @@ import warnings
 import numpy as np
 import pytest
 
+import le_geometry
 import le_lfd
 import le_lsd
 
@@ -324,6 +325,49 @@ class TestFdcGenericLR:
         mat = creator.create_mat(segments)
         assert isinstance(mat, np.ndarray)
         assert mat.shape[0] == len(segments)
+
+
+class TestArrayTypes:
+    """The creators convert an array of another type than the one they read."""
+
+    def test_int16_gradients_and_uint8_image_give_the_float_descriptors(
+        self, square_image_u8: np.ndarray
+    ) -> None:
+        segments, gx, gy = _detect_and_get_gradients(square_image_u8)
+        gx16, gy16 = (np.rint(g * 255).astype(np.int16) for g in (gx, gy))
+        floats = {
+            "gx": gx16.astype(np.float32),
+            "gy": gy16.astype(np.float32),
+            "img": square_image_u8.astype(np.float32),
+        }
+        integers = {"gx": gx16, "gy": gy16, "img": square_image_u8}
+
+        lbd = le_lfd.FdcLBD(floats["gx"], floats["gy"]).create_mat(segments)
+        np.testing.assert_array_equal(
+            le_lfd.FdcLBD(gx16, gy16).create_mat(segments), lbd
+        )
+        doubles = [
+            le_geometry.LineSegment_f64.from_endpoints(*s.start_point(), *s.end_point())
+            for s in segments
+        ]
+        np.testing.assert_array_equal(
+            le_lfd.FdcLBD_f64(gx16, gy16).create_mat(doubles),
+            le_lfd.FdcLBD_f64(
+                gx16.astype(np.float64), gy16.astype(np.float64)
+            ).create_mat(doubles),
+        )
+        lr = le_lfd.FdcGenericLR(floats).create_mat(segments)
+        np.testing.assert_array_equal(
+            le_lfd.FdcGenericLR(integers).create_mat(segments), lr
+        )
+        creator = le_lfd.FdcGenericLR(floats)
+        creator.set_data(integers)
+        np.testing.assert_array_equal(creator.create_mat(segments), lr)
+
+    def test_an_array_with_three_channels_is_refused(self) -> None:
+        colour = np.zeros((10, 10, 3), dtype=np.float32)
+        with pytest.raises(ValueError, match="one channel"):
+            le_lfd.FdcLBD(colour, colour)
 
 
 # ============================================================================

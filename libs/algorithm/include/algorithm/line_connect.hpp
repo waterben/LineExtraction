@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file line_connect.hpp
-/// @brief Connect nearby line segments using gradient magnitude.
+/// @brief Connect segments of one line across a gap, using gradient magnitude.
 
 #pragma once
 
@@ -15,16 +15,19 @@
 #include <utility/value_manager.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
 namespace lsfm {
 
-/// @brief Connects nearby line segments using gradient magnitude evidence.
+/// @brief Connects segments of one line using gradient magnitude evidence.
 ///
-/// Given a list of line segments and a gradient magnitude image, finds
-/// pairs of nearby segment endpoints and connects them if the gradient
-/// response along the connecting path is strong enough.
+/// Two segments are connected if they lie on one line, their nearest endpoints
+/// are close, and the gradient response between these endpoints is strong enough.
+/// They lie on one line if all four endpoints are within `max_distance` of the
+/// straight line between the two that are farthest apart. That segment replaces
+/// them, running the way of the longer one.
 ///
 /// @tparam FT Floating-point type (float or double).
 template <class FT>
@@ -34,7 +37,9 @@ class LineConnect : public ValueManager {
   using LineSegmentVector = std::vector<LineSegmentType>;
 
   /// @brief Construct with default parameters.
-  LineConnect() : ValueManager(), max_radius_(15), accuracy_(2), threshold_(10), max_angle_(0) { init(); }
+  LineConnect() : ValueManager(), max_radius_(15), accuracy_(2), threshold_(10), max_angle_(0), max_distance_(1) {
+    init();
+  }
 
   /// @brief Construct with explicit parameters.
   /// @param max_radius Maximum distance between endpoints to consider connection.
@@ -42,8 +47,14 @@ class LineConnect : public ValueManager {
   /// @param threshold Minimum average gradient magnitude along the connection.
   /// @param max_angle Maximum angle difference in degrees between two segments
   ///        to consider connection. 0 disables the check (default).
-  LineConnect(FT max_radius, FT accuracy, FT threshold, FT max_angle = 0)
-      : ValueManager(), max_radius_(max_radius), accuracy_(accuracy), threshold_(threshold), max_angle_(max_angle) {
+  /// @param max_distance Largest distance of an endpoint from the joined line.
+  LineConnect(FT max_radius, FT accuracy, FT threshold, FT max_angle = 0, FT max_distance = 1)
+      : ValueManager(),
+        max_radius_(max_radius),
+        accuracy_(accuracy),
+        threshold_(threshold),
+        max_angle_(max_angle),
+        max_distance_(max_distance) {
     init();
   }
 
@@ -76,22 +87,22 @@ class LineConnect : public ValueManager {
 
         FT best_score = static_cast<FT>(0);
         std::size_t best_j = 0;
-        int best_config = 0;  // Which endpoints to join
+        LineSegmentType best_joined;
 
         for (std::size_t j = i + 1; j < working.size(); ++j) {
           if (used[j]) continue;
 
-          int config = 0;
-          FT score = evaluate_connection(working[i], working[j], magnitude, config);
+          LineSegmentType joined;
+          const FT score = evaluate_connection(working[i], working[j], magnitude, joined);
           if (score > best_score) {
             best_score = score;
             best_j = j;
-            best_config = config;
+            best_joined = joined;
           }
         }
 
         if (best_score > threshold_) {
-          working[i] = join_segments(working[i], working[best_j], best_config);
+          working[i] = best_joined;
           used[best_j] = true;
           connected_any = true;
         }
@@ -131,10 +142,11 @@ class LineConnect : public ValueManager {
   }
 
  private:
-  FT max_radius_;  ///< Maximum endpoint distance for connection candidates.
-  FT accuracy_;    ///< Sampling step along the connecting path.
-  FT threshold_;   ///< Minimum average gradient magnitude for connection.
-  FT max_angle_;   ///< Maximum angle difference in degrees (0 = disabled).
+  FT max_radius_;    ///< Maximum endpoint distance for connection candidates.
+  FT accuracy_;      ///< Sampling step along the connecting path.
+  FT threshold_;     ///< Minimum average gradient magnitude for connection.
+  FT max_angle_;     ///< Maximum angle difference in degrees (0 = disabled).
+  FT max_distance_;  ///< Maximum distance of an endpoint from the joined line.
 
   /// @brief Register parameters with ValueManager.
   void init() {
@@ -166,23 +178,26 @@ class LineConnect : public ValueManager {
           return Value(static_cast<double>(max_angle_));
         },
         "Maximum angle difference in degrees (0 = disabled)");
+    this->add(
+        "max_distance",
+        [this](const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) max_distance_ = static_cast<FT>(static_cast<double>(v));
+          return Value(static_cast<double>(max_distance_));
+        },
+        "Maximum distance of an endpoint from the joined line");
   }
 
-  /// @brief Evaluate the gradient response along a potential connection.
-  ///
-  /// Tests all four endpoint combinations (start-start, start-end,
-  /// end-start, end-end) and returns the best average gradient magnitude
-  /// along the connecting path. Sets `config` to indicate which
-  /// configuration was best.
+  /// @brief Evaluate a potential connection of two segments.
   /// @param a First segment.
   /// @param b Second segment.
   /// @param magnitude Gradient magnitude image.
-  /// @param[out] config Best endpoint configuration (0-3).
-  /// @return Best average gradient response, or 0 if distance exceeds max_radius.
+  /// @param[out] joined The segment that replaces both, set if the score is above 0.
+  /// @return Average gradient magnitude between the nearest endpoints, or 0 if the
+  ///         two do not lie on one line or are too far apart.
   FT evaluate_connection(const LineSegmentType& a,
                          const LineSegmentType& b,
                          const cv::Mat& magnitude,
-                         int& config) const {
+                         LineSegmentType& joined) const {
     using point_type = typename LineSegmentType::point_type;
 
     // Angle check: reject pairs whose directions differ too much.
@@ -202,32 +217,65 @@ class LineConnect : public ValueManager {
       if (angle_deg > max_angle_) return static_cast<FT>(0);
     }
 
-    struct PointPair {
-      point_type first;
-      point_type second;
-    };
-    std::array<PointPair, 4> configs = {{{a.endPoint(), b.startPoint()},
-                                         {a.endPoint(), b.endPoint()},
-                                         {a.startPoint(), b.startPoint()},
-                                         {a.startPoint(), b.endPoint()}}};
-
-    FT best = 0;
-    config = 0;
-
-    for (int c = 0; c < 4; ++c) {
-      const auto& pp = configs[static_cast<std::size_t>(c)];
-      FT dx = getX(pp.second) - getX(pp.first);
-      FT dy = getY(pp.second) - getY(pp.first);
-      FT dist = std::sqrt(dx * dx + dy * dy);
-      if (dist > max_radius_ || dist < static_cast<FT>(1e-6)) continue;
-
-      FT score = sample_path(pp.first, pp.second, magnitude, dist);
-      if (score > best) {
-        best = score;
-        config = c;
+    // The path to test runs between the nearest endpoints of the two.
+    const std::array<point_type, 2> ends_a = {a.startPoint(), a.endPoint()};
+    const std::array<point_type, 2> ends_b = {b.startPoint(), b.endPoint()};
+    point_type from = ends_a[0], to = ends_b[0];
+    FT gap = distance(from, to);
+    for (const auto& p : ends_a) {
+      for (const auto& q : ends_b) {
+        const FT d = distance(p, q);
+        if (d < gap) {
+          gap = d;
+          from = p;
+          to = q;
+        }
       }
     }
-    return best;
+    if (gap > max_radius_) return static_cast<FT>(0);
+
+    // The joined segment runs between the two endpoints that are farthest apart.
+    const std::array<point_type, 4> ends = {ends_a[0], ends_a[1], ends_b[0], ends_b[1]};
+    std::size_t first = 0, last = 1;
+    FT length = 0;
+    for (std::size_t i = 0; i < ends.size(); ++i) {
+      for (std::size_t j = i + 1; j < ends.size(); ++j) {
+        const FT d = distance(ends[i], ends[j]);
+        if (d > length) {
+          length = d;
+          first = i;
+          last = j;
+        }
+      }
+    }
+    if (length <= 0) return static_cast<FT>(0);
+
+    // Both lie on one line if every endpoint is close to it.
+    const FT dx = (getX(ends[last]) - getX(ends[first])) / length;
+    const FT dy = (getY(ends[last]) - getY(ends[first])) / length;
+    for (const auto& p : ends) {
+      const FT off = std::abs((getX(p) - getX(ends[first])) * dy - (getY(p) - getY(ends[first])) * dx);
+      if (off > max_distance_) return static_cast<FT>(0);
+    }
+
+    // Run the way of the longer segment, whose direction is the better known one.
+    const LineSegmentType& longer = distance(ends_a[0], ends_a[1]) < distance(ends_b[0], ends_b[1]) ? b : a;
+    const bool against = (getX(longer.endPoint()) - getX(longer.startPoint())) * dx +
+                             (getY(longer.endPoint()) - getY(longer.startPoint())) * dy <
+                         0;
+    joined = against ? LineSegmentType(ends[last], ends[first]) : LineSegmentType(ends[first], ends[last]);
+
+    return sample_path(from, to, magnitude, gap);
+  }
+
+  /// @brief Distance between two points.
+  /// @param p First point.
+  /// @param q Second point.
+  /// @return Euclidean distance.
+  static FT distance(const typename LineSegmentType::point_type& p, const typename LineSegmentType::point_type& q) {
+    // not std::hypot, which is slow and here needs no guard against overflow
+    const FT dx = getX(q) - getX(p), dy = getY(q) - getY(p);
+    return std::sqrt(dx * dx + dy * dy);
   }
 
   /// @brief Sample gradient magnitude along a straight path between two points.
@@ -279,26 +327,6 @@ class LineConnect : public ValueManager {
       }
     }
     return valid > 0 ? sum / static_cast<FT>(valid) : static_cast<FT>(0);
-  }
-
-  /// @brief Join two segments at their best endpoint configuration.
-  /// @param a First segment.
-  /// @param b Second segment.
-  /// @param config Endpoint join configuration (0-3).
-  /// @return New segment spanning from one far endpoint to the other.
-  static LineSegmentType join_segments(const LineSegmentType& a, const LineSegmentType& b, int config) {
-    switch (config) {
-      case 0:  // a.end -> b.start: a.start to b.end
-        return LineSegmentType(a.startPoint(), b.endPoint());
-      case 1:  // a.end -> b.end: a.start to b.start
-        return LineSegmentType(a.startPoint(), b.startPoint());
-      case 2:  // a.start -> b.start: a.end to b.end
-        return LineSegmentType(a.endPoint(), b.endPoint());
-      case 3:  // a.start -> b.end: a.end to b.start
-        return LineSegmentType(a.endPoint(), b.startPoint());
-      default:
-        return a;
-    }
   }
 };
 

@@ -66,6 +66,11 @@ Benchmarks use these image datasets (auto-downloaded by Bazel):
 | MDB-H | `//resources/datasets:mdb_h` | Middlebury half resolution |
 | MDB-F | `//resources/datasets:mdb_f` | Middlebury full resolution |
 
+A result names an image by its file name. One in a subfolder, such as a Middlebury
+scene's `im0.png`, is named by its data set and path: `MDB-Q_Adirondack_im0.png`.
+`tools/scripts/prepare_mdb_benchmark.sh` keeps the left images of the scenes that are
+measured.
+
 ## GPU Support
 
 The GPU benchmarks (gpuConv, gpuFFT) run in a build with CUDA, which needs a

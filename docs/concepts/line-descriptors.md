@@ -32,7 +32,7 @@ number of different bits.
 **Left-right** (`LRDescriptor.hpp`) describes both sides of a segment on their own, and
 multiplies the two distances. At the outline of an object the background changes with the
 view, and the other side still fits. Its creator `FdcGenericLR` takes the offset `pos` of
-the first band from the line, and only a positive one, such as 2, puts the two halves on
+the first band from the line, 2 px by default. Only a positive one puts the two halves on
 the two sides.
 
 **Generic** (`FdcGeneric`) samples bands of what a helper reads, the image or its gradient.
@@ -51,10 +51,6 @@ How to call them is in the [library's README](../../libs/lfd/README.md#feature-d
   binary form in one sequence of ten.
 - The left-right and the generic descriptors find far fewer lines again than LBD
   ([measured](../results/line-descriptors.md#left-right-and-generic-descriptors)).
-- With the default `pos` of -1 both halves of a left-right descriptor read the same rows,
-  so it ranks matches as the generic one does.
-- The Python creators read their gradients as `float32` (`_f64`: `float64`) and do not
-  check the type. An `int16` array gives a wrong descriptor, without an error.
 
 ## Since the thesis
 

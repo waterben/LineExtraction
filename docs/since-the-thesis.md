@@ -132,6 +132,11 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
   ([104](https://github.com/waterben/LineExtraction/pull/104)).
 - **`RotateOperator`** turns its image. It left the image as it was, also in the
   release ([tables of the thesis](results/thesis-tables.md)).
+- **`LineConnect`** joins only segments that lie on one line, and the new segment spans
+  their farthest end points. It joined any two with close ends, at a corner too
+  ([line joining](results/line-joining.md)).
+- **`FdcGenericLR`** has an offset `pos` of 2 by default. With -1 both of its halves read
+  the same rows ([descriptors](results/line-descriptors.md#left-right-and-generic-descriptors)).
 - **Interpolation outside the image** takes the value of the border instead of
   extrapolating. Rounding to the nearest pixel, which LBD uses, always did
   ([104](https://github.com/waterben/LineExtraction/pull/104)).

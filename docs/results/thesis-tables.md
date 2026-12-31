@@ -48,9 +48,19 @@ does not come from a change of the library since the release submitted with the
 thesis: that release's Canny program and headers, tag
 `pre-release-0.1.0-submission-2025-08-05`, built with today's OpenCV, give today's
 twelve values to the last digit. The train, test and validation parts of BSDS500,
-and train with validation, do not give the thesis' values either. The thesis' table
-was probably made with an older build, which was not reproduced. The RCMG program
-was not checked this way. It is in the [backlog](../internal/backlog.md).
+and train with validation, do not give the thesis' values either.
+
+The color morphological gradient was checked on 2026-12-30 with the release's
+`rcmg.hpp` in today's program. Its values are within 0.45 points of today's and 0.3 to
+1.8 points below the thesis', so the gradient as released does not give the thesis'
+values either.
+
+The programs make the gray image with `COLOR_RGB2GRAY` from a BGR image, which swaps
+the weights of red and blue, as the release did. With the right order, with the gain
+averaged per image instead of over all pixels, or on the Middlebury images instead of
+BSDS500, the Canny program does not give the thesis' values either. The thesis' tables
+were probably made with an older build or other images, which were not reproduced. It is
+in the [backlog](../internal/backlog.md).
 
 ## How to reproduce
 
@@ -61,6 +71,11 @@ bazel run -c opt //evaluation/thesis:eval_spe_precision
 bazel run -c opt //evaluation/thesis:eval_gradient_orientation
 bazel run -c opt //evaluation/thesis:eval_color_test_sobel
 bazel run -c opt //evaluation/thesis:eval_color_test_rcmg
+# the color gradient as it was in the thesis release
+git show pre-release-0.1.0-submission-2025-08-05:include/imgproc/rcmg.hpp \
+  > libs/imgproc/include/imgproc/rcmg.hpp
+bazel run -c opt //evaluation/thesis:eval_color_test_rcmg
+git checkout libs/imgproc/include/imgproc/rcmg.hpp
 for name in eval_phase_dc eval_image_denoise eval_gradient_noise eval_gradient_profiling; do
   bazel run -c opt //evaluation/thesis:$name -- "$PWD/resources/datasets/MDB/MiddEval3-Q"
 done

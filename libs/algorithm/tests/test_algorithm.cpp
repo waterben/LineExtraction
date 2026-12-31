@@ -158,6 +158,65 @@ TEST(LineConnectTest, SingleSegment) {
   ASSERT_EQ(output.size(), 1u);
 }
 
+namespace {
+
+/// @brief Run LineConnect with its defaults over two segments on a picture of strong gradient everywhere.
+std::vector<LineSegment2d> connectTwo(const LineSegment2d& a, const LineSegment2d& b) {
+  const LineConnect<double> connector;
+  const cv::Mat mag(100, 100, CV_32F, cv::Scalar(100));
+  std::vector<LineSegment2d> output;
+  connector.connect_lines({a, b}, output, mag);
+  return output;
+}
+
+void expectSegment(const LineSegment2d& line, const cv::Point2d& start, const cv::Point2d& end) {
+  EXPECT_NEAR(getX(line.startPoint()), start.x, 1e-9);
+  EXPECT_NEAR(getY(line.startPoint()), start.y, 1e-9);
+  EXPECT_NEAR(getX(line.endPoint()), end.x, 1e-9);
+  EXPECT_NEAR(getY(line.endPoint()), end.y, 1e-9);
+}
+
+}  // namespace
+
+TEST(LineConnectTest, JoinsAGapOnOneLine) {
+  const auto output =
+      connectTwo({cv::Point2d(10, 10), cv::Point2d(30, 10)}, {cv::Point2d(36, 10), cv::Point2d(50, 10)});
+  ASSERT_EQ(output.size(), 1u);
+  expectSegment(output[0], {10, 10}, {50, 10});
+}
+
+TEST(LineConnectTest, KeepsTheDirectionOfTheLongerSegment) {
+  const auto output =
+      connectTwo({cv::Point2d(36, 10), cv::Point2d(42, 10)}, {cv::Point2d(30, 10), cv::Point2d(10, 10)});
+  ASSERT_EQ(output.size(), 1u);
+  expectSegment(output[0], {42, 10}, {10, 10});
+}
+
+TEST(LineConnectTest, KeepsBothLengthsOfOverlappingSegments) {
+  const auto output =
+      connectTwo({cv::Point2d(10, 10), cv::Point2d(30, 10)}, {cv::Point2d(26, 10), cv::Point2d(50, 10)});
+  ASSERT_EQ(output.size(), 1u);
+  expectSegment(output[0], {10, 10}, {50, 10});
+}
+
+TEST(LineConnectTest, LeavesACorner) {
+  const auto output =
+      connectTwo({cv::Point2d(10, 10), cv::Point2d(40, 10)}, {cv::Point2d(42, 12), cv::Point2d(42, 40)});
+  EXPECT_EQ(output.size(), 2u);
+}
+
+TEST(LineConnectTest, LeavesParallelLinesBesideEachOther) {
+  const auto output =
+      connectTwo({cv::Point2d(10, 10), cv::Point2d(30, 10)}, {cv::Point2d(34, 18), cv::Point2d(54, 18)});
+  EXPECT_EQ(output.size(), 2u);
+}
+
+TEST(LineConnectTest, LeavesAGapWiderThanMaxRadius) {
+  const auto output =
+      connectTwo({cv::Point2d(10, 10), cv::Point2d(30, 10)}, {cv::Point2d(60, 10), cv::Point2d(80, 10)});
+  EXPECT_EQ(output.size(), 2u);
+}
+
 TEST(LineConnectTest, ValueManagerIntegration) {
   LineConnect<double> connector;
   auto vals = connector.values();

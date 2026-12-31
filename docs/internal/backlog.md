@@ -5,10 +5,11 @@ executes it and is ticked off (removed) in that same change.
 
 ## Detectors
 
-- **Largest-value loops may not be vectorized.** With `-fno-finite-math-only`,
-  GCC leaves a loop that takes the largest or smallest of many floating-point
-  values scalar ([Build Modes](../BAZEL.md#build-modes)). Find such loops in
-  `libs/` and time them.
+- **Math calls in loops are scalar in the release build.** With
+  `-fno-finite-math-only`, GCC does not use libmvec for `atan2`, `sin` and `cos`, which
+  costs `Polar` a factor of 5 to 18 ([report](../results/finite-math.md)). Declare the
+  vector forms for these loops, or compute the phase another way, and say how results
+  change.
 - **Edge drawing forgets a second strong neighbor.** When `EsdDrawing` and
   the edge linking and pattern detectors turn to one side of an edge, they mean to keep the pixel on the
   other side as a new start if it is stronger than the one straight ahead
@@ -31,19 +32,9 @@ values before and after. Figures come from data anyone can get.
 ### Defects found while measuring
 
 - **Color edges add less than in the thesis.** The information gain of color over
-  gray edges is 0.3 to 2.1 points lower, and no change since the thesis release
-  explains it for Canny ([measured](../results/thesis-tables.md)).
-- **`eval_performance` names its rows by file name.** The Middlebury images are all
-  called `im0.png` and overwrite each other's values, so
-  `tools/scripts/prepare_mdb_benchmark.sh` renames the downloaded copies.
-- **`FdcGenericLR` with its default offset.** `pos` is -1, so the left and the right half
-  read the same two rows. `createGenericLRFdc` passes 2.
-- **Gradient types in Python.** `FdcLBD` and `FdcGenericLR` take an array of another type
-  than their own and read it as theirs, without an error.
-- **`LineConnect`.** It joins two lines that do not lie on one line, and returns the line
-  between their far ends
-  ([measured](../results/line-joining.md)).
-
+  gray edges is 0.3 to 2.1 points lower. Neither gradient as it was in the thesis release
+  gives the thesis' values, so it takes the build or the images the thesis used to tell
+  why ([measured](../results/thesis-tables.md)).
 ## Line Analyzer migration
 
 After the web Line Analyzer release, adapt both apps during the transition so the
