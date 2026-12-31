@@ -559,7 +559,7 @@ class FastNlMeansOperator : public ImageOperator {
   /// @brief Denoise the image with non-local means.
   /// @param[in,out] img Image to denoise.
   virtual void apply(cv::Mat& img) {
-    if (img.depth() == 3)
+    if (img.channels() == 3)
       cv::fastNlMeansDenoisingColored(img, img, h_, h_, tmpWinSize_, searchWinSize_);
     else
       cv::fastNlMeansDenoising(img, img, h_, tmpWinSize_, searchWinSize_);
