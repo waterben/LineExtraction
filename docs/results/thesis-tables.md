@@ -55,12 +55,21 @@ The color morphological gradient was checked on 2026-12-30 with the release's
 1.8 points below the thesis', so the gradient as released does not give the thesis'
 values either.
 
+Neither does the oldest code in the repository. The two programs as committed in January
+2019 (`91fc04ae`), with the headers of that commit, were built against today's OpenCV on
+2026-12-31. The Canny program gives today's twelve values to the last digit. The color
+morphological gradient gives values within 0.4 points of today's and 0.3 to 1.7 points
+below the thesis'
+([tables](../../evaluation/thesis/tables/first-version/color_test_rcmg.csv)). Those
+programs read the images of one folder, `images/BSDS500`, without its subfolders; which
+images it held is not recorded.
+
 The programs make the gray image with `COLOR_RGB2GRAY` from a BGR image, which swaps
 the weights of red and blue, as the release did. With the right order, with the gain
 averaged per image instead of over all pixels, or on the Middlebury images instead of
 BSDS500, the Canny program does not give the thesis' values either. The thesis' tables
-were probably made with an older build or other images, which were not reproduced. It is
-in the [backlog](../internal/backlog.md).
+were probably made with other images or with code older than the repository, neither of
+which was reproduced. It is in the [backlog](../internal/backlog.md).
 
 ## How to reproduce
 
@@ -76,6 +85,8 @@ git show pre-release-0.1.0-submission-2025-08-05:include/imgproc/rcmg.hpp \
   > libs/imgproc/include/imgproc/rcmg.hpp
 bazel run -c opt //evaluation/thesis:eval_color_test_rcmg
 git checkout libs/imgproc/include/imgproc/rcmg.hpp
+# the color tests as first committed, on all 500 images of BSDS500
+./tools/scripts/color_test_first_version.sh
 for name in eval_phase_dc eval_image_denoise eval_gradient_noise eval_gradient_profiling; do
   bazel run -c opt //evaluation/thesis:$name -- "$PWD/resources/datasets/MDB/MiddEval3-Q"
 done

@@ -73,3 +73,68 @@ TEST(ValueManagerTest, IndexBehindTheLastParameterHasNoValue) {
   EXPECT_EQ(vm.value("alpha").get<int>(), 0);
   EXPECT_FALSE(vm.value("beta").get<bool>());
 }
+
+namespace {
+
+/// @brief One setting of its own, registered by member function.
+struct Inner : public lsfm::ValueManager {
+  int size{1};
+  Inner() { this->add("inner_size", &Inner::valueSize); }
+  lsfm::Value valueSize(const lsfm::Value& v = lsfm::Value::NAV()) {
+    if (v.type()) size = v.getInt();
+    return size;
+  }
+};
+
+/// @brief A setting of its own and those of a member, as the detectors register them.
+struct Outer : public lsfm::ValueManager {
+  Inner inner{};
+  int count{2};
+  Outer() {
+    this->addMember(&Outer::inner);
+    this->add("count", &Outer::valueCount);
+  }
+  lsfm::Value valueCount(const lsfm::Value& v = lsfm::Value::NAV()) {
+    if (v.type()) count = v.getInt();
+    return count;
+  }
+};
+
+/// @brief Set both settings of target and expect source to keep its values.
+void expectOwnSettings(Outer& target, const Outer& source) {
+  target.value("count", lsfm::Value(20));
+  target.value("inner_size", lsfm::Value(10));
+  EXPECT_EQ(target.count, 20);
+  EXPECT_EQ(target.inner.size, 10);
+  EXPECT_EQ(target.value("count").getInt(), 20);
+  EXPECT_EQ(target.value("inner_size").getInt(), 10);
+  EXPECT_EQ(source.count, 2);
+  EXPECT_EQ(source.inner.size, 1);
+}
+
+}  // namespace
+
+TEST(ValueManagerCopyTest, ACopySetsItsOwnValues) {
+  Outer source;
+  Outer copy(source);
+  expectOwnSettings(copy, source);
+}
+
+TEST(ValueManagerCopyTest, AMovedObjectSetsItsOwnValues) {
+  auto source = std::make_unique<Outer>();
+  Outer moved(std::move(*source));
+  source.reset();
+  moved.value("inner_size", lsfm::Value(10));
+  EXPECT_EQ(moved.inner.size, 10);
+}
+
+TEST(ValueManagerCopyTest, AnAssignedObjectSetsItsOwnValues) {
+  Outer source;
+  Outer copied;
+  copied = source;
+  expectOwnSettings(copied, source);
+
+  Outer moved;
+  moved = Outer();
+  expectOwnSettings(moved, source);
+}

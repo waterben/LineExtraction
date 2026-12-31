@@ -56,16 +56,12 @@ class LsdFGioi : public LsdBase<FT, LPT> {
 
   /// @brief Initialize the detector and register all parameters.
   void init() {
-    this->add("quant_error", std::bind(&LsdFGioi<FT, LPT>::valueQuantError, this, std::placeholders::_1),
-              "Quantization error (Bound to the gradient norm).");
-    this->add("angle_th", std::bind(&LsdFGioi<FT, LPT>::valueAngleThreshold, this, std::placeholders::_1),
-              "Gradient angle tolerance.");
-    this->add("log_eps", std::bind(&LsdFGioi<FT, LPT>::valueLogEps, this, std::placeholders::_1),
-              "NFA Epsilon (logarithmic).");
-    this->add("density_th", std::bind(&LsdFGioi<FT, LPT>::valueDensityThreshold, this, std::placeholders::_1),
+    this->add("quant_error", &LsdFGioi<FT, LPT>::valueQuantError, "Quantization error (Bound to the gradient norm).");
+    this->add("angle_th", &LsdFGioi<FT, LPT>::valueAngleThreshold, "Gradient angle tolerance.");
+    this->add("log_eps", &LsdFGioi<FT, LPT>::valueLogEps, "NFA Epsilon (logarithmic).");
+    this->add("density_th", &LsdFGioi<FT, LPT>::valueDensityThreshold,
               "Minimal density of aligned region points in rectangle.");
-    this->add("bins", std::bind(&LsdFGioi<FT, LPT>::valueBins, this, std::placeholders::_1),
-              "Number of bins in pseudo-ordering of gradient modulus.");
+    this->add("bins", &LsdFGioi<FT, LPT>::valueBins, "Number of bins in pseudo-ordering of gradient modulus.");
   }
 
   using LsdBase<FT, LPT>::endPoints_;
@@ -250,6 +246,8 @@ class LsdFGioi : public LsdBase<FT, LPT> {
   using LsdBase<FT, LPT>::imageDataDescriptor;
   using LsdBase<FT, LPT>::imageData;
 
+  /// @brief Detect lines in an image.
+  /// @param image 8-bit gray input image.
   virtual void detect(const cv::Mat& image) final {
     cv::Mat img = image;
     CV_Assert(!img.empty());
@@ -279,6 +277,8 @@ class LsdFGioi : public LsdBase<FT, LPT> {
     std::free(segs_orig);
   }
 
+  /// @brief Get the line regions of the last detection.
+  /// @return One entry per line.
   const LineDataVector& lineData() const { return lineData_; }
 };
 }  // namespace lsfm

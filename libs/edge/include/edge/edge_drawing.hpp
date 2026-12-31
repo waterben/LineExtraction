@@ -60,12 +60,9 @@ class EsdDrawing : public EsdBase<MT, index_type> {
     rvdmap = dmap - 4;
     fwdmap = dmap;
 
-    this->add("edge_min_pixels", std::bind(&EsdDrawing<MT, NUM_DIR>::valueMinPixel, this, std::placeholders::_1),
-              "Minimal number of support pixels.");
-    this->add("edge_mag_mul", std::bind(&EsdDrawing<MT, NUM_DIR>::valueMagMul, this, std::placeholders::_1),
-              "Magnitude multiplicator.");
-    this->add("edge_mag_th", std::bind(&EsdDrawing<MT, NUM_DIR>::valueMagThreshold, this, std::placeholders::_1),
-              "Magnitude threshold.");
+    this->add("edge_min_pixels", &EsdDrawing<MT, NUM_DIR>::valueMinPixel, "Minimal number of support pixels.");
+    this->add("edge_mag_mul", &EsdDrawing<MT, NUM_DIR>::valueMagMul, "Magnitude multiplicator.");
+    this->add("edge_mag_th", &EsdDrawing<MT, NUM_DIR>::valueMagThreshold, "Magnitude threshold.");
   }
 
   EsdDrawing(const EsdDrawing&) = delete;

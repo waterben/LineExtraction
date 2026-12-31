@@ -32,32 +32,41 @@ class StereoLineMatcher : public OptionManager {
   StereoLineMatcher& operator=(const StereoLineMatcher&) = delete;
 
  public:
-  typedef FT float_type;                                                   ///< Float type used
-  typedef GV geometric_vector;                                             ///< Geometric vector type
-  typedef typename geometric_vector::value_type geometric_type;            ///< Geometric element type
-  typedef FdcGenericLR<FT, geometric_type, DC_Helper> descriptor_creator;  ///< Descriptor creator type
-  typedef typename descriptor_creator::descriptor_type descriptor_type;    ///< Descriptor type
-  typedef std::vector<descriptor_type> descriptor_vector;                  ///< Descriptor vector type
-  typedef DescriptorMatch<FT> match_type;                                  ///< Match result type
-  typedef std::vector<match_type> match_vector;                            ///< Match result vector type
+  /// @brief Float type used
+  typedef FT float_type;
+  /// @brief Geometric vector type
+  typedef GV geometric_vector;
+  /// @brief Geometric element type
+  typedef typename geometric_vector::value_type geometric_type;
+  /// @brief Descriptor creator type
+  typedef FdcGenericLR<FT, geometric_type, DC_Helper> descriptor_creator;
+  /// @brief Descriptor type
+  typedef typename descriptor_creator::descriptor_type descriptor_type;
+  /// @brief Descriptor vector type
+  typedef std::vector<descriptor_type> descriptor_vector;
+  /// @brief Match result type
+  typedef DescriptorMatch<FT> match_type;
+  /// @brief Match result vector type
+  typedef std::vector<match_type> match_vector;
 
 
  private:
-  StereoLineFilter<FT, GV> slf;                       ///< Stereo line filter for candidates
-  FmBruteForce<FT, descriptor_type, match_type> bfm;  ///< Brute force matcher
+  StereoLineFilter<FT, GV> slf;                       ///< @brief Stereo line filter for candidates
+  FmBruteForce<FT, descriptor_type, match_type> bfm;  ///< @brief Brute force matcher
 
-  descriptor_creator *creatorL, *creatorR;                       ///< Raw descriptor creator pointers
-  typename descriptor_creator::FdcPtr creatorLPtr, creatorRPtr;  ///< Owned descriptor creator pointers
+  descriptor_creator *creatorL, *creatorR;                       ///< @brief Raw descriptor creator pointers
+  typename descriptor_creator::FdcPtr creatorLPtr, creatorRPtr;  ///< @brief Owned descriptor creator pointers
 
-  descriptor_vector dscLeft_;   ///< Left descriptors
-  descriptor_vector dscRight_;  ///< Right descriptors
-  std::vector<size_t> mLeft_;   ///< Left match counts
-  std::vector<size_t> mRight_;  ///< Right match counts
+  descriptor_vector dscLeft_;   ///< @brief Left descriptors
+  descriptor_vector dscRight_;  ///< @brief Right descriptors
+  std::vector<size_t> mLeft_;   ///< @brief Left match counts
+  std::vector<size_t> mRight_;  ///< @brief Right match counts
 
-  FT distTh_;  ///< Largest descriptor distance of a match (0 = no limit)
+  FT distTh_;  ///< @brief Largest descriptor distance of a match (0 = no limit)
 
  public:
-  typedef typename descriptor_creator::FdcPtr FdcPtr;  ///< Descriptor creator pointer type
+  /// @brief Descriptor creator pointer type
+  typedef typename descriptor_creator::FdcPtr FdcPtr;
 
   /// @brief Construct with reference descriptor creators.
   /// @param cL Left descriptor creator (not owned)

@@ -18,9 +18,9 @@ values before and after. Figures come from data anyone can get.
 ### Defects found while measuring
 
 - **Color edges add less than in the thesis.** The information gain of color over
-  gray edges is 0.3 to 2.1 points lower. Neither gradient as it was in the thesis release
-  gives the thesis' values, so it takes the build or the images the thesis used to tell
-  why ([measured](../results/thesis-tables.md)).
+  gray edges is 0.3 to 2.1 points lower. The code of the thesis release and of the first
+  commit, from 2019, does not give the thesis' values, so it takes the images the thesis
+  used, or older code, to tell why ([measured](../results/thesis-tables.md)).
 ## Line Analyzer migration
 
 After the web Line Analyzer release, adapt both apps during the transition so the
@@ -70,29 +70,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   photos of `setup_york_urban.sh` differ from those of
   `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with
   the latter's.
-- **Suspected defects found while documenting the headers.** Found by reading the
-  code; confirm each with a test before fixing it.
-  - Wrong results: `geometry/line.hpp` `world2line(point)` has no `return`;
-    `geometry/cameracv.hpp` never sets `transCV_` in the constructor from camera, translation
-    and Rodrigues rotation; `geometry/camera.hpp` scalar and vector `focal2Fov` use different
-    formulas; `imgproc/image_operator.hpp` `FastNlMeansOperator` tests `depth() == 3` where it
-    means `channels() == 3`; a copied `utility/value_manager.hpp` `ValueManager` still sets the
-    parameters of the original.
-  - Memory and ranges: `edge/nms.hpp` `EMap8::NUM_DIR` is 4 for 8 directions, so
-    `edge/edge_pattern.hpp` and `edge/edge_linking.hpp` can read past a table;
-    `edge/edge_simple.hpp` `detect` has no border check; `edge/split.hpp` `ExtSplitCheck` uses
-    `cols` as the row stride and narrows `mag_max_`; `lfd/FeatureDescriptor.hpp` `createMat`
-    reuses a matrix of another type; `edge/spe.hpp` truncates the offset of integer magnitudes.
-  - Does not compile when used: `geometry` `decomposeHom` (2D), `Pose::transform`,
-    3D `matxMulDir`, `CameraHom::projectH`, `intersection(const Line&)`, the normal distance
-    helpers of `line3.hpp` and the `polygon.hpp` vertex accessors; `edge` `index.hpp`
-    (`toVec`), `FitLine::apply` with index iterators, and `process<...>` of
-    `NonMaximaSuppression` and `ZeroCrossing`.
-- **The doc comment check skips declarations.** `tools/cpp/doc_comments.py` reads
-  only the spelling location clang gives, so after a macro from another file (such as
-  `CV_8S`) it can take the declarations that follow for another header's. A copy that
-  also follows the expansion location reports about 1,000 findings in the library's
-  headers that the check passes. Fix the check, then document what it reports.
 - **The bindings cannot be built with `--config=release`.**
   `BAZEL_FLAGS=--config=release` fails for `bindings-env`, since
   `tools/bazel/python/bridge.py` passes the flags to `bazel query` too, which does

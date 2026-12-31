@@ -73,9 +73,9 @@ struct FdOpenCVLBD {
 /// @tparam GT Geometric type representing line segments
 template <class FT, class GT = LineSegment<FT>>
 class FdcOpenCVLBD : public FdcObj<FT, GT, FdOpenCVLBD<FT>> {
-  cv::Mat image_{};                                      ///< Grayscale input image
-  cv::Ptr<cv::line_descriptor::BinaryDescriptor> bd_{};  ///< OpenCV BinaryDescriptor instance
-  int max_dim_ = 0;                                      ///< Max image dimension for KeyLine conversion
+  cv::Mat image_{};                                      ///< @brief Grayscale input image
+  cv::Ptr<cv::line_descriptor::BinaryDescriptor> bd_{};  ///< @brief OpenCV BinaryDescriptor instance
+  int max_dim_ = 0;                                      ///< @brief Max image dimension for KeyLine conversion
 
   /// @brief Initialize the BinaryDescriptor and update cached image dimension.
   void init() {
@@ -86,7 +86,8 @@ class FdcOpenCVLBD : public FdcObj<FT, GT, FdOpenCVLBD<FT>> {
   }
 
  public:
-  typedef FdOpenCVLBD<FT> descriptor_type;  ///< The descriptor type produced by this creator
+  /// @brief The descriptor type produced by this creator
+  typedef FdOpenCVLBD<FT> descriptor_type;
 
   /// @brief Construct from a grayscale image.
   /// @param img Grayscale image (CV_8U)

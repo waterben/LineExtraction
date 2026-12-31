@@ -89,17 +89,15 @@ class PCMatlab : public PhaseCongruency<IT, double, double, double, double>, pub
 
   /// @brief Initialize ValueManager parameters.
   void init() {
-    this->add("grad_numScales", std::bind(&PCMatlab<IT>::numScales, this, std::placeholders::_1), "Number of scales.");
-    this->add("grad_minWaveLength", std::bind(&PCMatlab<IT>::minWaveLength, this, std::placeholders::_1),
-              "Minimal wave length.");
-    this->add("grad_mult", std::bind(&PCMatlab<IT>::mult, this, std::placeholders::_1), "mult.");
-    this->add("grad_sigmaOnf", std::bind(&PCMatlab<IT>::sigmaOnf, this, std::placeholders::_1), "sigmaOnf.");
-    this->add("grad_k", std::bind(&PCMatlab<IT>::k, this, std::placeholders::_1), "k.");
-    this->add("grad_cutOff", std::bind(&PCMatlab<IT>::cutOff, this, std::placeholders::_1), "cutOff.");
-    this->add("grad_g", std::bind(&PCMatlab<IT>::g, this, std::placeholders::_1), "g.");
-    this->add("grad_deviationGain", std::bind(&PCMatlab<IT>::deviationGain, this, std::placeholders::_1),
-              "deviationGain.");
-    this->add("grad_noiseMethod", std::bind(&PCMatlab<IT>::noiseMethod, this, std::placeholders::_1),
+    this->add("grad_numScales", &PCMatlab<IT>::numScales, "Number of scales.");
+    this->add("grad_minWaveLength", &PCMatlab<IT>::minWaveLength, "Minimal wave length.");
+    this->add("grad_mult", &PCMatlab<IT>::mult, "mult.");
+    this->add("grad_sigmaOnf", &PCMatlab<IT>::sigmaOnf, "sigmaOnf.");
+    this->add("grad_k", &PCMatlab<IT>::k, "k.");
+    this->add("grad_cutOff", &PCMatlab<IT>::cutOff, "cutOff.");
+    this->add("grad_g", &PCMatlab<IT>::g, "g.");
+    this->add("grad_deviationGain", &PCMatlab<IT>::deviationGain, "deviationGain.");
+    this->add("grad_noiseMethod", &PCMatlab<IT>::noiseMethod,
               "Noise method: 0 = none, -1 = dsdf, -2 = sdf, > 0 = threshold.");
     update();
   }

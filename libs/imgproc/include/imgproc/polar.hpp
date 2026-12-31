@@ -32,8 +32,10 @@ constexpr double RAD2DEG = 180 / CV_PI;
 /// @tparam FT Floating point type for polar values
 template <class GT, class FT>
 struct Polar {
-  typedef GT grad_type;   ///< Cartesian coordinate type
-  typedef FT float_type;  ///< Floating point type
+  /// @brief Cartesian coordinate type
+  typedef GT grad_type;
+  /// @brief Floating point type
+  typedef FT float_type;
 
   /// @brief Get phase value range.
   /// @return Range [-PI, PI]
@@ -238,8 +240,10 @@ struct Polar {
 /// @tparam FT Floating-point type for phase and magnitude (e.g., float, double).
 template <class GT, class FT>
 struct PolarCV {
-  typedef GT grad_type;   ///< Type for gradient components.
-  typedef FT float_type;  ///< Type for floating-point results.
+  /// @brief Type for gradient components.
+  typedef GT grad_type;
+  /// @brief Type for floating-point results.
+  typedef FT float_type;
 
   /// @brief Get the valid phase angle range.
   /// @return Range [0, 2π) for OpenCV phase convention.

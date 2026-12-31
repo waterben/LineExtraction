@@ -45,7 +45,8 @@ thousands of images. Start with one image to see what a program does.
 
 ## Stored Tables
 
-[`tables`](tables) holds the tables of the last run and the thesis' values;
+[`tables`](tables) holds the tables of the last run, the thesis' values and, in `first-version`, the color tables of
+the programs as first committed (`tools/scripts/color_test_first_version.sh` makes them);
 [Tables of the Thesis](../../docs/results/thesis-tables.md) compares them.
 
 ## See Also

@@ -223,97 +223,98 @@ class PrecisionOptimize : public ValueManager {
   }
 
  private:
-  double search_range_d_;                    ///< Orthogonal distance search range (pixels).
-  double search_range_r_;                    ///< Rotation search range (degrees).
-  InterpolationMode interpolation_;          ///< Interpolation mode for gradient sampling.
-  PrecisionSearchStrategy search_strategy_;  ///< Search method (cppoptlib builds only).
-  PrecisionStopStrategy stop_strategy_;      ///< Stop criterion.
-  double stop_delta_;                        ///< Stop criterion threshold.
-  int max_iterations_;                       ///< Max iterations (0 = solver default).
-  double derivative_precision_;              ///< Numerical derivative delta.
-  double mean_param_;                        ///< Distance of the samples in pixels, or their number.
-  bool use_sampled_;                         ///< Take mean_param_ samples along each line.
-  bool use_fast_;                            ///< Use fast interpolation.
+  double search_range_d_;                    ///< @brief Orthogonal distance search range (pixels).
+  double search_range_r_;                    ///< @brief Rotation search range (degrees).
+  InterpolationMode interpolation_;          ///< @brief Interpolation mode for gradient sampling.
+  PrecisionSearchStrategy search_strategy_;  ///< @brief Search method (cppoptlib builds only).
+  PrecisionStopStrategy stop_strategy_;      ///< @brief Stop criterion.
+  double stop_delta_;                        ///< @brief Stop criterion threshold.
+  int max_iterations_;                       ///< @brief Max iterations (0 = solver default).
+  double derivative_precision_;              ///< @brief Numerical derivative delta.
+  double mean_param_;                        ///< @brief Distance of the samples in pixels, or their number.
+  bool use_sampled_;                         ///< @brief Take mean_param_ samples along each line.
+  bool use_fast_;                            ///< @brief Use fast interpolation.
 
   /// @brief Register parameters with ValueManager.
   void init() {
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "search_range_d",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) search_range_d_ = static_cast<double>(v);
-          return Value(search_range_d_);
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.search_range_d_ = static_cast<double>(v);
+          return Value(obj.search_range_d_);
         },
         "Orthogonal distance search range in pixels");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "search_range_r",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) search_range_r_ = static_cast<double>(v);
-          return Value(search_range_r_);
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.search_range_r_ = static_cast<double>(v);
+          return Value(obj.search_range_r_);
         },
         "Rotation search range in degrees");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "interpolation",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) interpolation_ = static_cast<InterpolationMode>(static_cast<int>(v));
-          return Value(static_cast<int>(interpolation_));
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.interpolation_ = static_cast<InterpolationMode>(static_cast<int>(v));
+          return Value(static_cast<int>(obj.interpolation_));
         },
         "Interpolation: 0=nearest, 1=nearest_round, 2=bilinear, 3=bicubic");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "search_strategy",
-        [this](const Value& v) -> Value {
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
           if (v.type() != Value::NOT_A_VALUE)
-            search_strategy_ = static_cast<PrecisionSearchStrategy>(static_cast<int>(v));
-          return Value(static_cast<int>(search_strategy_));
+            obj.search_strategy_ = static_cast<PrecisionSearchStrategy>(static_cast<int>(v));
+          return Value(static_cast<int>(obj.search_strategy_));
         },
         "Search strategy: 0=BFGS, 1=L-BFGS-B, 2=CG (BFGS and CG need the cppoptlib build; "
         "otherwise every value runs L-BFGS-B)");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "stop_strategy",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) stop_strategy_ = static_cast<PrecisionStopStrategy>(static_cast<int>(v));
-          return Value(static_cast<int>(stop_strategy_));
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE)
+            obj.stop_strategy_ = static_cast<PrecisionStopStrategy>(static_cast<int>(v));
+          return Value(static_cast<int>(obj.stop_strategy_));
         },
         "Stop strategy: 0=delta, 1=gradient_norm");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "stop_delta",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) stop_delta_ = static_cast<double>(v);
-          return Value(stop_delta_);
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.stop_delta_ = static_cast<double>(v);
+          return Value(obj.stop_delta_);
         },
         "Stop criterion threshold");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "max_iterations",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) max_iterations_ = static_cast<int>(v);
-          return Value(max_iterations_);
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.max_iterations_ = static_cast<int>(v);
+          return Value(obj.max_iterations_);
         },
         "Maximum iterations (0 = the solver default of 200)");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "derivative_precision",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) derivative_precision_ = static_cast<double>(v);
-          return Value(derivative_precision_);
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.derivative_precision_ = static_cast<double>(v);
+          return Value(obj.derivative_precision_);
         },
         "Numerical derivative delta");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "mean_param",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) mean_param_ = static_cast<double>(v);
-          return Value(mean_param_);
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.mean_param_ = static_cast<double>(v);
+          return Value(obj.mean_param_);
         },
         "Pixels between two samples, or their number with use_sampled");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "use_sampled",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) use_sampled_ = v.getBool();
-          return Value(use_sampled_);
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.use_sampled_ = v.getBool();
+          return Value(obj.use_sampled_);
         },
         "Take mean_param samples along each line");
-    this->add(
+    this->template addOwned<PrecisionOptimize>(
         "use_fast",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) use_fast_ = v.getBool();
-          return Value(use_fast_);
+        [](PrecisionOptimize& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.use_fast_ = v.getBool();
+          return Value(obj.use_fast_);
         },
         "Use fast interpolation");
   }
@@ -386,6 +387,15 @@ class PrecisionOptimize : public ValueManager {
   }
 
   /// @brief Run the optimizer for the magnitude image's element type.
+  /// @param mag Gradient magnitude image.
+  /// @param line Line segment to optimize.
+  /// @param d [in,out] Offset orthogonal to the line.
+  /// @param r [in,out] Rotation of the line.
+  /// @param d_lower Lower bound of the offset.
+  /// @param d_upper Upper bound of the offset.
+  /// @param r_lower Lower bound of the rotation.
+  /// @param r_upper Upper bound of the rotation.
+  /// @return The optimizer's final value.
   double dispatch_optimize(const cv::Mat& mag,
                            const LineSegmentType& line,
                            double& d,
@@ -401,6 +411,16 @@ class PrecisionOptimize : public ValueManager {
   }
 
   /// @brief Build the solver options and optimize.
+  /// @tparam MT Element type of the magnitude image.
+  /// @param mag Gradient magnitude image.
+  /// @param line Line segment to optimize.
+  /// @param d [in,out] Offset orthogonal to the line.
+  /// @param r [in,out] Rotation of the line.
+  /// @param d_lower Lower bound of the offset.
+  /// @param d_upper Upper bound of the offset.
+  /// @param r_lower Lower bound of the rotation.
+  /// @param r_upper Upper bound of the rotation.
+  /// @return The optimizer's final value.
   template <class MT>
   double run_optimizer(const cv::Mat& mag,
                        const LineSegmentType& line,

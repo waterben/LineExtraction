@@ -713,7 +713,7 @@ Matx33<FT> composeHom(const Matx22<FT>& m) {
 /// @param[out] rot 2x2 rotation matrix.
 template <class FT>
 void decomposeHom(const Matx33<FT>& m, Vec2<FT>& trans, Matx22<FT>& rot) {
-  trans = Vec3<FT>(m(0, 2), m(1, 2));
+  trans = Vec2<FT>(m(0, 2), m(1, 2));
   decomposeHom(m, rot);
 }
 
@@ -723,7 +723,7 @@ void decomposeHom(const Matx33<FT>& m, Vec2<FT>& trans, Matx22<FT>& rot) {
 /// @param[out] m22 2x2 rotation matrix.
 template <class FT>
 void decomposeHom(const Matx33<FT>& m, Matx22<FT>& m22) {
-  m22 = Matx33<FT>(m(0, 0), m(0, 1), m(1, 0), m(1, 1));
+  m22 = Matx22<FT>(m(0, 0), m(0, 1), m(1, 0), m(1, 1));
 }
 /// @}
 }  // namespace lsfm

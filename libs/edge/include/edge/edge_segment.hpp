@@ -285,6 +285,34 @@ class EsdBasePattern : public EsdBase<MT, PT> {
   EsdBasePattern() {}
 };
 
+/// @brief Convert a 4-direction index to a cv::Point_ direction vector.
+/// Maps direction indices to unit displacement vectors for 4-connected neighbors.
+/// @tparam T Coordinate type
+/// @param dir Direction index (0-3, with wraparound support)
+/// @param res Output cv::Point_ direction vector
+template <class T>
+inline void dir2Vec4(char dir, cv::Point_<T>& res) {
+  static cv::Point_<T> dirs[] = {cv::Point_<T>(1, 1), cv::Point_<T>(0, 1), cv::Point_<T>(-1, 1), cv::Point_<T>(1, 0),
+                                 cv::Point_<T>(1, 1), cv::Point_<T>(0, 1), cv::Point_<T>(-1, 1)};
+  static const cv::Point_<T>* pdirs = &dirs[3];
+  res = pdirs[dir % 4];
+}
+
+/// @brief Convert an 8-direction index to a cv::Point_ direction vector.
+/// Maps direction indices to unit displacement vectors for 8-connected neighbors.
+/// @tparam T Coordinate type
+/// @param dir Direction index (0-7, with wraparound support)
+/// @param res Output cv::Point_ direction vector
+template <class T>
+inline void dir2Vec8(char dir, cv::Point_<T>& res) {
+  static cv::Point_<T> dirs[] = {
+      cv::Point_<T>(1, 1),  cv::Point_<T>(0, 1),  cv::Point_<T>(-1, 1),  cv::Point_<T>(-1, 0), cv::Point_<T>(-1, -1),
+      cv::Point_<T>(0, -1), cv::Point_<T>(1, -1), cv::Point_<T>(1, 0),   cv::Point_<T>(1, 1),  cv::Point_<T>(0, 1),
+      cv::Point_<T>(-1, 1), cv::Point_<T>(-1, 0), cv::Point_<T>(-1, -1), cv::Point_<T>(0, -1), cv::Point_<T>(1, -1)};
+  static const cv::Point_<T>* pdirs = &dirs[7];
+  res = pdirs[dir % 8];
+}
+
 /// @brief Convert a 4-direction index to a 2D direction vector (Vec2 overload).
 /// @tparam T Coordinate type
 /// @param dir Direction index (0-3)
@@ -303,19 +331,6 @@ inline Vec2<T> dir2Vec4(char dir) {
   Vec2<T> res;
   dir2Vec4(dir, res);
   return res;
-}
-
-/// @brief Convert a 4-direction index to a cv::Point_ direction vector.
-/// Maps direction indices to unit displacement vectors for 4-connected neighbors.
-/// @tparam T Coordinate type
-/// @param dir Direction index (0-3, with wraparound support)
-/// @param res Output cv::Point_ direction vector
-template <class T>
-inline void dir2Vec4(char dir, cv::Point_<T>& res) {
-  static cv::Point_<T> dirs[] = {cv::Point_<T>(1, 1), cv::Point_<T>(0, 1), cv::Point_<T>(-1, 1), cv::Point_<T>(1, 0),
-                                 cv::Point_<T>(1, 1), cv::Point_<T>(0, 1), cv::Point_<T>(-1, 1)};
-  static const cv::Point_<T>* pdirs = &dirs[3];
-  res = pdirs[dir % 4];
 }
 
 /// @brief Convert a 4-direction index to a cv::Point_ direction vector (return overload).
@@ -347,21 +362,6 @@ inline Vec2<T> dir2Vec8(char dir) {
   Vec2<T> res;
   dir2Vec8(dir, res);
   return res;
-}
-
-/// @brief Convert an 8-direction index to a cv::Point_ direction vector.
-/// Maps direction indices to unit displacement vectors for 8-connected neighbors.
-/// @tparam T Coordinate type
-/// @param dir Direction index (0-7, with wraparound support)
-/// @param res Output cv::Point_ direction vector
-template <class T>
-inline void dir2Vec8(char dir, cv::Point_<T>& res) {
-  static cv::Point_<T> dirs[] = {
-      cv::Point_<T>(1, 1),  cv::Point_<T>(0, 1),  cv::Point_<T>(-1, 1),  cv::Point_<T>(-1, 0), cv::Point_<T>(-1, -1),
-      cv::Point_<T>(0, -1), cv::Point_<T>(1, -1), cv::Point_<T>(1, 0),   cv::Point_<T>(1, 1),  cv::Point_<T>(0, 1),
-      cv::Point_<T>(-1, 1), cv::Point_<T>(-1, 0), cv::Point_<T>(-1, -1), cv::Point_<T>(0, -1), cv::Point_<T>(1, -1)};
-  static const cv::Point_<T>* pdirs = &dirs[7];
-  res = pdirs[dir % 8];
 }
 
 /// @brief Convert an 8-direction index to cv::Point_ (return overload).

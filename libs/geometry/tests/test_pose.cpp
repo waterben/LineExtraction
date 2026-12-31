@@ -77,3 +77,34 @@ TEST(PoseTest, ConcatAndConcatInverse) {
   for (int i = 0; i < 4; i++)
     for (int j = 0; j < 4; j++) EXPECT_NEAR(backH(i, j), p1H(i, j), 1e-5f);
 }
+
+// The two rotations do not commute, so rotating the rotation vector would give another orientation.
+TEST(PoseTest, TransformAppliesTheMatrixOnTopOfThePose) {
+  const Posef pose(Vec3f(1.f, 2.f, 3.f), Vec3f(kPi / 3.f, 0.f, 0.f));
+  const Matx44f motion = lsfm::composeHom(Vec3f(-1.f, 0.5f, 2.f), lsfm::rodrigues(Vec3f(0.f, 0.f, kPi / 2.f)));
+
+  const Matx44f expected = matMul(motion, pose.homM());
+  Posef transformed = pose;
+  transformed.transform(motion);
+  const Matx44f actual = transformed.homM();
+  const Matx44f by_operator = (motion * pose).homM();
+
+  for (int i = 0; i < 4; i++)
+    for (int j = 0; j < 4; j++) {
+      EXPECT_NEAR(actual(i, j), expected(i, j), 1e-5f);
+      EXPECT_NEAR(by_operator(i, j), expected(i, j), 1e-5f);
+    }
+}
+
+TEST(PoseTest, DecomposeHom2DReturnsTranslationAndRotation) {
+  const float c = std::cos(kPi / 6.f), s = std::sin(kPi / 6.f);
+  const lsfm::Matx33f hom(c, -s, 4.f, s, c, -5.f, 0.f, 0.f, 1.f);
+  lsfm::Vec2f translation;
+  lsfm::Matx22f rotation;
+  lsfm::decomposeHom(hom, translation, rotation);
+
+  EXPECT_FLOAT_EQ(translation.x(), 4.f);
+  EXPECT_FLOAT_EQ(translation.y(), -5.f);
+  EXPECT_FLOAT_EQ(rotation(0, 1), -s);
+  EXPECT_FLOAT_EQ(rotation(1, 0), s);
+}

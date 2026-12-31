@@ -145,47 +145,47 @@ class LineConnect : public ValueManager {
   }
 
  private:
-  FT max_radius_;    ///< Maximum endpoint distance for connection candidates.
-  FT accuracy_;      ///< Sampling step along the connecting path.
-  FT threshold_;     ///< Minimum average gradient magnitude for connection.
-  FT max_angle_;     ///< Maximum angle difference in degrees (0 = disabled).
-  FT max_distance_;  ///< Maximum distance of an endpoint from the joined line.
+  FT max_radius_;    ///< @brief Maximum endpoint distance for connection candidates.
+  FT accuracy_;      ///< @brief Sampling step along the connecting path.
+  FT threshold_;     ///< @brief Minimum average gradient magnitude for connection.
+  FT max_angle_;     ///< @brief Maximum angle difference in degrees (0 = disabled).
+  FT max_distance_;  ///< @brief Maximum distance of an endpoint from the joined line.
 
   /// @brief Register parameters with ValueManager.
   void init() {
-    this->add(
+    this->template addOwned<LineConnect>(
         "max_radius",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) max_radius_ = static_cast<FT>(static_cast<double>(v));
-          return Value(static_cast<double>(max_radius_));
+        [](LineConnect& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.max_radius_ = static_cast<FT>(static_cast<double>(v));
+          return Value(static_cast<double>(obj.max_radius_));
         },
         "Maximum endpoint distance for connection candidates");
-    this->add(
+    this->template addOwned<LineConnect>(
         "accuracy",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) accuracy_ = static_cast<FT>(static_cast<double>(v));
-          return Value(static_cast<double>(accuracy_));
+        [](LineConnect& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.accuracy_ = static_cast<FT>(static_cast<double>(v));
+          return Value(static_cast<double>(obj.accuracy_));
         },
         "Sampling step along the connecting path");
-    this->add(
+    this->template addOwned<LineConnect>(
         "threshold",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) threshold_ = static_cast<FT>(static_cast<double>(v));
-          return Value(static_cast<double>(threshold_));
+        [](LineConnect& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.threshold_ = static_cast<FT>(static_cast<double>(v));
+          return Value(static_cast<double>(obj.threshold_));
         },
         "Minimum average gradient magnitude for connection");
-    this->add(
+    this->template addOwned<LineConnect>(
         "max_angle",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) max_angle_ = static_cast<FT>(static_cast<double>(v));
-          return Value(static_cast<double>(max_angle_));
+        [](LineConnect& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.max_angle_ = static_cast<FT>(static_cast<double>(v));
+          return Value(static_cast<double>(obj.max_angle_));
         },
         "Maximum angle difference in degrees (0 = disabled)");
-    this->add(
+    this->template addOwned<LineConnect>(
         "max_distance",
-        [this](const Value& v) -> Value {
-          if (v.type() != Value::NOT_A_VALUE) max_distance_ = static_cast<FT>(static_cast<double>(v));
-          return Value(static_cast<double>(max_distance_));
+        [](LineConnect& obj, const Value& v) -> Value {
+          if (v.type() != Value::NOT_A_VALUE) obj.max_distance_ = static_cast<FT>(static_cast<double>(v));
+          return Value(static_cast<double>(obj.max_distance_));
         },
         "Maximum distance of an endpoint from the joined line");
   }

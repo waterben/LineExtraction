@@ -94,18 +94,18 @@ struct FdLBD {
 /// @tparam Interpolator Interpolation strategy for sub-pixel gradient access
 template <class FT, class GT = LineSegment<FT>, class MT = short, class Interpolator = RoundNearestInterpolator<FT, MT>>
 class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
-  cv::Mat dx, dy;          ///< Gradient images in x and y direction
-  int numBand, widthBand;  ///< Number of bands and width of each band
+  cv::Mat dx, dy;          ///< @brief Gradient images in x and y direction
+  int numBand, widthBand;  ///< @brief Number of bands and width of each band
 
-  std::vector<FT> coefLocal, coefGlobal;  ///< Local and global Gaussian smoothing coefficients
-  cv::Mat_<FT> bands;                     ///< Band accumulation matrix (8 rows x numBand cols)
+  std::vector<FT> coefLocal, coefGlobal;  ///< @brief Local and global Gaussian smoothing coefficients
+  cv::Mat_<FT> bands;                     ///< @brief Band accumulation matrix (8 rows x numBand cols)
   FT *pgdLBandSum, *ngdLBandSum, *pgdL2BandSum, *ngdL2BandSum, *pgdOBandSum, *ngdOBandSum, *pgdO2BandSum,
-      *ngdO2BandSum;  ///< Non-owning pointers into band rows for positive/negative gradient sums
+      *ngdO2BandSum;  ///< @brief Non-owning pointers into band rows for positive/negative gradient sums
 
   int heightOfLSP, imageWidth, imageHeight,
-      descriptorSize;  ///< Line support region height, image dimensions, and descriptor size
+      descriptorSize;  ///< @brief Line support region height, image dimensions, and descriptor size
 
-  FT invN2, invN3;  ///< Inverse normalization factors for boundary and interior bands
+  FT invN2, invN3;  ///< @brief Inverse normalization factors for boundary and interior bands
 
   /// @brief Maximum element value before re-normalization (empirical, Z. Wang).
   static constexpr FT CLIP_THRESHOLD = FT(0.4);
@@ -349,10 +349,14 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
   }
 
  public:
-  typedef typename Fdc<FT, GT, FdLBD<FT>>::Ptr FdcPtr;           ///< Shared pointer to base descriptor creator
-  typedef typename FdcObj<FT, GT, FdLBD<FT>>::Ptr CustomFdcPtr;  ///< Shared pointer to object-based descriptor creator
-  typedef typename FdcMat<FT, GT>::Ptr SimpleFdcPtr;             ///< Shared pointer to matrix-based descriptor creator
-  typedef FdLBD<FT> descriptor_type;                             ///< The descriptor type produced by this creator
+  /// @brief Shared pointer to base descriptor creator
+  typedef typename Fdc<FT, GT, FdLBD<FT>>::Ptr FdcPtr;
+  /// @brief Shared pointer to object-based descriptor creator
+  typedef typename FdcObj<FT, GT, FdLBD<FT>>::Ptr CustomFdcPtr;
+  /// @brief Shared pointer to matrix-based descriptor creator
+  typedef typename FdcMat<FT, GT>::Ptr SimpleFdcPtr;
+  /// @brief The descriptor type produced by this creator
+  typedef FdLBD<FT> descriptor_type;
 
   /// @brief Construct from gradient images.
   /// @param dxImg Gradient image in x direction

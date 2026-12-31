@@ -215,8 +215,8 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
     LineData(const lsfm::Vec2<FT>& b = lsfm::Vec2<FT>(), const lsfm::Vec2<FT>& e = lsfm::Vec2<FT>(), FT a = 0, FT s = 0)
         : beg(b), end(e), angle(a), scale(s) {}
 
-    lsfm::Vec2<FT> beg, end;  ///< Start and end points of the line segment.
-    FT angle, scale;          ///< Angle (degrees) and scale factor.
+    lsfm::Vec2<FT> beg, end;  ///< @brief Start and end points of the line segment.
+    FT angle, scale;          ///< @brief Angle (degrees) and scale factor.
   };
 
 
@@ -227,9 +227,12 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   std::array<std::array<std::array<std::vector<int>, bins>, bins>, angleBins> bins_;
 
  public:
-  typedef FT float_type;                   ///< Floating-point type used for computations.
-  typedef GV geometric_vector;             ///< Container type for geometric line data.
-  typedef LineSegment<FT> geometric_type;  ///< Line segment type used as geometric primitive.
+  /// @brief Floating-point type used for computations.
+  typedef FT float_type;
+  /// @brief Container type for geometric line data.
+  typedef GV geometric_vector;
+  /// @brief Line segment type used as geometric primitive.
+  typedef LineSegment<FT> geometric_type;
 
   /*
           struct Motion {

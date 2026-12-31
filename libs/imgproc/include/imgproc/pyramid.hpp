@@ -73,7 +73,8 @@ class Pyramid {
   }
 
  public:
-  typedef MT mat_type;  ///< Matrix element type
+  /// @brief Matrix element type
+  typedef MT mat_type;
 
   /// @brief Default constructor.
   Pyramid() : scales_() {}

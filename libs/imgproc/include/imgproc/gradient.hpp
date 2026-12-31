@@ -156,7 +156,7 @@ class Gradient : public GradientI<IT, GT, MT, DT> {
   Gradient(const Gradient&);
 
  protected:
-  Range<IT> intRange_;  ///< Input intensity range
+  Range<IT> intRange_;  ///< @brief Input intensity range
 
   /// @brief Construct with intensity range.
   /// @param int_lower Lower bound of input intensity range
@@ -166,14 +166,22 @@ class Gradient : public GradientI<IT, GT, MT, DT> {
   }
 
  public:
-  typedef IT img_type;               ///< Input image pixel type
-  typedef MT mag_type;               ///< Magnitude value type
-  typedef GT grad_type;              ///< Gradient/derivative value type
-  typedef DT dir_type;               ///< Direction value type
-  typedef Range<IT> IntensityRange;  ///< Range type for intensity values
-  typedef Range<GT> GradientRange;   ///< Range type for gradient values
-  typedef Range<MT> MagnitudeRange;  ///< Range type for magnitude values
-  typedef Range<DT> DirectionRange;  ///< Range type for direction values
+  /// @brief Input image pixel type
+  typedef IT img_type;
+  /// @brief Magnitude value type
+  typedef MT mag_type;
+  /// @brief Gradient/derivative value type
+  typedef GT grad_type;
+  /// @brief Direction value type
+  typedef DT dir_type;
+  /// @brief Range type for intensity values
+  typedef Range<IT> IntensityRange;
+  /// @brief Range type for gradient values
+  typedef Range<GT> GradientRange;
+  /// @brief Range type for magnitude values
+  typedef Range<MT> MagnitudeRange;
+  /// @brief Range type for direction values
+  typedef Range<DT> DirectionRange;
 
   /// @brief Get the expected input image intensity range.
   /// @return The intensity range for single-channel input images

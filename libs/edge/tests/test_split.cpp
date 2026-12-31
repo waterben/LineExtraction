@@ -147,3 +147,52 @@ TEST(SplitTest, AdaptiveSplitsAtCorner) {
 TEST(SplitTest, AdaptiveKeepsStraightLine) { keepsStraightLine(Adaptive(1.0F, 5)); }
 
 TEST(SplitTest, AdaptiveFindsNothingInZigzag) { findsNothingInZigzag(Adaptive(1.0F, 5)); }
+
+namespace {
+
+/// @brief Magnitude and magnitude maximum of a gradient result, as ExtRamerSplit::setup() reads them.
+struct Response {
+  cv::Mat mag;
+  short max;
+  cv::Mat magnitude() const { return mag; }
+  short magMax() const { return max; }
+};
+
+typedef lsfm::ExtSplitCheck<float, short, Vec2i> ShortCheck;
+
+/// @brief A check with the largest distance of 3 in the middle of a chord of length 40.
+bool splitsInTheMiddle(float mag_max, const cv::Mat& mag) {
+  return ShortCheck::check(3.f, 1.f, 2.f, Vec2i(20, 2), Vec2i(0, 2), Vec2i(40, 2), 10.f, 6.f,
+                           static_cast<ShortCheck::float_type>(mag_max), mag);
+}
+
+}  // namespace
+
+// The rows of an image that is a part of a larger one are not adjacent in memory.
+TEST(ExtSplitCheckTest, ReadsTheNeighborhoodByRows) {
+  cv::Mat parent(10, 100, CV_16SC1, cv::Scalar(0));
+  cv::Mat part = parent(cv::Rect(0, 0, 41, 5));
+  part(cv::Rect(19, 1, 3, 3)).setTo(1000);
+  const cv::Mat copy = part.clone();
+  ASSERT_FALSE(part.isContinuous());
+
+  EXPECT_EQ(splitsInTheMiddle(9500.f, part), splitsInTheMiddle(9500.f, copy));
+  EXPECT_FALSE(splitsInTheMiddle(70000.f, part));
+  EXPECT_TRUE(splitsInTheMiddle(9000.f, part));
+}
+
+// Seven times the largest magnitude does not fit into the magnitude type.
+TEST(ExtRamerSplitTest, KeepsAMagnitudeMaximumThatTheMagnitudeTypeCannotHold) {
+  lsfm::ExtRamerSplit<lsfm::NoMerge<ShortCheck>> split(2.f, 2, 6.f);
+  Response response{cv::Mat(40, 120, CV_16SC1, cv::Scalar(1000)), 10000};
+  split.setup(response, response);
+
+  // two straight halves that meet 3 pixels off the chord between the ends
+  Points points;
+  for (int x = 10; x <= 110; ++x) points.emplace_back(x, 10 + 3 - (3 * std::abs(x - 60)) / 50);
+  const EdgeSegmentVector in{EdgeSegment(0, points.size())};
+  EdgeSegmentVector out;
+  split.apply(in, points, out);
+
+  EXPECT_EQ(out.size(), 1u);
+}

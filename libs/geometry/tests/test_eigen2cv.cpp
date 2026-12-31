@@ -57,3 +57,18 @@ TEST(Eigen2CvTest, MatxMul2DSingle) {
   EXPECT_NEAR(p2[0], 0.f, 1e-5f);
   EXPECT_NEAR(p2[1], 1.f, 1e-5f);
 }
+
+// A direction is rotated, never translated, and keeps all of its components.
+TEST(Eigen2CvTest, MatxMulDir3DRotatesTheWholeDirection) {
+  cv::Matx44f motion = cv::Matx44f::eye();
+  motion(0, 3) = 10.f;
+  motion(1, 3) = 20.f;
+  motion(2, 3) = 30.f;
+  const cv::Vec3f from_vector = cv::matxMulDir(motion, cv::Vec3f(1.f, 2.f, 3.f));
+  const cv::Vec3f from_point = cv::matxMulDir(motion, cv::Point3f(1.f, 2.f, 3.f));
+
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_FLOAT_EQ(from_vector[i], static_cast<float>(i + 1));
+    EXPECT_FLOAT_EQ(from_point[i], static_cast<float>(i + 1));
+  }
+}
