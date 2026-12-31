@@ -6,7 +6,7 @@
 /// - Zero-crossing detection with different thresholds
 /// - Color-coded positive/negative regions
 ///
-/// @usage ./zc_example [options]
+/// @usage bazel run //examples/thesis:thesis_zc_examples -- [options]
 /// @see EvalApp for command-line options
 
 #include <edge/threshold.hpp>

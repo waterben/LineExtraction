@@ -11,6 +11,8 @@ Tests cover:
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -518,3 +520,79 @@ if __name__ == "__main__":
     # Propagate pytest's exit status: py_test runs this file as a script and
     # passes only when the script exits 0.
     sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))
+
+
+# ============================================================================
+# Python subclasses of EdgeSourceI
+# ============================================================================
+
+
+class _DelegatingSource(le_edge.EdgeSourceI):
+    """A Python edge source that hands every call to a Sobel source."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.inner = le_edge.EdgeSourceSobel()
+        self.called: set[str] = set()
+
+    def _call(self, name: str, *args: Any) -> Any:
+        self.called.add(name)
+        return getattr(self.inner, name)(*args)
+
+    def process(self, img: np.ndarray) -> None:
+        self._call("process", img)
+
+    def magnitude(self) -> Any:
+        return self._call("magnitude")
+
+    def magnitude_threshold(self, val: float) -> Any:
+        return self._call("magnitude_threshold", val)
+
+    def magnitude_max(self) -> Any:
+        return self._call("magnitude_max")
+
+    def direction_range(self) -> Any:
+        return self._call("direction_range")
+
+    def direction_map(self) -> Any:
+        return self._call("direction_map")
+
+    def seeds(self) -> Any:
+        return self._call("seeds")
+
+
+class TestPythonEdgeSource:
+    """C++ calls a Python edge source by the names the methods have in Python."""
+
+    def test_detector_reads_a_python_source(self, square_image_u8: np.ndarray) -> None:
+        source = _DelegatingSource()
+        source.process(square_image_u8)
+
+        expected = le_edge.EsdDrawing()
+        expected.detect(source.inner)
+        actual = le_edge.EsdDrawing()
+        actual.detect(source)
+
+        assert {"magnitude", "direction_map", "seeds"} <= source.called
+        assert len(actual.segments()) > 0
+        assert list(actual.points()) == list(expected.points())
+
+    @pytest.mark.parametrize(
+        ("name", "args"),
+        [
+            ("magnitude_threshold", (0.5,)),
+            ("magnitude_max", ()),
+            ("direction_range", ()),
+        ],
+    )
+    def test_base_method_reaches_the_override(
+        self,
+        square_image_u8: np.ndarray,
+        name: str,
+        args: tuple[float, ...],
+    ) -> None:
+        source = _DelegatingSource()
+        source.process(square_image_u8)
+        # the base class's method is the C++ virtual, so it has to find the override
+        getattr(le_edge.EdgeSourceI, name)(source, *args)
+        assert name in source.called

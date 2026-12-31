@@ -380,6 +380,50 @@ class TestAbstractInterfaces:
 
 
 # ============================================================================
+# Python subclasses of the abstract interfaces
+# ============================================================================
+
+
+class _MyGradient(le_imgproc.GradientI):
+    def magnitude_range(self) -> Any:
+        return le_imgproc.RangeF(0.0, 10.0)
+
+    def intensity_range(self) -> Any:
+        return le_imgproc.RangeUChar(1, 2)
+
+    def direction_range(self) -> Any:
+        return le_imgproc.RangeF(0.0, 1.0)
+
+
+class _MyLaplace(le_imgproc.LaplaceI):
+    def laplace_range(self) -> Any:
+        return le_imgproc.RangeI(-8, 8)
+
+
+class TestPythonSubclasses:
+    """C++ calls a Python subclass by the names the methods have in Python."""
+
+    @pytest.mark.parametrize(
+        "name", ["intensity_range", "magnitude_range", "direction_range"]
+    )
+    def test_base_method_reaches_the_override(self, name: str) -> None:
+        mine = _MyGradient()
+        found = getattr(le_imgproc.GradientI, name)(mine)
+        expected = getattr(mine, name)()
+        assert (found.lower, found.upper) == (expected.lower, expected.upper)
+
+    def test_cpp_default_uses_the_python_magnitude_range(self) -> None:
+        assert _MyGradient().magnitude_threshold(0.5) == pytest.approx(5.0)
+
+    def test_cpp_default_uses_the_python_laplace_range(self) -> None:
+        assert _MyLaplace().laplace_threshold(0.5) == 8
+
+    def test_missing_override_raises(self) -> None:
+        with pytest.raises(RuntimeError, match="intensity_range"):
+            _MyLaplace().intensity_range()
+
+
+# ============================================================================
 # Parametrised multi-type gradient tests
 # ============================================================================
 
