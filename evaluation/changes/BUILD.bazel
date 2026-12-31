@@ -97,5 +97,6 @@ cc_binary(
         "//libs/lfd:lib_lfd",
         "//libs/lsd:lib_lsd",
         "@opencv//:core",
+        "@opencv//:imgcodecs",
     ],
 )

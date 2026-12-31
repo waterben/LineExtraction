@@ -12,6 +12,12 @@ As in the thesis, a release build uses `-O3` with fast-math, now without giving 
 infinity. A [safe build](BAZEL.md#build-modes) with `-O2` and strict floating point stands
 beside it.
 
+With GCC on x86-64 and glibc 2.35 or newer, the release build computes `atan2`, `sin`,
+`cos` and `acos` in its loops several values at a time. An angle can differ from the one of
+the standard calls in its last digits, and with it a segment here and there of the two
+detectors on the Laplacian of phase congruency, `Pclsq` and `Pclsqf`
+([finite math](results/finite-math.md)).
+
 ## New
 
 The line graph, the coverage score, the test against chance and the color gradient can be

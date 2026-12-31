@@ -111,6 +111,7 @@ std::cout << table;  // Pretty print
 | `high_prio.hpp` | Process priority control |
 | `console_app.hpp` | Console application base class |
 | `camera_utilities.hpp` | Stereo calibration utilities |
+| `vector_math.hpp` | `atan2`, `sin`, `cos` and `acos` for loops the release build vectorizes |
 | `matlab_helpers.hpp` | MATLAB-like matrix functions |
 | `matlab_helpers_gui.hpp` | GUI utilities (requires highgui) |
 | `show_image.hpp` | Show images in windows, or save them where no window can open (requires highgui) |
