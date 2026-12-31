@@ -28,23 +28,29 @@ namespace lsfm {
 template <class FT, class GV, class descriptor_type = lsfm::FdMat<FT>>
 class StereoPointMatcher : public OptionManager {
  public:
-  typedef FT float_type;                                         ///< Float type used
-  typedef GV geometric_vector;                                   ///< Geometric vector type
-  typedef typename geometric_vector::value_type geometric_type;  ///< Geometric element type
-  typedef std::vector<descriptor_type> descriptor_vector;        ///< Descriptor vector type
-  typedef DescriptorMatch<FT> match_type;                        ///< Match result type
-  typedef std::vector<match_type> match_vector;                  ///< Match result vector type
+  /// @brief Float type used
+  typedef FT float_type;
+  /// @brief Geometric vector type
+  typedef GV geometric_vector;
+  /// @brief Geometric element type
+  typedef typename geometric_vector::value_type geometric_type;
+  /// @brief Descriptor vector type
+  typedef std::vector<descriptor_type> descriptor_vector;
+  /// @brief Match result type
+  typedef DescriptorMatch<FT> match_type;
+  /// @brief Match result vector type
+  typedef std::vector<match_type> match_vector;
 
 
  private:
-  FmBruteForce<FT, descriptor_type, match_type> bfm;  ///< Brute force matcher
+  FmBruteForce<FT, descriptor_type, match_type> bfm;  ///< @brief Brute force matcher
 
-  descriptor_vector dscLeft_;   ///< Left descriptors
-  descriptor_vector dscRight_;  ///< Right descriptors
-  std::vector<size_t> mLeft_;   ///< Left match counts
-  std::vector<size_t> mRight_;  ///< Right match counts
+  descriptor_vector dscLeft_;   ///< @brief Left descriptors
+  descriptor_vector dscRight_;  ///< @brief Right descriptors
+  std::vector<size_t> mLeft_;   ///< @brief Left match counts
+  std::vector<size_t> mRight_;  ///< @brief Right match counts
 
-  FT distTh_;  ///< Largest descriptor distance (0 = twice the mean)
+  FT distTh_;  ///< @brief Largest descriptor distance (0 = twice the mean)
 
  public:
   /// @brief Construct a stereo point matcher.

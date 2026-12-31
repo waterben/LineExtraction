@@ -111,17 +111,28 @@ class LsdFBW : public LsdBase<FT, LPT> {
   }
 
  public:
-  typedef FT float_type;                                                   ///< Floating-point type
-  typedef LPT<FT> line_point;                                              ///< Line point type
-  typedef PT point_type;                                                   ///< Support point type
-  typedef typename GRAD::mag_type mag_type;                                ///< Gradient magnitude type
-  typedef typename GRAD::grad_type grad_type;                              ///< Gradient vector component type
-  typedef typename LsdBase<FT, LPT>::Line Line;                            ///< Line type
-  typedef typename LsdBase<FT, LPT>::LineVector LineVector;                ///< Vector of lines
-  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;              ///< Line segment type
-  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of segments
-  typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
-  typedef std::vector<PT> PointVector;                                     ///< Vector of points
+  /// @brief Floating-point type
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Support point type
+  typedef PT point_type;
+  /// @brief Gradient magnitude type
+  typedef typename GRAD::mag_type mag_type;
+  /// @brief Gradient vector component type
+  typedef typename GRAD::grad_type grad_type;
+  /// @brief Line type
+  typedef typename LsdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LsdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;
+  /// @brief Vector of segments
+  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;
+  /// @brief Image data type
+  typedef typename LsdBase<FT, LPT>::ImageData ImageData;
+  /// @brief Vector of points
+  typedef std::vector<PT> PointVector;
 
   /// @brief Sentinel value indicating undefined gradient direction.
   static const FT FBW_NOTDEF;
@@ -134,13 +145,13 @@ class LsdFBW : public LsdBase<FT, LPT> {
     //! @param e Ending position (past-the-end) in the point vector.
     LineData(size_t b = 0, size_t e = 0) : p_beg(b), p_end(e), wbeg(0), wend(0), prec(0), prob(0) {}
 
-    size_t p_beg{};  ///< Start position in the area/point list
-    size_t p_end{};  ///< End position in the area/point list
+    size_t p_beg{};  ///< @brief Start position in the area/point list
+    size_t p_end{};  ///< @brief End position in the area/point list
 
-    FT wbeg{};  ///< Width at the beginning of the line
-    FT wend{};  ///< Width at the end of the line
-    FT prec{};  ///< Precision (angle tolerance used during region growing)
-    FT prob{};  ///< Probability (normalized angle tolerance)
+    FT wbeg{};  ///< @brief Width at the beginning of the line
+    FT wend{};  ///< @brief Width at the end of the line
+    FT prec{};  ///< @brief Precision (angle tolerance used during region growing)
+    FT prob{};  ///< @brief Probability (normalized angle tolerance)
 
     //! @brief Get the width of the line (difference between end and begin width).
     //! @return The absolute width value |wend - wbeg|.
@@ -158,10 +169,11 @@ class LsdFBW : public LsdBase<FT, LPT> {
     //! @return The index past the last point in this line data.
     inline size_t endpos() const { return p_end; }
   };
-  typedef std::vector<LineData> LineDataVector;  ///< Vector of LineData structures
+  /// @brief Vector of LineData structures
+  typedef std::vector<LineData> LineDataVector;
 
  private:
-  LineDataVector lineData_{};  ///< Storage for detected line region data
+  LineDataVector lineData_{};  ///< @brief Storage for detected line region data
 
  public:
   /// @brief Create an FBW (Fast Burns-Wassermann) line segment detector.
@@ -577,6 +589,7 @@ class LsdFBW : public LsdBase<FT, LPT> {
   }
 };
 
+/// @brief Marker of an angle that is not defined.
 template <class FT, template <class> class LPT, class PT, class GRAD, class FIT>
 const FT LsdFBW<FT, LPT, PT, GRAD, FIT>::FBW_NOTDEF = static_cast<FT>(-5);
 

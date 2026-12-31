@@ -250,6 +250,8 @@ class LsdFGioi : public LsdBase<FT, LPT> {
   using LsdBase<FT, LPT>::imageDataDescriptor;
   using LsdBase<FT, LPT>::imageData;
 
+  /// @brief Detect lines in an image.
+  /// @param image 8-bit gray input image.
   virtual void detect(const cv::Mat& image) final {
     cv::Mat img = image;
     CV_Assert(!img.empty());
@@ -279,6 +281,8 @@ class LsdFGioi : public LsdBase<FT, LPT> {
     std::free(segs_orig);
   }
 
+  /// @brief Get the line regions of the last detection.
+  /// @return One entry per line.
   const LineDataVector& lineData() const { return lineData_; }
 };
 }  // namespace lsfm

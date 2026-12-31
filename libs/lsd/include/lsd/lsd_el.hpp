@@ -123,15 +123,24 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
   using LsdBase<FT, LPT>::lineSegments_;
 
  public:
+  /// @brief Floating-point type.
   typedef FT float_type;
+  /// @brief Line point type.
   typedef LPT<FT> line_point;
+  /// @brief Support point type.
   typedef PT point_type;
 
+  /// @brief Line type.
   typedef typename LsdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines.
   typedef typename LsdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Line segment type.
   typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;
+  /// @brief Vector of line segments.
   typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;
+  /// @brief Image data type.
   typedef typename LsdBase<FT, LPT>::ImageData ImageData;
+  /// @brief Vector of support points.
   typedef typename LsdExt<FT, LPT, PT>::PointVector PointVector;
 
   /// @brief Create an EL (Edge Linking) detector with specified parameters.
@@ -237,6 +246,8 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
     });
   }
 
+  /// @brief Describe the layers imageData() gives.
+  /// @return The descriptor.
   virtual const DataDescriptor& imageDataDescriptor() const final {
     static const DataDescriptor dsc = describeData();
     return dsc;
@@ -262,6 +273,8 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
     return cv::Mat();
   }
 
+  /// @brief Get every auxiliary image data layer.
+  /// @return The layers, in the order of imageDataDescriptor().
   virtual const ImageData& imageData() const final {
     if (imageData_.empty()) {
       for (const DataDescriptorEntry& entry : imageDataDescriptor()) imageData_.push_back(imageData(entry.name));

@@ -193,15 +193,15 @@ class LineContinuityOptimizer : public ValueManager {
 
  private:
   // -- Merge parameters --
-  FT max_dist_;                     ///< Maximum endpoint distance.
-  FT angle_error_;                  ///< Maximum angle difference (degrees).
-  FT distance_error_;               ///< Maximum perpendicular distance.
-  FT parallel_error_;               ///< Maximum parallel gap (geometry path).
-  ContinuityMergeType merge_type_;  ///< Merge strategy.
+  FT max_dist_;                     ///< @brief Maximum endpoint distance.
+  FT angle_error_;                  ///< @brief Maximum angle difference (degrees).
+  FT distance_error_;               ///< @brief Maximum perpendicular distance.
+  FT parallel_error_;               ///< @brief Maximum parallel gap (geometry path).
+  ContinuityMergeType merge_type_;  ///< @brief Merge strategy.
 
   // -- Gradient parameters --
-  FT accuracy_;   ///< Sampling step along gradient path (pixels).
-  FT threshold_;  ///< Minimum average gradient for acceptance.
+  FT accuracy_;   ///< @brief Sampling step along gradient path (pixels).
+  FT threshold_;  ///< @brief Minimum average gradient for acceptance.
 
   /// @brief Register parameters with ValueManager.
   void init() {
@@ -267,6 +267,8 @@ class LineContinuityOptimizer : public ValueManager {
   class EndpointGrid {
    public:
     /// @brief Put both ends of every line in its cell.
+    /// @param lines Lines to index.
+    /// @param max_dist Largest endpoint distance at which lines can join.
     EndpointGrid(const LineSegmentVector& lines, double max_dist)
         // Wider than max_dist by more than the rounding of a distance computed in FT.
         : radius_(std::max(max_dist, 0.0) * 1.001 + 0.001),
@@ -288,6 +290,10 @@ class LineContinuityOptimizer : public ValueManager {
 
     /// @brief Collect, in order, the lines after `after` that are unused and can be near `line`.
     /// @return False if that is not shorter than going through all lines; `found` then is not usable.
+    /// @param line Segment to find partners for.
+    /// @param after Only lines after this index count.
+    /// @param used Lines already merged away.
+    /// @param found [out] Indices of the candidates, ascending.
     bool near(const LineSegmentType& line,
               std::size_t after,
               const std::vector<bool>& used,
@@ -329,9 +335,9 @@ class LineContinuityOptimizer : public ValueManager {
 
    private:
     struct Entry {
-      std::int64_t x;    ///< Cell column.
-      std::int64_t y;    ///< Cell row.
-      std::size_t line;  ///< Index of the line with an end in the cell.
+      std::int64_t x;    ///< @brief Cell column.
+      std::int64_t y;    ///< @brief Cell row.
+      std::size_t line;  ///< @brief Index of the line with an end in the cell.
     };
     using Ends = std::array<std::array<double, 2>, 2>;
 
@@ -359,11 +365,19 @@ class LineContinuityOptimizer : public ValueManager {
     double radius_;
     double cell_;
     std::size_t size_;
-    std::vector<Entry> entries_;           ///< Sorted by cell, then line.
-    std::vector<std::size_t> everywhere_;  ///< Lines without a cell.
+    std::vector<Entry> entries_;           ///< @brief Sorted by cell, then line.
+    std::vector<std::size_t> everywhere_;  ///< @brief Lines without a cell.
   };
 
   /// @brief The first unused line after `after` that line i can be merged with, or the number of lines.
+  /// @param working Lines of the current pass.
+  /// @param used Lines already merged away.
+  /// @param grid Endpoint grid of @p working.
+  /// @param i Index of the line to extend.
+  /// @param after Only lines after this index count.
+  /// @param found Scratch buffer for the grid's candidates.
+  /// @param magnitude Gradient magnitude image, empty for none.
+  /// @return Index of the partner, or the number of lines if there is none.
   std::size_t next_partner(const LineSegmentVector& working,
                            const std::vector<bool>& used,
                            const EndpointGrid& grid,
@@ -392,6 +406,9 @@ class LineContinuityOptimizer : public ValueManager {
   ///
   /// When `magnitude` is empty, only the pure geometric path is used.
   /// When `magnitude` is provided, the gradient-assisted path is added.
+  /// @param input Input line segments.
+  /// @param output [out] Merged line segments.
+  /// @param magnitude Gradient magnitude image, empty for none.
   void run_loop(const LineSegmentVector& input, LineSegmentVector& output, const cv::Mat& magnitude) const {
     output.clear();
     if (input.empty()) return;
@@ -444,6 +461,11 @@ class LineContinuityOptimizer : public ValueManager {
   ///    pass, but parallel gap is too large.  Accepted only when
   ///    `use_gradient` is true and the average gradient along the best
   ///    connecting path meets `threshold_`.
+  /// @param a First segment.
+  /// @param b Second segment.
+  /// @param magnitude Gradient magnitude image, empty for none.
+  /// @param use_gradient Whether the gradient path may be used.
+  /// @return True if the two should be merged.
   bool can_merge(const LineSegmentType& a,
                  const LineSegmentType& b,
                  const cv::Mat& magnitude,
@@ -494,6 +516,9 @@ class LineContinuityOptimizer : public ValueManager {
   // =====================================================================
 
   /// @brief Minimum distance between any pair of endpoints.
+  /// @param a First segment.
+  /// @param b Second segment.
+  /// @return Smallest distance between an end of one and an end of the other.
   static FT min_endpoint_distance(const LineSegmentType& a, const LineSegmentType& b) {
     using point_type = typename LineSegmentType::point_type;
     auto dist = [](const point_type& p, const point_type& q) -> FT {
@@ -509,6 +534,9 @@ class LineContinuityOptimizer : public ValueManager {
   }
 
   /// @brief Perpendicular distance (midpoint of b onto line through a).
+  /// @param a First segment.
+  /// @param b Second segment.
+  /// @return Distance of b's midpoint from the line through a, 0 if a has no length.
   static FT perpendicular_distance(const LineSegmentType& a, const LineSegmentType& b) {
     auto bs = b.startPoint();
     auto be = b.endPoint();
@@ -524,6 +552,9 @@ class LineContinuityOptimizer : public ValueManager {
   }
 
   /// @brief Parallel gap between two segments along a's direction.
+  /// @param a First segment.
+  /// @param b Second segment.
+  /// @return Gap between the two along a's direction, 0 if they overlap or a has no length.
   static FT parallel_gap(const LineSegmentType& a, const LineSegmentType& b) {
     auto as = a.startPoint();
     auto ae = a.endPoint();
@@ -557,6 +588,10 @@ class LineContinuityOptimizer : public ValueManager {
 
   /// @brief Best average gradient magnitude among the four endpoint
   ///        configurations that are within `max_dist_`.
+  /// @param a First segment.
+  /// @param b Second segment.
+  /// @param magnitude Gradient magnitude image, empty for none.
+  /// @return Best average magnitude, 0 if no configuration is within max_dist_.
   FT best_gradient_score(const LineSegmentType& a, const LineSegmentType& b, const cv::Mat& magnitude) const {
     using point_type = typename LineSegmentType::point_type;
 
@@ -642,6 +677,10 @@ class LineContinuityOptimizer : public ValueManager {
   // =====================================================================
 
   /// @brief The segment from one point to another, turned so that its normal points to the side of `side`'s.
+  /// @param side Segment whose side the normal takes.
+  /// @param from Start point.
+  /// @param to End point.
+  /// @return The segment.
   static LineSegmentType on_side_of(const LineSegmentType& side,
                                     const typename LineSegmentType::point_type& from,
                                     const typename LineSegmentType::point_type& to) {
@@ -651,6 +690,9 @@ class LineContinuityOptimizer : public ValueManager {
   }
 
   /// @brief Merge two segments into one, on the side of the first one's normal.
+  /// @param a First segment.
+  /// @param b Second segment.
+  /// @return The merged segment.
   LineSegmentType do_merge(const LineSegmentType& a, const LineSegmentType& b) const {
     using point_type = typename LineSegmentType::point_type;
 

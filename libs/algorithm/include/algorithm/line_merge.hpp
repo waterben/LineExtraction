@@ -208,6 +208,9 @@ class LineMerge : public ValueManager {
   }
 
   /// @brief Compute the minimum distance between any pair of endpoints.
+  /// @param a First segment.
+  /// @param b Second segment.
+  /// @return Smallest distance between an end of one and an end of the other.
   static FT min_endpoint_distance(const LineSegmentType& a, const LineSegmentType& b) {
     using point_type = typename LineSegmentType::point_type;
     auto dist = [](const point_type& p, const point_type& q) -> FT {
@@ -226,6 +229,9 @@ class LineMerge : public ValueManager {
   ///
   /// Projects the midpoint of b onto line through a and returns
   /// the perpendicular distance.
+  /// @param a First segment.
+  /// @param b Second segment.
+  /// @return Distance of b's midpoint from the line through a.
   static FT perpendicular_distance(const LineSegmentType& a, const LineSegmentType& b) {
     auto bs = b.startPoint();
     auto be = b.endPoint();
@@ -244,6 +250,9 @@ class LineMerge : public ValueManager {
   ///
   /// Projects all four endpoints onto the direction of segment a
   /// and checks whether the projections overlap or have a gap.
+  /// @param a First segment.
+  /// @param b Second segment.
+  /// @return Gap between the two along a's direction.
   static FT parallel_gap(const LineSegmentType& a, const LineSegmentType& b) {
     auto as = a.startPoint();
     auto ae = a.endPoint();

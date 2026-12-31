@@ -103,11 +103,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
     helpers of `line3.hpp` and the `polygon.hpp` vertex accessors; `edge` `index.hpp`
     (`toVec`), `FitLine::apply` with index iterators, and `process<...>` of
     `NonMaximaSuppression` and `ZeroCrossing`.
-- **The doc comment check skips declarations.** `tools/cpp/doc_comments.py` reads
-  only the spelling location clang gives, so after a macro from another file (such as
-  `CV_8S`) it can take the declarations that follow for another header's. A copy that
-  also follows the expansion location reports about 1,000 findings in the library's
-  headers that the check passes. Fix the check, then document what it reports.
 - **The bindings cannot be built with `--config=release`.**
   `BAZEL_FLAGS=--config=release` fails for `bindings-env`, since
   `tools/bazel/python/bridge.py` passes the flags to `bazel query` too, which does

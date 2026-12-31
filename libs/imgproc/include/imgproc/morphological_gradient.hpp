@@ -101,39 +101,40 @@ class MorphologicalGradient {
 
   /// @brief Two pixels of the window, numbered in reading order, and where their distance is stored.
   struct Pair {
-    int first;           ///< Number of the first pixel.
-    int second;          ///< Number of the second pixel.
-    int row;             ///< Row of the first pixel in the window.
-    std::size_t offset;  ///< Start of the distances of this offset, shifted to the first pixel's column.
+    int first;           ///< @brief Number of the first pixel.
+    int second;          ///< @brief Number of the second pixel.
+    int row;             ///< @brief Row of the first pixel in the window.
+    std::size_t offset;  ///< @brief Start of the distances of this offset, shifted to the first pixel's column.
   };
 
   /// @brief Offset between two pixels. Windows that overlap share the distances of an offset.
   struct Offset {
-    int dx;  ///< Columns from the first to the second pixel.
-    int dy;  ///< Rows from the first to the second pixel.
+    int dx;  ///< @brief Columns from the first to the second pixel.
+    int dy;  ///< @brief Rows from the first to the second pixel.
   };
 
-  /// More than any distance or value, so that a removed pixel never wins. Adding it is cheaper than a branch.
+  /// @brief More than any distance or value, so that a removed pixel never wins. Adding it is cheaper than a branch.
   static constexpr Distance kRemoved = std::numeric_limits<Distance>::has_infinity
                                            ? std::numeric_limits<Distance>::infinity()
                                            : std::numeric_limits<Distance>::max() / 4;
 
-  int mask_ = 0;           ///< Window size.
-  int pixels_ = 0;         ///< Pixels in the window.
-  int rounds_ = 0;         ///< Searches per window, the last one gives the result.
-  std::size_t width_ = 0;  ///< Windows per row.
-  std::size_t cols_ = 0;   ///< Length of a row of distances.
+  int mask_ = 0;           ///< @brief Window size.
+  int pixels_ = 0;         ///< @brief Pixels in the window.
+  int rounds_ = 0;         ///< @brief Searches per window, the last one gives the result.
+  std::size_t width_ = 0;  ///< @brief Windows per row.
+  std::size_t cols_ = 0;   ///< @brief Length of a row of distances.
 
   // One value per window of the current row.
-  std::vector<int> first_{};         ///< Pixel found: the lowest value, or the first of the pair.
-  std::vector<int> second_{};        ///< Pixel found: the highest value, or the second of the pair.
-  std::vector<Distance> low_{};      ///< Lowest value, one channel only.
-  std::vector<Distance> high_{};     ///< Highest value, or the distance of the pair.
-  std::vector<Distance> penalty_{};  ///< For each pixel of the window a row of 0, or kRemoved once it is removed.
+  std::vector<int> first_{};      ///< @brief Pixel found: the lowest value, or the first of the pair.
+  std::vector<int> second_{};     ///< @brief Pixel found: the highest value, or the second of the pair.
+  std::vector<Distance> low_{};   ///< @brief Lowest value, one channel only.
+  std::vector<Distance> high_{};  ///< @brief Highest value, or the distance of the pair.
+  std::vector<Distance>
+      penalty_{};  ///< @brief For each pixel of the window a row of 0, or kRemoved once it is removed.
 
-  std::vector<Pair> pairs_{};          ///< All pairs of the window in reading order.
-  std::vector<Offset> offsets_{};      ///< All offsets that occur in the window.
-  std::vector<Distance> distances_{};  ///< Last mask_ rows of the distances for every offset.
+  std::vector<Pair> pairs_{};          ///< @brief All pairs of the window in reading order.
+  std::vector<Offset> offsets_{};      ///< @brief All offsets that occur in the window.
+  std::vector<Distance> distances_{};  ///< @brief Last mask_ rows of the distances for every offset.
 
   Distance* penaltyRow(int pixel) { return penalty_.data() + static_cast<std::size_t>(pixel) * width_; }
 
@@ -174,6 +175,9 @@ class MorphologicalGradient {
   }
 
   /// @brief Compute the distances whose second pixel is in the given row of the image.
+  /// @param src Input image.
+  /// @param row Row of the image.
+  /// @param norm cv::NORM_* type of the distance.
   void updateDistances(const cv::Mat_<Pixel>& src, int row, int norm) {
     if (norm == cv::NORM_L1)
       updateDistances<cv::NORM_L1>(src, row);
@@ -207,6 +211,7 @@ class MorphologicalGradient {
   }
 
   /// @brief Find the pair with the largest distance among the pixels that are left.
+  /// @param top First row of the window.
   void findFurthestPair(int top) {
     std::fill(high_.begin(), high_.end(), Distance(-1));
     Distance* high = high_.data();
@@ -232,6 +237,8 @@ class MorphologicalGradient {
   /// @brief Find the lowest and the highest value among the pixels that are left.
   ///
   /// For one channel these two are the pair that is furthest apart.
+  /// @param src Input image.
+  /// @param top First row of the window.
   void findExtrema(const cv::Mat_<Pixel>& src, int top) {
     // half of the penalty lies beyond every value, but before every value of a removed pixel
     std::fill(low_.begin(), low_.end(), kRemoved / 2);
