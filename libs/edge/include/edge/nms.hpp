@@ -1563,14 +1563,9 @@ class NonMaximaSuppression : public ValueManager {
   /// @param border Width of the border that is skipped
   NonMaximaSuppression(double low = 0.004, double high = 0.012, int border = 1)
       : dmap_(), seeds_(), th_low_(low), th_high_(high), mag_max_(0), border_(border) {
-    this->add("nms_th_low",
-              std::bind(&NonMaximaSuppression<GT, MT, DT, NMS>::valueThresholdLow, this, std::placeholders::_1),
-              "Lower threshold.");
-    this->add("nms_th_high",
-              std::bind(&NonMaximaSuppression<GT, MT, DT, NMS>::valueThresholdHigh, this, std::placeholders::_1),
-              "Upper threshold.");
-    this->add("nms_border", std::bind(&NonMaximaSuppression<GT, MT, DT, NMS>::valueBorder, this, std::placeholders::_1),
-              "Border that is skipped for NMS.");
+    this->add("nms_th_low", &NonMaximaSuppression<GT, MT, DT, NMS>::valueThresholdLow, "Lower threshold.");
+    this->add("nms_th_high", &NonMaximaSuppression<GT, MT, DT, NMS>::valueThresholdHigh, "Upper threshold.");
+    this->add("nms_border", &NonMaximaSuppression<GT, MT, DT, NMS>::valueBorder, "Border that is skipped for NMS.");
   }
 
   /// @brief Get or set the lower threshold via value interface.

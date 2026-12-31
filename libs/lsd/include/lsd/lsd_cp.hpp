@@ -62,17 +62,14 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   FT err_dist_{2};
 
   void init() {
-    this->add("edge_min_pixels", std::bind(&LsdCP<FT, LPT, PT, GRAD, FIT>::valueMinPixel, this, std::placeholders::_1),
+    this->add("edge_min_pixels", &LsdCP<FT, LPT, PT, GRAD, FIT>::valueMinPixel,
               "Minimal number of support pixels for line segment.");
-    this->add("edge_max_gap", std::bind(&LsdCP<FT, LPT, PT, GRAD, FIT>::valueMaxGap, this, std::placeholders::_1),
-              "Maximum pixel number of gaps.");
-    this->add("split_error_distance",
-              std::bind(&LsdCP<FT, LPT, PT, GRAD, FIT>::valueDistance, this, std::placeholders::_1),
+    this->add("edge_max_gap", &LsdCP<FT, LPT, PT, GRAD, FIT>::valueMaxGap, "Maximum pixel number of gaps.");
+    this->add("split_error_distance", &LsdCP<FT, LPT, PT, GRAD, FIT>::valueDistance,
               "Maximum error distance before line segment is split");
-    this->add("edge_pattern_tolerance",
-              std::bind(&LsdCP<FT, LPT, PT, GRAD, FIT>::valueTolerance, this, std::placeholders::_1),
+    this->add("edge_pattern_tolerance", &LsdCP<FT, LPT, PT, GRAD, FIT>::valueTolerance,
               "Pattern tolerance, inication how strong a primitive can change before a new pattern is detected.");
-    this->add("line_flags", std::bind(&LsdCP<FT, LPT, PT, GRAD, FIT>::valueFlags, this, std::placeholders::_1),
+    this->add("line_flags", &LsdCP<FT, LPT, PT, GRAD, FIT>::valueFlags,
               "Flags for line detector: 0 - none, 1 - complex find near, 2 - corner rule, 4 - use merge mode instead "
               "of split mode.");
   }

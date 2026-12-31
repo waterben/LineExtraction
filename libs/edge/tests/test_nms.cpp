@@ -492,3 +492,13 @@ TEST(NmsDirectionTest, DirectionCountCoversEveryIndex) {
   }
   EXPECT_EQ(largest + 1, lsfm::EMap8<float>::NUM_DIR);
 }
+
+// A suppression that was assigned from a temporary reads and sets its own settings.
+TEST(NonMaximaSuppressionSettings, AnAssignedSuppressionSetsItsOwnThresholds) {
+  NonMaximaSuppression<short, int, double> nms;
+  nms = NonMaximaSuppression<short, int, double>(0.1, 0.2);
+  EXPECT_DOUBLE_EQ(nms.value("nms_th_low").getDouble(), 0.1);
+  nms.value("nms_th_low", Value(0.05));
+  EXPECT_DOUBLE_EQ(nms.thresholdLow(), 0.05);
+  EXPECT_DOUBLE_EQ(nms.thresholdHigh(), 0.2);
+}

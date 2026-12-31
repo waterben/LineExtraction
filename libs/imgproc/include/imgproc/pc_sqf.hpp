@@ -132,13 +132,12 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
 
   /// @brief Initialize ValueManager parameters.
   void init() {
-    this->add("grad_numScales", std::bind(&PCSqf::numScales, this, std::placeholders::_1), "Number of scales.");
-    this->add("grad_k", std::bind(&PCSqf::k, this, std::placeholders::_1), "k.");
-    this->add("grad_cutOff", std::bind(&PCSqf::cutOff, this, std::placeholders::_1), "cutOff.");
-    this->add("grad_g", std::bind(&PCSqf::g, this, std::placeholders::_1), "g.");
-    this->add("grad_deviationGain", std::bind(&PCSqf::deviationGain, this, std::placeholders::_1), "deviationGain.");
-    this->add("grad_noiseMethod", std::bind(&PCSqf::noiseMethod, this, std::placeholders::_1),
-              "Noise method: 0 = none, -1 = dsdf, -2 = sdf, > 0 = threshold.");
+    this->add("grad_numScales", &PCSqf::numScales, "Number of scales.");
+    this->add("grad_k", &PCSqf::k, "k.");
+    this->add("grad_cutOff", &PCSqf::cutOff, "cutOff.");
+    this->add("grad_g", &PCSqf::g, "g.");
+    this->add("grad_deviationGain", &PCSqf::deviationGain, "deviationGain.");
+    this->add("grad_noiseMethod", &PCSqf::noiseMethod, "Noise method: 0 = none, -1 = dsdf, -2 = sdf, > 0 = threshold.");
   }
 
 

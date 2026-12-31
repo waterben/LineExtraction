@@ -213,8 +213,7 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   /// @brief Construct Sobel derivative operator.
   /// @param kernel_size Kernel size (3-31, must be odd, default: 3)
   SobelDerivative(int kernel_size = 3) : kx(), ky(), gm(4, 3, 2), anchor(-1, -1), ksize_(0) {
-    this->add("grad_kernel_size", std::bind(&SobelDerivative<IT, GT>::valueKernelSize, this, std::placeholders::_1),
-              "Kernel size for Sobel-Operator.");
+    this->add("grad_kernel_size", &SobelDerivative<IT, GT>::valueKernelSize, "Kernel size for Sobel-Operator.");
     kernelSize(kernel_size);
   }
 
@@ -465,11 +464,9 @@ class GaussianDerivative : public Derivative<IT, GT>, public ValueManager {
       : kx(), ky(), gm(0, 0, 0), anchor(-1, -1), ksize_(0), range_(range), scale_(scale) {
     CV_Assert(kernel_size > 2 && range > 0 && scale > 0);
 
-    this->add("grad_kernel_size", std::bind(&GaussianDerivative<IT, GT>::valueKernelSize, this, std::placeholders::_1),
-              "Kernel size for Gaussian-Operator.");
-    this->add("grad_range", std::bind(&GaussianDerivative<IT, GT>::valueRange, this, std::placeholders::_1),
-              "Parameter range for Gaussian-Operator.");
-    this->add("grad_scale", std::bind(&GaussianDerivative<IT, GT>::valueScale, this, std::placeholders::_1),
+    this->add("grad_kernel_size", &GaussianDerivative<IT, GT>::valueKernelSize, "Kernel size for Gaussian-Operator.");
+    this->add("grad_range", &GaussianDerivative<IT, GT>::valueRange, "Parameter range for Gaussian-Operator.");
+    this->add("grad_scale", &GaussianDerivative<IT, GT>::valueScale,
               "Upscale for Gaussian-Operator (max value in operator == upscale).");
     kernelSize(kernel_size);
   }

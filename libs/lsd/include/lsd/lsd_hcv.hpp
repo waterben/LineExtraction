@@ -91,19 +91,17 @@ class LdHough : public LdBase<FT, LPT> {
   int voteThreshold_{};   ///< Minimum votes to accept a line
 
   void init() {
-    this->addManager(esource_);
+    this->addMember(&LdHough::esource_);
 
-    this->add("hough_rho", std::bind(&LdHough<FT, LPT, ESOURCE>::valueRho, this, std::placeholders::_1),
-              "Distance resolution of the accumulator in pixels.");
-    this->add("hough_theta", std::bind(&LdHough<FT, LPT, ESOURCE>::valueTheta, this, std::placeholders::_1),
-              "Angle resolution of the accumulator in radians.");
-    this->add("hough_vote_th", std::bind(&LdHough<FT, LPT, ESOURCE>::valueVoteTh, this, std::placeholders::_1),
+    this->add("hough_rho", &LdHough<FT, LPT, ESOURCE>::valueRho, "Distance resolution of the accumulator in pixels.");
+    this->add("hough_theta", &LdHough<FT, LPT, ESOURCE>::valueTheta, "Angle resolution of the accumulator in radians.");
+    this->add("hough_vote_th", &LdHough<FT, LPT, ESOURCE>::valueVoteTh,
               "Accumulator threshold parameter. Only those lines are returned that get enough votes.");
     this->add(
-        "hough_rho_msdiv", std::bind(&LdHough<FT, LPT, ESOURCE>::valueRhoMsDiv, this, std::placeholders::_1),
+        "hough_rho_msdiv", &LdHough<FT, LPT, ESOURCE>::valueRhoMsDiv,
         "For the multi-scale Hough transform, it is a divisor for the distance resolution rho (0 - no multi scale)");
     this->add(
-        "hough_theta_msdiv", std::bind(&LdHough<FT, LPT, ESOURCE>::valueThetaMsDiv, this, std::placeholders::_1),
+        "hough_theta_msdiv", &LdHough<FT, LPT, ESOURCE>::valueThetaMsDiv,
         "For the multi-scale Hough transform, it is a divisor for the distance resolution theta (0 - no multi scale)");
   }
 
@@ -323,17 +321,16 @@ class LsdHoughP : public LsdBase<FT, LPT> {
   int voteThreshold_;  ///< Minimum votes to accept a line
 
   void init() {
-    this->addManager(esource_);
+    this->addMember(&LsdHoughP::esource_);
 
-    this->add("hough_rho", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueRho, this, std::placeholders::_1),
-              "Distance resolution of the accumulator in pixels.");
-    this->add("hough_theta", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueTheta, this, std::placeholders::_1),
+    this->add("hough_rho", &LsdHoughP<FT, LPT, ESOURCE>::valueRho, "Distance resolution of the accumulator in pixels.");
+    this->add("hough_theta", &LsdHoughP<FT, LPT, ESOURCE>::valueTheta,
               "Angle resolution of the accumulator in radians.");
-    this->add("hough_vote_th", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueVoteTh, this, std::placeholders::_1),
+    this->add("hough_vote_th", &LsdHoughP<FT, LPT, ESOURCE>::valueVoteTh,
               "Accumulator threshold parameter. Only those lines are returned that get enough votes.");
-    this->add("edge_min_len", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueMinLen, this, std::placeholders::_1),
+    this->add("edge_min_len", &LsdHoughP<FT, LPT, ESOURCE>::valueMinLen,
               "Minimum line length. Line segments shorter than that are rejected.");
-    this->add("edge_max_gap", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueMaxGap, this, std::placeholders::_1),
+    this->add("edge_max_gap", &LsdHoughP<FT, LPT, ESOURCE>::valueMaxGap,
               "Maximum allowed gap between points on the same line to link them.");
   }
 

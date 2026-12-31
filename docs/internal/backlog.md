@@ -85,24 +85,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   and by the same code for any segment whose support region has no gradient:
   the last normalization in `lfd/FeatureDescriptorLBD.hpp` divides by the norm
   without a guard, unlike the two before it.
-- **Suspected defects found while documenting the headers.** Found by reading the
-  code; confirm each with a test before fixing it.
-  - Wrong results: `geometry/line.hpp` `world2line(point)` has no `return`;
-    `geometry/cameracv.hpp` never sets `transCV_` in the constructor from camera, translation
-    and Rodrigues rotation; `geometry/camera.hpp` scalar and vector `focal2Fov` use different
-    formulas; `imgproc/image_operator.hpp` `FastNlMeansOperator` tests `depth() == 3` where it
-    means `channels() == 3`; a copied `utility/value_manager.hpp` `ValueManager` still sets the
-    parameters of the original.
-  - Memory and ranges: `edge/nms.hpp` `EMap8::NUM_DIR` is 4 for 8 directions, so
-    `edge/edge_pattern.hpp` and `edge/edge_linking.hpp` can read past a table;
-    `edge/edge_simple.hpp` `detect` has no border check; `edge/split.hpp` `ExtSplitCheck` uses
-    `cols` as the row stride and narrows `mag_max_`; `lfd/FeatureDescriptor.hpp` `createMat`
-    reuses a matrix of another type; `edge/spe.hpp` truncates the offset of integer magnitudes.
-  - Does not compile when used: `geometry` `decomposeHom` (2D), `Pose::transform`,
-    3D `matxMulDir`, `CameraHom::projectH`, `intersection(const Line&)`, the normal distance
-    helpers of `line3.hpp` and the `polygon.hpp` vertex accessors; `edge` `index.hpp`
-    (`toVec`), `FitLine::apply` with index iterators, and `process<...>` of
-    `NonMaximaSuppression` and `ZeroCrossing`.
 - **The doc comment check skips declarations.** `tools/cpp/doc_comments.py` reads
   only the spelling location clang gives, so after a macro from another file (such as
   `CV_8S`) it can take the declarations that follow for another header's. A copy that

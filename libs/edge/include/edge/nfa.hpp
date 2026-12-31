@@ -89,10 +89,7 @@ class NfaContrast : public ValueManager {
     return u;
   }
 
-  void init() {
-    this->add("nfa_log_e", std::bind(&NfaContrast<MT, FT, PT, MAP>::valueLogEps, this, std::placeholders::_1),
-              "Epsilon -log10(e).");
-  }
+  void init() { this->add("nfa_log_e", &NfaContrast<MT, FT, PT, MAP>::valueLogEps, "Epsilon -log10(e)."); }
 
  public:
   /// @brief Vector of points.
@@ -541,10 +538,8 @@ class NfaBinom : public ValueManager {
   }
 
   void init() {
-    this->add("nfa_log_e", std::bind(&NfaBinom<GT, FT, PT>::valueLogEps, this, std::placeholders::_1),
-              "Epsilon -log10(e).");
-    this->add("nfa_precision", std::bind(&NfaBinom<GT, FT, PT>::valuePrecision, this, std::placeholders::_1),
-              "Precision for nfa.");
+    this->add("nfa_log_e", &NfaBinom<GT, FT, PT>::valueLogEps, "Epsilon -log10(e).");
+    this->add("nfa_precision", &NfaBinom<GT, FT, PT>::valuePrecision, "Precision for nfa.");
   }
 
  private:
@@ -1332,10 +1327,8 @@ class NfaBinom2 : public ValueManager {
   }
 
   void init() {
-    this->add("nfa_log_e", std::bind(&NfaBinom2<GT, FT, PT>::valueLogEps, this, std::placeholders::_1),
-              "Epsilon -log10(e).");
-    this->add("nfa_precision", std::bind(&NfaBinom2<GT, FT, PT>::valuePrecision, this, std::placeholders::_1),
-              "Precision for nfa.");
+    this->add("nfa_log_e", &NfaBinom2<GT, FT, PT>::valueLogEps, "Epsilon -log10(e).");
+    this->add("nfa_precision", &NfaBinom2<GT, FT, PT>::valuePrecision, "Precision for nfa.");
   }
 
 

@@ -235,11 +235,9 @@ class LoG : public LaplaceSimple<IT, LT> {
         kspace_(kernel_spacing),
         kscale_(kernel_scale),
         laplaceRange_() {
-    this->add("grad_kernel_size", std::bind(&LoG<IT, LT>::valueKernelSize, this, std::placeholders::_1),
-              "Kernel size for LoG-Operator.");
-    this->add("grad_kernel_spacing", std::bind(&LoG<IT, LT>::valueKernelSpacing, this, std::placeholders::_1),
-              "Spacing for a single step for LoG-Operator.");
-    this->add("grad_kernel_scale", std::bind(&LoG<IT, LT>::valueKernelScale, this, std::placeholders::_1),
+    this->add("grad_kernel_size", &LoG<IT, LT>::valueKernelSize, "Kernel size for LoG-Operator.");
+    this->add("grad_kernel_spacing", &LoG<IT, LT>::valueKernelSpacing, "Spacing for a single step for LoG-Operator.");
+    this->add("grad_kernel_scale", &LoG<IT, LT>::valueKernelScale,
               "Upscale for LoG-Operator (e.g. for converting to short).");
 
     create_kernel();
@@ -373,8 +371,7 @@ class LaplaceCV : public Laplace<IT, LT> {
             IT int_lower = std::numeric_limits<IT>::lowest(),
             IT int_upper = std::numeric_limits<IT>::max())
       : Laplace<IT, LT>(int_lower, int_upper), laplaceRange_(), laplace_(), ksize_(ksize) {
-    this->add("grad_kernel_size", std::bind(&LaplaceCV<IT, LT>::valueKernelSize, this, std::placeholders::_1),
-              "Kernel size for Laplace-Operator.");
+    this->add("grad_kernel_size", &LaplaceCV<IT, LT>::valueKernelSize, "Kernel size for Laplace-Operator.");
     calc_range();
   }
 

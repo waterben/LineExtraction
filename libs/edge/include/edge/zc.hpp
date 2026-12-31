@@ -1180,12 +1180,9 @@ class ZeroCrossing : public ValueManager {
   /// @param border Width of the border that is skipped
   ZeroCrossing(double low = 0.004, double high = 0.012, int border = 2)
       : dmap_(), seeds_(), th_low_(low), th_high_(high), border_(border) {
-    this->add("nms_th_low", std::bind(&ZeroCrossing<GT, LT, DT, ZC>::valueThresholdLow, this, std::placeholders::_1),
-              "Lower threshold.");
-    this->add("nms_th_high", std::bind(&ZeroCrossing<GT, LT, DT, ZC>::valueThresholdHigh, this, std::placeholders::_1),
-              "Upper threshold.");
-    this->add("nms_border", std::bind(&ZeroCrossing<GT, LT, DT, ZC>::valueBorder, this, std::placeholders::_1),
-              "Border that is skipped for ZC.");
+    this->add("nms_th_low", &ZeroCrossing<GT, LT, DT, ZC>::valueThresholdLow, "Lower threshold.");
+    this->add("nms_th_high", &ZeroCrossing<GT, LT, DT, ZC>::valueThresholdHigh, "Upper threshold.");
+    this->add("nms_border", &ZeroCrossing<GT, LT, DT, ZC>::valueBorder, "Border that is skipped for ZC.");
   }
 
   /// @brief Get or set the lower threshold via value interface.

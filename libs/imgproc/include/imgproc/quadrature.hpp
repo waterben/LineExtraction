@@ -272,8 +272,8 @@ class QuadratureSimple : public Quadrature<IT, GT, FT, FT, FT> {
   inline void init() {
     phase_done_ = false;
     energy_done_ = false;
-    this->addManager(grad_);
-    this->addManager(laplace_);
+    this->addMember(&QuadratureSimple::grad_);
+    this->addMember(&QuadratureSimple::laplace_);
 
     max_response();
   }

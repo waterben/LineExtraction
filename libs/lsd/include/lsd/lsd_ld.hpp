@@ -80,11 +80,11 @@ class LsdLd : public LsdExt<typename LD::float_type, LPT, PT> {
   int flags_{};  ///< Detection flags (LD_NONE, LD_TRACER_DIRMAP, LD_USE_PRECISE_SPE)
 
   void init() {
-    this->addManager(lineDetector_);
-    this->addManager(fit_);
-    this->addManager(tracer_);
+    this->addMember(&LsdLd::lineDetector_);
+    this->addMember(&LsdLd::fit_);
+    this->addMember(&LsdLd::tracer_);
 
-    this->add("line_flags", std::bind(&LsdLd<LD, LPT, PT, TRACER, SPE, FIT>::valueFlags, this, std::placeholders::_1),
+    this->add("line_flags", &LsdLd<LD, LPT, PT, TRACER, SPE, FIT>::valueFlags,
               "Flags for line detector: 0 - none, 1 - use tracer with dirmap, 2 - use precise sub pixel estimation.");
   }
 
@@ -292,13 +292,12 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
   int flags_{};  ///< Detection flags (LD_NONE, LD_TRACER_DIRMAP, LD_USE_PRECISE_SPE)
 
   void init() {
-    this->addManager(lineDetector_);
-    this->addManager(esource_);
-    this->addManager(fit_);
-    this->addManager(tracer_);
+    this->addMember(&LsdLdES::lineDetector_);
+    this->addMember(&LsdLdES::esource_);
+    this->addMember(&LsdLdES::fit_);
+    this->addMember(&LsdLdES::tracer_);
 
-    this->add("line_flags",
-              std::bind(&LsdLdES<LD, LPT, PT, TRACER, SPE, FIT, ESOURCE>::valueFlags, this, std::placeholders::_1),
+    this->add("line_flags", &LsdLdES<LD, LPT, PT, TRACER, SPE, FIT, ESOURCE>::valueFlags,
               "Flags for line detector: 0 - none, 1 - use tracer with dirmap, 2 - use precise sub pixel estimation.");
 
     shareValues();
@@ -309,14 +308,14 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
     for (const ValueManager::NameValuePair& shared : esource_.values()) {
       if (lineDetector_.valuePair(shared.name).name.empty()) continue;
       const std::string name = shared.name;
-      this->add(
+      this->template addOwned<LsdLdES>(
           name,
-          [this, name](const Value& v) {
+          [name](LsdLdES& obj, const Value& v) {
             if (v.type()) {
-              lineDetector_.value(name, v);
-              esource_.value(name, v);
+              obj.lineDetector_.value(name, v);
+              obj.esource_.value(name, v);
             }
-            return esource_.value(name);
+            return obj.esource_.value(name);
           },
           shared.description);
     }

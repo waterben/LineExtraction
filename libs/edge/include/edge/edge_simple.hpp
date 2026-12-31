@@ -54,8 +54,7 @@ class EsdSimple : public EsdBase<MT, index_type> {
     rvdmap = dmap - 4;
     fwdmap = dmap;
 
-    this->add("edge_min_pixels", std::bind(&EsdSimple<MT, NUM_DIR>::valueMinPixels, this, std::placeholders::_1),
-              "Minimal number of support pixels.");
+    this->add("edge_min_pixels", &EsdSimple<MT, NUM_DIR>::valueMinPixels, "Minimal number of support pixels.");
   }
 
   EsdSimple(const EsdSimple&) = delete;

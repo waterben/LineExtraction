@@ -1006,17 +1006,15 @@ class MEstimatorFitLine : public FitLine<MEstimatorFit<FT, PT>> {
     fit_.reps = 0.001;
     fit_.aeps = 0.001;
 
-    this->add("fit_distance", std::bind(&MEstimatorFitLine<FT, PT>::valueDist, this, std::placeholders::_1),
-              "Distance used by the M-estimator.");
+    this->add("fit_distance", &MEstimatorFitLine<FT, PT>::valueDist, "Distance used by the M-estimator.");
 
-    this->add("fit_param", std::bind(&MEstimatorFitLine<FT, PT>::valueParam, this, std::placeholders::_1),
+    this->add("fit_param", &MEstimatorFitLine<FT, PT>::valueParam,
               "Numerical parameter for some types of distances. If it is 0, an optimal value is chosen.");
 
-    this->add("fit_reps", std::bind(&MEstimatorFitLine<FT, PT>::valueREps, this, std::placeholders::_1),
+    this->add("fit_reps", &MEstimatorFitLine<FT, PT>::valueREps,
               "Sufficient accuracy for the radius (distance between the coordinate origin and the line)");
 
-    this->add("fit_aeps", std::bind(&MEstimatorFitLine<FT, PT>::valueAEps, this, std::placeholders::_1),
-              "Sufficient accuracy for the angle.");
+    this->add("fit_aeps", &MEstimatorFitLine<FT, PT>::valueAEps, "Sufficient accuracy for the angle.");
   }
 
  public:

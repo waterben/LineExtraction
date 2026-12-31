@@ -95,18 +95,14 @@ class LsdFBW : public LsdBase<FT, LPT> {
   int min_support_{};  // minimum amount of supporting pixels in the current image
 
   void init() {
-    this->addManager(grad_);
+    this->addMember(&LsdFBW::grad_);
 
-    this->add("nms_th_low", std::bind(&LsdFBW<FT, LPT, PT, GRAD, FIT>::valueThresholdLow, this, std::placeholders::_1),
-              "Lower threshold for nms.");
-    this->add("nms_th_high",
-              std::bind(&LsdFBW<FT, LPT, PT, GRAD, FIT>::valueThresholdHigh, this, std::placeholders::_1),
-              "Upper threshold for nms.");
-    this->add("edge_min_pixels", std::bind(&LsdFBW<FT, LPT, PT, GRAD, FIT>::valueMinPixel, this, std::placeholders::_1),
+    this->add("nms_th_low", &LsdFBW<FT, LPT, PT, GRAD, FIT>::valueThresholdLow, "Lower threshold for nms.");
+    this->add("nms_th_high", &LsdFBW<FT, LPT, PT, GRAD, FIT>::valueThresholdHigh, "Upper threshold for nms.");
+    this->add("edge_min_pixels", &LsdFBW<FT, LPT, PT, GRAD, FIT>::valueMinPixel,
               "Minimal number of support pixels for line segment.");
-    this->add("angle_th", std::bind(&LsdFBW<FT, LPT, PT, GRAD, FIT>::valueAngleThreshold, this, std::placeholders::_1),
-              "Gradient angle tolerance.");
-    this->add("line_flags", std::bind(&LsdFBW<FT, LPT, PT, GRAD, FIT>::valueFlags, this, std::placeholders::_1),
+    this->add("angle_th", &LsdFBW<FT, LPT, PT, GRAD, FIT>::valueAngleThreshold, "Gradient angle tolerance.");
+    this->add("line_flags", &LsdFBW<FT, LPT, PT, GRAD, FIT>::valueFlags,
               "Flags for line detector: 0 - none, 1 - enable nms, 2 - use the faster, less exact atan2.");
   }
 

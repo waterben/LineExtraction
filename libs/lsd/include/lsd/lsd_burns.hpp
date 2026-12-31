@@ -98,21 +98,17 @@ class LsdBurns : public LsdBase<FT, LPT> {
 
   /// @brief Initialize the detector and register all parameters.
   void init() {
-    this->addManager(grad_);
+    this->addMember(&LsdBurns::grad_);
 
-    this->add("nms_th_low",
-              std::bind(&LsdBurns<FT, LPT, PT, GRAD, FIT>::valueThresholdLow, this, std::placeholders::_1),
+    this->add("nms_th_low", &LsdBurns<FT, LPT, PT, GRAD, FIT>::valueThresholdLow,
               "Normalized lower threshold for nms.");
-    this->add("nms_th_high",
-              std::bind(&LsdBurns<FT, LPT, PT, GRAD, FIT>::valueThresholdHigh, this, std::placeholders::_1),
+    this->add("nms_th_high", &LsdBurns<FT, LPT, PT, GRAD, FIT>::valueThresholdHigh,
               "Normalized upper threshold for nms.");
-    this->add("edge_min_pixels",
-              std::bind(&LsdBurns<FT, LPT, PT, GRAD, FIT>::valueMinPixel, this, std::placeholders::_1),
+    this->add("edge_min_pixels", &LsdBurns<FT, LPT, PT, GRAD, FIT>::valueMinPixel,
               "Minimal number of support pixels for line segment.");
-    this->add("edge_partitions",
-              std::bind(&LsdBurns<FT, LPT, PT, GRAD, FIT>::valuePartitions, this, std::placeholders::_1),
+    this->add("edge_partitions", &LsdBurns<FT, LPT, PT, GRAD, FIT>::valuePartitions,
               "Number of partitions for gradient directions.");
-    this->add("line_flags", std::bind(&LsdBurns<FT, LPT, PT, GRAD, FIT>::valueFlags, this, std::placeholders::_1),
+    this->add("line_flags", &LsdBurns<FT, LPT, PT, GRAD, FIT>::valueFlags,
               "Flags for line detector: 0 - none, 1 - enable nms.");
   }
 

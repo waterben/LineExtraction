@@ -237,10 +237,8 @@ class QuadratureG2 : public Quadrature<IT, FT, FT, FT, FT> {
   ///
   /// Registers kernel_size and kernel_spacing as configurable options.
   void init() {
-    this->add("grad_kernel_size", std::bind(&QuadratureG2<IT, FT, P>::valueKernelSize, this, std::placeholders::_1),
-              "Kernel size for Quadrature-Operators.");
-    this->add("grad_kernel_spacing",
-              std::bind(&QuadratureG2<IT, FT, P>::valueKernelSpacing, this, std::placeholders::_1),
+    this->add("grad_kernel_size", &QuadratureG2<IT, FT, P>::valueKernelSize, "Kernel size for Quadrature-Operators.");
+    this->add("grad_kernel_spacing", &QuadratureG2<IT, FT, P>::valueKernelSpacing,
               "Spacing for a single step for Quadrature-Operators.");
 
     create_kernels();

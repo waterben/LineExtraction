@@ -85,16 +85,14 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
   mutable typename LsdBase<FT, LPT>::ImageData imageData_{};
 
   void init() {
-    this->addManager(esource_);
-    this->addManager(edge_);
-    this->addManager(split_);
-    this->addManager(fit_);
-    this->addManager(nfa_);
+    this->addMember(&LsdEL::esource_);
+    this->addMember(&LsdEL::edge_);
+    this->addMember(&LsdEL::split_);
+    this->addMember(&LsdEL::fit_);
+    this->addMember(&LsdEL::nfa_);
 
-    this->add(
-        "line_flags",
-        std::bind(&LsdEL<FT, LPT, PT, ESOURCE, EDGE, NFA, SPE, SPLIT, FIT>::valueFlags, this, std::placeholders::_1),
-        "Flags for line detector: 0 - none, 1 - use nfa, 2 - use precise sub pixel estimation.");
+    this->add("line_flags", &LsdEL<FT, LPT, PT, ESOURCE, EDGE, NFA, SPE, SPLIT, FIT>::valueFlags,
+              "Flags for line detector: 0 - none, 1 - use nfa, 2 - use precise sub pixel estimation.");
   }
 
   virtual void clearData() final {

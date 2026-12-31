@@ -32,10 +32,8 @@ class RamerSplit : public ValueManager {
   int min_len_;
 
   void init() {
-    this->add("split_error_distance", std::bind(&RamerSplit<FT, PT, MERGE>::valueDistance, this, std::placeholders::_1),
-              "Error distance.");
-    this->add("split_min_length", std::bind(&RamerSplit<FT, PT, MERGE>::valueMinLength, this, std::placeholders::_1),
-              "Minimal length (number of pixels).");
+    this->add("split_error_distance", &RamerSplit<FT, PT, MERGE>::valueDistance, "Error distance.");
+    this->add("split_min_length", &RamerSplit<FT, PT, MERGE>::valueMinLength, "Minimal length (number of pixels).");
   }
 
  public:
@@ -716,12 +714,9 @@ class ExtRamerSplit : public ValueManager {
   cv::Mat mag_;
 
   void init() {
-    this->add("split_error_distance", std::bind(&ExtRamerSplit<MT>::valueDistanceLow, this, std::placeholders::_1),
-              "Lower error distance.");
-    this->add("split_min_length", std::bind(&ExtRamerSplit<MT>::valueMinLength, this, std::placeholders::_1),
-              "Minimal length (number of pixels).");
-    this->add("split_high_error_distance",
-              std::bind(&ExtRamerSplit<MT>::valueDistanceHigh, this, std::placeholders::_1), "Upper error distance.");
+    this->add("split_error_distance", &ExtRamerSplit<MT>::valueDistanceLow, "Lower error distance.");
+    this->add("split_min_length", &ExtRamerSplit<MT>::valueMinLength, "Minimal length (number of pixels).");
+    this->add("split_high_error_distance", &ExtRamerSplit<MT>::valueDistanceHigh, "Upper error distance.");
   }
 
  public:
@@ -1212,11 +1207,8 @@ class LeastSquareSplit : public ValueManager {
   int min_len_, mode_;
 
   void init() {
-    this->add("split_error_distance",
-              std::bind(&LeastSquareSplit<FT, PT, LINE_MODE, FIT>::valueDistance, this, std::placeholders::_1),
-              "Error distance.");
-    this->add("split_min_length",
-              std::bind(&LeastSquareSplit<FT, PT, LINE_MODE, FIT>::valueMinLength, this, std::placeholders::_1),
+    this->add("split_error_distance", &LeastSquareSplit<FT, PT, LINE_MODE, FIT>::valueDistance, "Error distance.");
+    this->add("split_min_length", &LeastSquareSplit<FT, PT, LINE_MODE, FIT>::valueMinLength,
               "Minimal length (number of pixels).");
   }
 
@@ -1675,11 +1667,8 @@ class AdaptiveLeastSquareSplit : public ValueManager {
   int min_len_, mode_;
 
   void init() {
-    this->add("split_error_distance",
-              std::bind(&AdaptiveLeastSquareSplit<FT, PT, FIT>::valueDistance, this, std::placeholders::_1),
-              "Error distance.");
-    this->add("split_min_length",
-              std::bind(&AdaptiveLeastSquareSplit<FT, PT, FIT>::valueMinLength, this, std::placeholders::_1),
+    this->add("split_error_distance", &AdaptiveLeastSquareSplit<FT, PT, FIT>::valueDistance, "Error distance.");
+    this->add("split_min_length", &AdaptiveLeastSquareSplit<FT, PT, FIT>::valueMinLength,
               "Minimal length (number of pixels).");
   }
 
