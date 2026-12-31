@@ -1644,7 +1644,7 @@ class TestGuides:
                     text.querySelectorAll("pre").forEach(block => block.remove());
                     return text.textContent;
                 }""")
-            for mark in ("**", "](", "| ", "## ", "```", "`"):
+            for mark in ("**", "](", "| ", "## ", "```", "`", "<!--"):
                 assert mark not in shown, (entry.inner_text(), mark)
 
     def test_it_stands_beside_its_part_until_closed(self, page: Page) -> None:

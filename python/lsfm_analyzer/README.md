@@ -1345,9 +1345,10 @@ The page at the server's address is one view on one session:
   them all: getting started, the detector, the profile sliders, editing lines,
   the three line tools, the line profile, the quality surface, the gradient
   arrows, comparing and searching, the scores, the inspector, matching two
-  pictures and the 3D lines. They are adapted from the guides of the Qt
-  [Line Analyzer](../../apps/line_analyzer/README.md), by the same authors, and
-  are MIT licensed like the rest of the package.
+  pictures and the 3D lines. What holds for both, they share with the help of
+  the Qt [Line Analyzer](../../apps/line_analyzer/README.md): the texts in
+  [resources/help](../../resources/help/), which are MIT licensed like the rest
+  of the package.
 - **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
   preset and each of the detector's parameters, whose tooltips say what they do.
   `detector` offers every [detector](#detectors) of the session, the added ones
@@ -1649,6 +1650,9 @@ page itself there, the elements of the [views](#views-on-their-own) in
 in `compare.ts`, and what they show with in the other modules. The guides are
 the Markdown files in `web/guides/`, which the bundle holds as text;
 `markdown.ts` draws the part of Markdown they use, and `guides.ts` lists them.
+A line `<!-- help:include path -->` in a guide stands for a text of
+[resources/help](../../resources/help/), which the Qt Line Analyzer includes the
+same way.
 A test holds the values and defaults the tools' guides state to the tools. The
 committed
 `static/viewer.js`, which

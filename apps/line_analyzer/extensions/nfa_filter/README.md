@@ -15,10 +15,13 @@ results by removing statistically insignificant detections.
 
 Two filter modes are available:
 
-- **Threshold (ε)** — Remove segments whose NFA exceeds a given epsilon. In
-  the log-scale used here, segments with `log₁₀(NFA) < ε` are removed.
-- **Top-N** — Keep only the N most meaningful segments, ranked by their NFA
-  value in descending order (higher `log₁₀(NFA)` = more meaningful).
+- **Threshold (ε)** — Remove segments with `-log₁₀(NFA) < ε`.
+- **Top-N** — Keep only the N most meaningful segments.
+
+<!-- help:include ../../../../resources/help/significance.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [significance.md](../../../../resources/help/significance.md).
+<!-- help:end-ignore -->
 
 ## NFA Variants
 
@@ -119,18 +122,6 @@ After each run, the panel displays:
 - NFA range (min, max, mean of `log₁₀(NFA)` values)
 - Segment count before and after filtering
 
-## Log₁₀(NFA) Scale
-
-The NFA value is presented on a logarithmic scale. Higher values indicate
-more meaningful (statistically significant) line segments:
-
-| log₁₀(NFA) | Meaning |
-|-------------|---------|
-| −1 | 10 expected false alarms (very likely noise) |
-| 0 | 1 expected false alarm (borderline) |
-| 1 | 0.1 expected false alarms (significant) |
-| 2 | 0.01 expected false alarms (very significant) |
-| 3 | 0.001 expected false alarms (highly significant) |
 
 ## Prerequisites
 

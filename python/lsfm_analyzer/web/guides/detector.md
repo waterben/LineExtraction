@@ -39,15 +39,10 @@ Installed packages can add detectors.
 
 ## Presets and parameters
 
-Presets were tuned on photos with every line marked:
+<!-- help:include ../../../../resources/help/presets.md -->
 
-- `fast`: clean results, few false lines.
-- `balanced`: the best compromise of finding lines and not inventing them.
-- `accurate`: finds most lines, among them short and false ones.
-
-A preset is a starting point. Hover over a parameter to read what it does, and
-change one at a time to see its effect. **Reset parameters** goes back to the
-detector's own values.
+Hover over a parameter to read what it does. **Reset parameters** goes back to
+the detector's own values.
 
 For a coarser way to tune, open [Profile](profile-sliders.md). The layers under
 `shown` help to see why a line is found or missed.
