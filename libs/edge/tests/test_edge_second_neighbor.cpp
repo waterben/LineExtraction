@@ -29,7 +29,9 @@ constexpr int COLS = 24;
 /// @param row Row
 /// @param col Column
 /// @return Index into the image
-index_type at(int row, int col) { return static_cast<index_type>(row * COLS + col); }
+index_type at(int row, int col) {
+  return static_cast<index_type>(row) * static_cast<index_type>(COLS) + static_cast<index_type>(col);
+}
 
 /// @brief Check whether a detector walked over a pixel.
 /// @param points The points of the detector
