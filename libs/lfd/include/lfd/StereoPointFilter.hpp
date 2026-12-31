@@ -30,7 +30,7 @@ namespace lsfm {
 /// @tparam DM Descriptor match type (default: DescriptorMatch<FT>)
 template <class FT, class GV, class GT = typename GV::value_type, class DM = DescriptorMatch<FT>>
 class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
-  int height_;  ///< Image height for binning
+  int height_;  ///< @brief Image height for binning
 
   /// @brief Pre-computed point data for efficient filtering.
   struct PointData {
@@ -44,23 +44,26 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
     /// @param s Scale factor
     PointData(const cv::Point2f& p, FT s = 0) : position(lsfm::Vec2<FT>(p.x, p.y)), scale(s) {}
 
-    lsfm::Vec2<FT> position;  ///< Point position
-    FT scale;                 ///< Scale factor
+    lsfm::Vec2<FT> position;  ///< @brief Point position
+    FT scale;                 ///< @brief Scale factor
   };
 
-  std::vector<PointData> pdLeft_;   ///< Pre-computed data for left points
-  std::vector<PointData> pdRight_;  ///< Pre-computed data for right points
-  int maxBins_;                     ///< Number of vertical bins asked for
-  int bins;                         ///< Number of vertical bins, at most one per row
+  std::vector<PointData> pdLeft_;   ///< @brief Pre-computed data for left points
+  std::vector<PointData> pdRight_;  ///< @brief Pre-computed data for right points
+  int maxBins_;                     ///< @brief Number of vertical bins asked for
+  int bins;                         ///< @brief Number of vertical bins, at most one per row
 
   /// @brief Spatial bins for efficient candidate lookup.
   /// Indexed by vertical bin, each containing point indices.
   std::vector<std::vector<int>> bins_;
 
  public:
-  typedef FT float_type;        ///< Float type used
-  typedef GV geometric_vector;  ///< Geometric vector type
-  typedef GT geometric_type;    ///< Geometric element type
+  /// @brief Float type used
+  typedef FT float_type;
+  /// @brief Geometric vector type
+  typedef GV geometric_vector;
+  /// @brief Geometric element type
+  typedef GT geometric_type;
 
 
   /// @brief Construct a stereo point filter.

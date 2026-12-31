@@ -70,9 +70,9 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
     return std::exp(a) - std::exp(a * m);
   }
 
-  /// Function pointer type for real kernel generation.
+  /// @brief Function pointer type for real kernel generation.
   typedef FT (*KernelType)(FT u, FT v, FT s, FT m);
-  /// Function pointer type for complex kernel generation.
+  /// @brief Function pointer type for complex kernel generation.
   typedef std::complex<FT> (*KernelTypeC)(FT u, FT v, FT s, FT m);
 
   /// @brief Create a real-valued filter in frequency domain.
@@ -115,39 +115,39 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
   }
 
  protected:
-  cv::Mat_<FT> fe_;                  ///< Even filter in frequency domain.
-  cv::Mat_<std::complex<FT>> fo_;    ///< Odd filter in frequency domain.
-  cv::Mat_<std::complex<FT>> imgf_;  ///< FFT of input image.
+  cv::Mat_<FT> fe_;                  ///< @brief Even filter in frequency domain.
+  cv::Mat_<std::complex<FT>> fo_;    ///< @brief Odd filter in frequency domain.
+  cv::Mat_<std::complex<FT>> imgf_;  ///< @brief FFT of input image.
 
-  mutable cv::Mat_<FT> o_;       ///< Cached odd magnitude.
-  mutable cv::Mat_<FT> phase_;   ///< Cached phase image.
-  mutable cv::Mat_<FT> dir_;     ///< Cached direction image.
-  mutable cv::Mat_<FT> ox_;      ///< Cached odd X response.
-  mutable cv::Mat_<FT> oy_;      ///< Cached odd Y response.
-  mutable cv::Mat_<FT> e_;       ///< Cached even response.
-  mutable cv::Mat_<FT> energy_;  ///< Cached energy image.
+  mutable cv::Mat_<FT> o_;       ///< @brief Cached odd magnitude.
+  mutable cv::Mat_<FT> phase_;   ///< @brief Cached phase image.
+  mutable cv::Mat_<FT> dir_;     ///< @brief Cached direction image.
+  mutable cv::Mat_<FT> ox_;      ///< @brief Cached odd X response.
+  mutable cv::Mat_<FT> oy_;      ///< @brief Cached odd Y response.
+  mutable cv::Mat_<FT> e_;       ///< @brief Cached even response.
+  mutable cv::Mat_<FT> energy_;  ///< @brief Cached energy image.
 
-  int rows_;      ///< Original image rows.
-  int cols_;      ///< Original image columns.
-  int rows_ext_;  ///< Extended rows for optimal DFT size.
-  int cols_ext_;  ///< Extended columns for optimal DFT size.
+  int rows_;      ///< @brief Original image rows.
+  int cols_;      ///< @brief Original image columns.
+  int rows_ext_;  ///< @brief Extended rows for optimal DFT size.
+  int cols_ext_;  ///< @brief Extended columns for optimal DFT size.
 
-  Range<FT> energyRange_;  ///< Range of energy values.
-  Range<FT> oddRange_;     ///< Range of odd filter values.
-  Range<FT> evenRange_;    ///< Range of even filter values.
+  Range<FT> energyRange_;  ///< @brief Range of energy values.
+  Range<FT> oddRange_;     ///< @brief Range of odd filter values.
+  Range<FT> evenRange_;    ///< @brief Range of even filter values.
 
   using Quadrature<IT, FT, FT, FT, FT>::intRange_;
 
-  FT kspacing_;  ///< Kernel spacing.
-  FT scale_;     ///< Filter scale.
-  FT muls_;      ///< Scale multiplier.
+  FT kspacing_;  ///< @brief Kernel spacing.
+  FT scale_;     ///< @brief Filter scale.
+  FT muls_;      ///< @brief Scale multiplier.
 
-  mutable bool odd_done_;     ///< Flag: odd magnitude computed.
-  mutable bool energy_done_;  ///< Flag: energy computed.
-  mutable bool dir_done_;     ///< Flag: direction computed.
-  mutable bool phase_done_;   ///< Flag: phase computed.
-  mutable bool even_done_;    ///< Flag: even computed.
-  mutable bool oddxy_done_;   ///< Flag: odd X/Y computed.
+  mutable bool odd_done_;     ///< @brief Flag: odd magnitude computed.
+  mutable bool energy_done_;  ///< @brief Flag: energy computed.
+  mutable bool dir_done_;     ///< @brief Flag: direction computed.
+  mutable bool phase_done_;   ///< @brief Flag: phase computed.
+  mutable bool even_done_;    ///< @brief Flag: even computed.
+  mutable bool oddxy_done_;   ///< @brief Flag: odd X/Y computed.
 
   /// @brief Create the step edge whose responses give the ranges.
   /// @return Image with the full intensity range, 128x128.
@@ -245,19 +245,31 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
 
 
  public:
-  typedef IT img_type;     ///< Input image element type.
-  typedef FT grad_type;    ///< Gradient element type.
-  typedef FT mag_type;     ///< Magnitude element type.
-  typedef FT energy_type;  ///< Energy element type.
-  typedef FT dir_type;     ///< Direction element type.
-  typedef FT phase_type;   ///< Phase element type.
+  /// @brief Input image element type.
+  typedef IT img_type;
+  /// @brief Gradient element type.
+  typedef FT grad_type;
+  /// @brief Magnitude element type.
+  typedef FT mag_type;
+  /// @brief Energy element type.
+  typedef FT energy_type;
+  /// @brief Direction element type.
+  typedef FT dir_type;
+  /// @brief Phase element type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range type.
-  typedef Range<FT> GradientRange;   ///< Gradient value range type.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range type.
-  typedef Range<FT> EnergyRange;     ///< Energy value range type.
-  typedef Range<FT> DirectionRange;  ///< Direction value range type.
-  typedef Range<FT> PhaseRange;      ///< Phase value range type.
+  /// @brief Intensity value range type.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range type.
+  typedef Range<FT> GradientRange;
+  /// @brief Magnitude value range type.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range type.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range type.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range type.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct a frequency-domain spherical quadrature filter.
   /// @param scale Filter scale (default: 1).

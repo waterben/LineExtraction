@@ -123,10 +123,13 @@ struct QuadraticMagnitude {
 /// @tparam MT Magnitude output type (float, double, or int, which truncates toward zero)
 template <class GT = short, class MT = float>
 struct Magnitude {
+  /// @brief Construct the operator.
   Magnitude() {}
 
-  typedef GT grad_type;  ///< Gradient input type
-  typedef MT mag_type;   ///< Magnitude output type
+  /// @brief Gradient input type
+  typedef GT grad_type;
+  /// @brief Magnitude output type
+  typedef MT mag_type;
 
   /// @brief Compute absolute magnitude of single value.
   /// @param val Input gradient value
@@ -216,10 +219,13 @@ struct Magnitude {
 template <class GT = short, class MT = int>
 struct AbsoluteMagnitude {
  public:
+  /// @brief Construct the operator.
   AbsoluteMagnitude() {}
 
-  typedef GT grad_type;  ///< Gradient input type
-  typedef MT mag_type;   ///< Magnitude output type
+  /// @brief Gradient input type
+  typedef GT grad_type;
+  /// @brief Magnitude output type
+  typedef MT mag_type;
 
   /// @brief Compute absolute magnitude of single value.
   /// @param val Input gradient value

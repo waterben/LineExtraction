@@ -65,13 +65,13 @@ class LsdBurns : public LsdBase<FT, LPT> {
   using LsdBase<FT, LPT>::endPoints_;
   using LsdBase<FT, LPT>::lineSegments_;
 
-  GRAD grad_{};  ///< Gradient computation object
+  GRAD grad_{};  ///< @brief Gradient computation object
 
   // Segmentation components
-  cv::Mat partitionMap_{};                    ///< CV_8U, partition indices for pixels
-  cv::Mat partitionMapShifted_{};             ///< CV_8U, shifted partition indices
-  std::vector<IndexVector> seeds_{};          ///< Edge points sorted by partition
-  std::vector<IndexVector> seeds_shifted_{};  ///< Edge points sorted by shifted partition
+  cv::Mat partitionMap_{};                    ///< @brief CV_8U, partition indices for pixels
+  cv::Mat partitionMapShifted_{};             ///< @brief CV_8U, shifted partition indices
+  std::vector<IndexVector> seeds_{};          ///< @brief Edge points sorted by partition
+  std::vector<IndexVector> seeds_shifted_{};  ///< @brief Edge points sorted by shifted partition
 
   /// @brief Connected component data structure.
   struct CcData {
@@ -80,21 +80,21 @@ class LsdBurns : public LsdBase<FT, LPT> {
     /// @param sh Whether this is a shifted partition
     CcData(uchar part = 0, bool sh = false) : partition(part), accepted(false), shifted(sh) {};
 
-    IndexVector data{};  ///< Point indices in this component
-    uchar partition{};   ///< Partition index
-    bool accepted{};     ///< Whether component was accepted as valid
-    bool shifted{};      ///< Whether this is a shifted partition
+    IndexVector data{};  ///< @brief Point indices in this component
+    uchar partition{};   ///< @brief Partition index
+    bool accepted{};     ///< @brief Whether component was accepted as valid
+    bool shifted{};      ///< @brief Whether this is a shifted partition
   };
   typedef std::vector<CcData> CcDataVector;  ///< Vector of connected components
 
-  CcDataVector ccLists_{}, ccListsShifted_{};  ///< Connected component lists
+  CcDataVector ccLists_{}, ccListsShifted_{};  ///< @brief Connected component lists
 
-  cv::Mat voteMap_{};  ///< Voting map for point extraction
+  cv::Mat voteMap_{};  ///< @brief Voting map for point extraction
 
-  int pixel_count_{}, rows_{}, cols_{}, min_pix_{5}, part_num_{12}, flags_{};  ///< Configuration parameters
-  FT th_low_{FT(0.004)}, th_high_{FT(0.012)};                                  ///< Threshold values
+  int pixel_count_{}, rows_{}, cols_{}, min_pix_{5}, part_num_{12}, flags_{};  ///< @brief Configuration parameters
+  FT th_low_{FT(0.004)}, th_high_{FT(0.012)};                                  ///< @brief Threshold values
 
-  mutable typename LsdBase<FT, LPT>::ImageData imageData_{};  ///< Auxiliary image data
+  mutable typename LsdBase<FT, LPT>::ImageData imageData_{};  ///< @brief Auxiliary image data
 
   /// @brief Initialize the detector and register all parameters.
   void init() {
@@ -122,17 +122,28 @@ class LsdBurns : public LsdBase<FT, LPT> {
   }
 
  public:
-  typedef FT float_type;                                                   ///< Floating-point type
-  typedef LPT<FT> line_point;                                              ///< Line point type
-  typedef PT point_type;                                                   ///< Point type
-  typedef typename GRAD::mag_type mag_type;                                ///< Gradient magnitude type
-  typedef typename GRAD::grad_type grad_type;                              ///< Gradient vector type
-  typedef typename LsdBase<FT, LPT>::Line Line;                            ///< Line type
-  typedef typename LsdBase<FT, LPT>::LineVector LineVector;                ///< Vector of lines
-  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;              ///< Line segment type
-  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of segments
-  typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
-  typedef std::vector<PT> PointVector;                                     ///< Vector of points
+  /// @brief Floating-point type
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Point type
+  typedef PT point_type;
+  /// @brief Gradient magnitude type
+  typedef typename GRAD::mag_type mag_type;
+  /// @brief Gradient vector type
+  typedef typename GRAD::grad_type grad_type;
+  /// @brief Line type
+  typedef typename LsdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LsdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;
+  /// @brief Vector of segments
+  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;
+  /// @brief Image data type
+  typedef typename LsdBase<FT, LPT>::ImageData ImageData;
+  /// @brief Vector of points
+  typedef std::vector<PT> PointVector;
 
   using LsdBase<FT, LPT>::imageData;
 
@@ -268,7 +279,8 @@ class LsdBurns : public LsdBase<FT, LPT> {
   using LsdBase<FT, LPT>::lineSegments;
   using LsdBase<FT, LPT>::endPoints;
 
-  //! Detect lines in the input image.
+  /// @brief Detect lines in the input image.
+  /// @param src 8-bit gray input image.
   virtual void detect(const cv::Mat& src) final {
     // the image
     CV_Assert(!src.empty());

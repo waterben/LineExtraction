@@ -212,17 +212,17 @@ inline int stereoRectification(const std::string& intrinsic_filename,
 /// methods to undistort and crop stereo images.
 class StereoPreprocessor {
  public:
-  cv::Mat P1;            ///< Left camera projection matrix.
-  cv::Mat P2;            ///< Right camera projection matrix.
-  cv::Mat map11;         ///< Left camera X remap matrix.
-  cv::Mat map12;         ///< Left camera Y remap matrix.
-  cv::Mat map21;         ///< Right camera X remap matrix.
-  cv::Mat map22;         ///< Right camera Y remap matrix.
-  cv::Size sizeFull;     ///< Full image size before cropping.
-  cv::Size sizeCropped;  ///< Image size after cropping.
-  int croppingHeight;    ///< Vertical cropping amount.
-  int croppingWidth;     ///< Horizontal cropping amount.
-  bool valid = false;    ///< Whether initialization succeeded.
+  cv::Mat P1;            ///< @brief Left camera projection matrix.
+  cv::Mat P2;            ///< @brief Right camera projection matrix.
+  cv::Mat map11;         ///< @brief Left camera X remap matrix.
+  cv::Mat map12;         ///< @brief Left camera Y remap matrix.
+  cv::Mat map21;         ///< @brief Right camera X remap matrix.
+  cv::Mat map22;         ///< @brief Right camera Y remap matrix.
+  cv::Size sizeFull;     ///< @brief Full image size before cropping.
+  cv::Size sizeCropped;  ///< @brief Image size after cropping.
+  int croppingHeight;    ///< @brief Vertical cropping amount.
+  int croppingWidth;     ///< @brief Horizontal cropping amount.
+  bool valid = false;    ///< @brief Whether initialization succeeded.
 
   /// @brief Construct preprocessor from calibration files.
   /// @param intrinsic_filename Path to intrinsic calibration file.

@@ -144,9 +144,11 @@ class Line {
   }
 
   /// @brief Check if line normal is unit length.
+  /// @return True if the normal has unit length.
   bool valid() const { return detail::abs((nx_ * nx_ + ny_ * ny_) - 1) <= LIMITS<FT>::eps(); }
 
   /// @brief Check if line is degenerate (zero normal).
+  /// @return True if the normal is zero.
   bool empty() const { return nx_ == FT(0) && ny_ == FT(0); }
 
   /// @brief Convert to different floating-point/point type.
@@ -162,60 +164,78 @@ class Line {
   /// @{
 
   /// @brief Get signed distance from line to origin.
+  /// @return Signed distance to the origin.
   inline FT originDist() const { return d_; }
 
   /// @brief Get x-component of closest point to origin.
+  /// @return X-coordinate of the point closest to the origin.
   inline FT originX() const { return d_ * nx_; }
 
   /// @brief Get y-component of closest point to origin.
+  /// @return Y-coordinate of the point closest to the origin.
   inline FT originY() const { return d_ * ny_; }
 
   /// @brief Get closest point on line to origin.
+  /// @return Point of the line closest to the origin.
   inline point_type origin() const { return point_type(originX(), originY()); }
 
   /// @brief Get x-component of line direction.
+  /// @return X-component of the unit direction.
   inline FT directionX() const { return ny_; }
 
   /// @brief Get y-component of line direction.
+  /// @return Y-component of the unit direction.
   inline FT directionY() const { return -nx_; }
 
   /// @brief Get line direction as unit vector.
+  /// @return Unit direction.
   inline point_type direction() const { return point_type(ny_, -nx_); }
 
   /// @brief Get x-component of normal.
+  /// @return X-component of the unit normal.
   inline FT normalX() const { return nx_; }
 
   /// @brief Get y-component of normal.
+  /// @return Y-component of the unit normal.
   inline FT normalY() const { return ny_; }
 
   /// @brief Get normal as unit vector.
+  /// @return Unit normal.
   inline point_type normal() const { return point_type(nx_, ny_); }
 
   /// @brief Get fast line angle to x-axis (degrees, ~0.3° precision).
+  /// @return Line angle in degrees.
   inline FT anglef() const {
     return cv::fastAtan2(static_cast<const float>(getScalar(-nx_)), static_cast<const float>(getScalar(ny_)));
   }
 
   /// @brief Get precise line angle to x-axis (radians [-PI,PI]).
+  /// @return Line angle in radians.
   inline FT angle() const { return detail::atan2(-nx_, ny_); }
 
   /// @brief Compute angle between this line and another.
+  /// @param l Other line.
+  /// @return Angle between the two normals in radians.
   inline FT angle(const Line<FT, PT>& l) const { return detail::acos(nx_ * l.nx_ + ny_ * l.ny_); }
 
   /// @brief Get fast normal angle to x-axis (degrees, ~0.3° precision).
+  /// @return Normal angle in degrees.
   inline FT normalAnglef() const {
     return cv::fastAtan2(static_cast<const float>(getScalar(ny_)), static_cast<const float>(getScalar(nx_)));
   }
 
   /// @brief Get precise normal angle to x-axis (radians [-PI,PI]).
+  /// @return Normal angle in radians.
   inline FT normalAngle() const { return detail::atan2(ny_, nx_); }
 
   /// @brief Get fast angle of the negated normal (degrees, ~0.3° precision).
+  /// @return Angle of the negated normal in degrees.
   inline FT gradientAnglef() const {
     return cv::fastAtan2(static_cast<const float>(-getScalar(ny_)), static_cast<const float>(-getScalar(nx_)));
   }
 
   /// @brief Get precise angle of the negated normal (radians [-PI,PI]).
+  /// @return Angle of the negated normal in radians.
   inline FT gradientAngle() const { return detail::atan2(-ny_, -nx_); }
   /// @}
 
@@ -223,15 +243,23 @@ class Line {
   /// @{
 
   /// @brief Compute x value on line for given y.
+  /// @param y Y-coordinate.
+  /// @return X-coordinate of the line at @p y.
   inline FT x(FT y) const { return (d_ - ny_ * y) / nx_; }
 
   /// @brief Compute y value on line for given x.
+  /// @param x X-coordinate.
+  /// @return Y-coordinate of the line at @p x.
   inline FT y(FT x) const { return (d_ - nx_ * x) / ny_; }
 
   /// @brief Compute x value on normal line for given y.
+  /// @param y Y-coordinate.
+  /// @return X-coordinate of the normal line at @p y.
   inline FT normalX(FT y) const { return (d_ + nx_ * y) / ny_; }
 
   /// @brief Compute y value on normal line for given x.
+  /// @param x X-coordinate.
+  /// @return Y-coordinate of the normal line at @p x.
   inline FT normalY(FT x) const { return (d_ - ny_ * x) / (-nx_); }
   /// @}
 
@@ -239,27 +267,47 @@ class Line {
   /// @{
 
   /// @brief Get point at distance d along line direction (relative to origin).
+  /// @param d Distance along the line.
+  /// @return Point at the distance.
   inline point_type lineDist(FT d) const { return point_type(ny_ * d, -nx_ * d); }
 
   /// @brief Get point at distance d along line from (x,y).
+  /// @param d Distance along the line.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @return Point at the distance.
   inline point_type lineDist(FT d, FT x, FT y) const { return point_type(x + ny_ * d, y - nx_ * d); }
 
   /// @brief Get point at distance d along line from start point.
+  /// @param d Distance along the line.
+  /// @param start Point to measure from.
+  /// @return Point at the distance.
   inline point_type lineDist(FT d, const point_type& start) const {
     return point_type(getX(start) + ny_ * d, getY(start) - nx_ * d);
   }
 
   /// @brief Get point at distance d along line from line's origin point.
+  /// @param d Distance along the line.
+  /// @return Point at the distance.
   inline point_type lineDistOrigin(FT d) const { return lineDist(d, origin()); }
 
 
   /// @brief Get point at distance s along normal direction (relative to origin).
+  /// @param s Distance along the normal.
+  /// @return Point at the distance.
   inline point_type normalLineDist(FT s) const { return point_type(nx_ * s, ny_ * s); }
 
   /// @brief Get point at distance d along normal from (x,y).
+  /// @param d Distance along the normal.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @return Point at the distance.
   inline point_type normalLineDist(FT d, FT x, FT y) const { return point_type(x + nx_ * d, y + ny_ * d); }
 
   /// @brief Get point at distance d along normal from start point.
+  /// @param d Distance along the normal.
+  /// @param start Point to measure from.
+  /// @return Point at the distance.
   inline point_type normalLineDist(FT d, const point_type& start) const {
     return point_type(getX(start) + nx_ * d, getY(start) + ny_ * d);
   }
@@ -270,15 +318,25 @@ class Line {
   /// @{
 
   /// @brief Project point onto line direction and get signed distance.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @return Signed distance along the line.
   inline FT project(FT x, FT y) const { return ny_ * x - nx_ * y; }
 
   /// @brief Project point onto line direction and get signed distance.
+  /// @param p Point.
+  /// @return Signed distance along the line.
   inline FT project(const point_type& p) const { return ny_ * getX(p) - nx_ * getY(p); }
 
   /// @brief Project point onto normal direction and get signed distance.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @return Signed distance along the normal.
   inline FT normalProject(FT x, FT y) const { return nx_ * x + ny_ * y; }
 
   /// @brief Project point onto normal direction and get signed distance.
+  /// @param p Point.
+  /// @return Signed distance along the normal.
   inline FT normalProject(const point_type& p) const { return nx_ * getX(p) + ny_ * getY(p); }
   /// @}
 
@@ -287,36 +345,65 @@ class Line {
   /// @{
 
   /// @brief Transform point from line coordinates to world coordinates.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @return Point in world coordinates.
   inline point_type line2world(FT x, FT y) const { return point_type(ny_ * x + nx_ * y, ny_ * y - nx_ * x); }
 
   /// @brief Transform point from line coordinates to world coordinates with offset.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @param ox X-coordinate of the offset.
+  /// @param oy Y-coordinate of the offset.
+  /// @return Point in world coordinates.
   inline point_type line2world(FT x, FT y, FT ox, FT oy) const {
     return point_type(ny_ * x + nx_ * y + ox, ny_ * y - nx_ * x + oy);
   }
 
 
   /// @brief Transform point from line coordinates to world coordinates.
+  /// @param v Point.
+  /// @return Point in world coordinates.
   inline point_type line2world(const point_type& v) const { return line2world(getX(v), getY(v)); }
 
   /// @brief Transform point from line coordinates to world coordinates with offset.
+  /// @param v Point.
+  /// @param o Offset.
+  /// @return Point in world coordinates.
   inline point_type line2world(const point_type& v, const point_type& o) const {
     return line2world(getX(v), getY(v), getX(o), getY(o));
   }
 
 
   /// @brief Transform point from world coordinates to line coordinates.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @return Point in line coordinates.
   inline point_type world2line(FT x, FT y) const { return point_type(ny_ * x - nx_ * y, nx_ * x + ny_ * y); }
 
   /// @brief Transform vector from world coordinates to line coordinates.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @return Vector in line coordinates.
   inline point_type world2lineV(FT x, FT y) const { return point_type(ny_ * x - nx_ * y, nx_ * x + ny_ * y); }
 
   /// @brief Transform point from world coordinates to line coordinates with offset.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @param ox X-coordinate of the offset.
+  /// @param oy Y-coordinate of the offset.
+  /// @return Point in line coordinates.
   inline point_type world2line(FT x, FT y, FT ox, FT oy) const { return world2line(x - ox, y - oy); }
 
   /// @brief Transform point from world coordinates to line coordinates.
+  /// @param v Point.
+  /// @return Point in line coordinates.
   inline point_type world2line(const point_type& v) const { world2line(getX(v), v[1]); }
 
   /// @brief Transform point from world coordinates to line coordinates with offset.
+  /// @param v Point.
+  /// @param o Offset.
+  /// @return Point in line coordinates.
   inline point_type world2line(const point_type& v, const point_type& o) const { return world2line(v - o); }
   /// @}
 
@@ -325,15 +412,24 @@ class Line {
   /// @{
 
   /// @brief Compute signed distance from point to line.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @return Signed distance from the point to the line.
   inline FT distance(FT x, FT y) const { return normalProject(x, y) - d_; }
 
   /// @brief Compute signed distance from point to line.
+  /// @param v Point.
+  /// @return Signed distance from the point to the line.
   inline FT distance(const point_type& v) const { return normalProject(v) - d_; }
 
   /// @brief Check if another line is parallel to this line.
+  /// @param l Other line.
+  /// @return True if the lines are parallel.
   inline bool isParallel(const Line& l) const { return detail::abs(nx_ * l.ny_ - ny_ * l.nx_) <= LIMITS<FT>::eps(); }
 
   /// @brief Check if lines intersect (not parallel).
+  /// @param l Other line.
+  /// @return True if the lines are not parallel.
   inline bool intersection(const Line& l) const { return !isParallel(l, LIMITS<FT>::eps()); }
 
   /// @brief Compute intersection point with another line.
@@ -350,6 +446,9 @@ class Line {
   }
 
   /// @brief Compute intersection point with another line.
+  /// @param l Other line.
+  /// @param v [out] Intersection point.
+  /// @return True if the lines intersect, false if they are parallel.
   inline bool intersection(const Line& l, point_type& v) const { return intersection(l, getX(v), getY(v)); }
   /// @}
 
@@ -358,18 +457,25 @@ class Line {
   /// @{
 
   /// @brief Translate line to pass through point (x,y).
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
   inline void translateTo(FT x, FT y) { d_ = normalProject(x, y); }
 
   /// @brief Translate line to pass through point.
+  /// @param v Point.
   inline void translateTo(const point_type& v) { d_ = normalProject(v); }
 
   /// @brief Translate line orthogonally by dist.
+  /// @param dist Distance along the normal.
   inline void translateOrtho(FT dist) { d_ += dist; }
 
   /// @brief Translate line by vector (x,y).
+  /// @param x X-component of the translation.
+  /// @param y Y-component of the translation.
   inline void translate(FT x, FT y) { this->translateImpl(point_type(x, y)); }
 
   /// @brief Translate line by vector.
+  /// @param dist Translation vector.
   inline void translate(const point_type& dist) { this->translateImpl(dist); }
 
 
@@ -383,24 +489,37 @@ class Line {
   }
 
   /// @brief Rotate line about point at distance pivot along line.
+  /// @param angle Rotation angle in radians.
+  /// @param pivot Distance along the line of the center of rotation.
   inline void rotate(FT angle, const FT pivot) { this->rotateImpl(angle, pivot); }
 
   /// @brief Rotate line about point (x,y).
+  /// @param angle Rotation angle in radians.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
   inline void rotate(FT angle, FT x, FT y) { this->rotateImpl(angle, point_type(x, y)); }
 
   /// @brief Rotate line about pivot point.
+  /// @param angle Rotation angle in radians.
+  /// @param pivot Center of the transformation.
   inline void rotate(float_type angle, const point_type& pivot) { this->rotateImpl(angle, pivot); }
 
   /// @brief Scale line about origin.
+  /// @param s Scale factor.
   virtual void scale(FT s) {
     // update distance
     d_ *= s;
   }
 
   /// @brief Scale line about point (x,y).
+  /// @param s Scale factor.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
   inline void scale(float_type s, FT x, FT y) { this->scaleImpl(s, point_type(x, y)); }
 
   /// @brief Scale line about pivot point.
+  /// @param s Scale factor.
+  /// @param pivot Center of the transformation.
   inline void scale(float_type s, const point_type& pivot) { this->scaleImpl(s, pivot); }
 
   /// @brief Flip normal direction (reverses line orientation).
@@ -435,9 +554,12 @@ class Line {
 
  protected:
   /// @brief Implementation of translate by vector.
+  /// @param dist Translation vector.
   virtual void translateImpl(const point_type& dist) { d_ += normalProject(dist); }
 
   /// @brief Implementation of rotate about point.
+  /// @param angle Rotation angle in radians.
+  /// @param pivot Center of the transformation.
   virtual void rotateImpl(FT angle, const point_type& pivot) {
     FT sa = static_cast<FT>(sin(angle)), ca = static_cast<FT>(cos(angle));
     point_type p = origin();
@@ -454,6 +576,8 @@ class Line {
   }
 
   /// @brief Implementation of rotate about point on line.
+  /// @param angle Rotation angle in radians.
+  /// @param pivot Distance along the line of the center of rotation.
   virtual void rotateImpl(FT angle, FT pivot) {
     FT sa = static_cast<FT>(sin(angle)), ca = static_cast<FT>(cos(angle));
 
@@ -470,6 +594,8 @@ class Line {
   }
 
   /// @brief Implementation of scale about point.
+  /// @param s Scale factor.
+  /// @param pivot Center of the transformation.
   virtual void scaleImpl(FT s, const point_type& pivot) {
     FT dpv = normalProject(pivot);
     d_ -= dpv;
@@ -478,6 +604,12 @@ class Line {
   }
 
   /// @brief Implementation of draw method.
+  /// @param img Image to draw on.
+  /// @param color Line color.
+  /// @param thickness Line thickness in pixels.
+  /// @param lineType OpenCV line type.
+  /// @param normalLength Length of the normal indicator, 0 to disable.
+  /// @param tipLength Length of the arrow tip, 0 to disable.
   virtual void drawImpl(
       cv::Mat& img, const cv::Scalar& color, int thickness, int lineType, double normalLength, double tipLength) const;
 
@@ -488,8 +620,12 @@ class Line {
 
 /// @name Line type aliases
 /// @{
+
+/// @brief 2D Line alias.
+/// @tparam FT Floating point type.
+/// @tparam PT Point template.
 template <class FT, template <class> class PT = Vec2>
-using Line2 = Line<FT, PT>;  ///< 2D Line alias.
+using Line2 = Line<FT, PT>;
 
 typedef Line2<float> Line2f;   ///< 2D float line.
 typedef Line2<double> Line2d;  ///< 2D double line.
@@ -542,8 +678,8 @@ class LineSegment : public Line<FT, PT> {
   using Line<FT, PT>::ny_;
   using Line<FT, PT>::d_;
 
-  FT beg_, end_;  ///< Start and end distances along line direction.
-  int octave_;    ///< Octave level where segment was detected.
+  FT beg_, end_;  ///< @brief Start and end distances along line direction.
+  int octave_;    ///< @brief Octave level where segment was detected.
 
  public:
   /// @brief Scalar type of the coordinates.
@@ -555,29 +691,60 @@ class LineSegment : public Line<FT, PT> {
   LineSegment() : Line<FT, PT>(), beg_(0), end_(0), octave_(0) {}
 
   /// @brief Copy constructor with optional octave.
+  /// @tparam AFT Scalar type of the source line.
+  /// @tparam APT Point template of the source line.
+  /// @param ls Line segment to copy.
+  /// @param octave Octave the segment was detected in.
   template <class AFT, template <class> class APT>
   LineSegment(const LineSegment<AFT, APT>& ls, int octave = 0)
       : Line<FT, PT>(ls), beg_(ls.start()), end_(ls.end()), octave_(octave) {}
 
   /// @brief Construct from normal angle, distance, and line extents.
+  /// @param normal_ang Normal angle in radians.
+  /// @param distance Signed distance from the line to the origin.
+  /// @param line_beg Start distance along the line.
+  /// @param line_end End distance along the line.
+  /// @param octave Octave the segment was detected in.
   LineSegment(FT normal_ang, FT distance, FT line_beg, FT line_end, int octave = 0)
       : Line<FT, PT>(normal_ang, distance), beg_(line_beg), end_(line_end), octave_(octave) {
     if (beg_ > end_) flip();
   }
 
   /// @brief Construct from normal components, distance, and line extents.
+  /// @param normal_x Normal x-component.
+  /// @param normal_y Normal y-component.
+  /// @param distance Signed distance from the line to the origin.
+  /// @param line_beg Start distance along the line.
+  /// @param line_end End distance along the line.
+  /// @param octave Octave the segment was detected in.
   LineSegment(FT normal_x, FT normal_y, FT distance, FT line_beg, FT line_end, int octave = 0)
       : Line<FT, PT>(normal_x, normal_y, distance), beg_(line_beg), end_(line_end), octave_(octave) {
     if (beg_ > end_) flip();
   }
 
   /// @brief Construct from normal, origin point, and line extents.
+  /// @param normal_x Normal x-component.
+  /// @param normal_y Normal y-component.
+  /// @param dist_x X-coordinate of a point on the line.
+  /// @param dist_y Y-coordinate of a point on the line.
+  /// @param line_beg Start distance along the line.
+  /// @param line_end End distance along the line.
+  /// @param octave Octave the segment was detected in.
   LineSegment(FT normal_x, FT normal_y, FT dist_x, FT dist_y, FT line_beg, FT line_end, int octave = 0)
       : Line<FT, PT>(normal_x, normal_y, dist_x, dist_y), beg_(line_beg), end_(line_end), octave_(octave) {
     if (beg_ > end_) flip();
   }
 
   /// @brief Construct from normal, origin point, and endpoint coordinates.
+  /// @param normal_x Normal x-component.
+  /// @param normal_y Normal y-component.
+  /// @param dist_x X-coordinate of a point on the line.
+  /// @param dist_y Y-coordinate of a point on the line.
+  /// @param beg_x X-coordinate of the start point.
+  /// @param beg_y Y-coordinate of the start point.
+  /// @param end_x X-coordinate of the end point.
+  /// @param end_y Y-coordinate of the end point.
+  /// @param octave Octave the segment was detected in.
   LineSegment(FT normal_x, FT normal_y, FT dist_x, FT dist_y, FT beg_x, FT beg_y, FT end_x, FT end_y, int octave = 0)
       : Line<FT, PT>(normal_x, normal_y, dist_x, dist_y), beg_(0), end_(0), octave_(octave) {
     beg_ = ny_ * beg_x - nx_ * beg_y;
@@ -588,6 +755,11 @@ class LineSegment : public Line<FT, PT> {
 
 
   /// @brief Construct from normal, distance origin, and endpoint vectors.
+  /// @param normal Unit normal.
+  /// @param dist Distance.
+  /// @param beg Start point.
+  /// @param end End point.
+  /// @param octave Octave the segment was detected in.
   LineSegment(
       const point_type& normal, const point_type& dist, const point_type& beg, const point_type& end, int octave = 0)
       : Line<FT, PT>(getX(normal), getY(normal), getX(dist), getY(dist)), beg_(0), end_(0), octave_(octave) {
@@ -613,6 +785,8 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Construct from Vec4 containing endpoints [x1,y1,x2,y2].
+  /// @param points Endpoints [x1, y1, x2, y2].
+  /// @param octave Octave the segment was detected in.
   LineSegment(const Vec4<FT>& points, int octave = 0) : Line<FT, PT>(points), beg_(0), end_(0), octave_(octave) {
     beg_ = ny_ * points[0] - nx_ * points[1];
     end_ = ny_ * points[2] - nx_ * points[3];
@@ -621,6 +795,8 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Construct from raw pointer to endpoints [x1,y1,x2,y2].
+  /// @param points Endpoints [x1, y1, x2, y2].
+  /// @param octave Octave the segment was detected in.
   LineSegment(const FT* points, int octave = 0) : Line<FT, PT>(points), beg_(0), end_(0), octave_(octave) {
     beg_ = ny_ * points[0] - nx_ * points[1];
     end_ = ny_ * points[2] - nx_ * points[3];
@@ -629,6 +805,13 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Construct from Line and endpoint points.
+  /// @tparam AFT Scalar type of the source line.
+  /// @tparam APT Point template of the source line.
+  /// @tparam APT2 Type of the endpoints.
+  /// @param l Other line.
+  /// @param beg Start point.
+  /// @param end End point.
+  /// @param octave Octave the segment was detected in.
   template <class AFT, template <class> class APT, class APT2>
   LineSegment(const Line<AFT, APT>& l, const APT2& beg, const APT2& end, int octave = 0)
       : Line<FT, PT>(l), beg_(0), end_(0), octave_(octave) {
@@ -639,6 +822,10 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Construct from Line and distance extents.
+  /// @param l Other line.
+  /// @param line_beg Start distance along the line.
+  /// @param line_end End distance along the line.
+  /// @param octave Octave the segment was detected in.
   LineSegment(const Line<FT, PT>& l, FT line_beg, FT line_end, int octave = 0)
       : Line<FT, PT>(l), beg_(line_beg), end_(line_end), octave_(octave) {
     if (beg_ > end_) flip();
@@ -658,31 +845,41 @@ class LineSegment : public Line<FT, PT> {
   /// @{
 
   /// @brief Get start distance along line direction.
+  /// @return Start distance along the line.
   inline FT start() const { return beg_; }
 
   /// @brief Get end distance along line direction.
+  /// @return End distance along the line.
   inline FT end() const { return end_; }
 
   /// @brief Get center distance along line direction.
+  /// @return Distance of the segment's center along the line.
   inline FT center() const { return beg_ + (end_ - beg_) / FT(2); }
 
   /// @brief Get start point.
+  /// @return Start point.
   inline point_type startPoint() const { return this->lineDist(beg_, this->origin()); }
   /// @brief Get start point (alias).
+  /// @return Start point.
   inline point_type getStartPoint() const { return startPoint(); }
 
   /// @brief Get end point.
+  /// @return End point.
   inline point_type endPoint() const { return this->lineDist(end_, this->origin()); }
   /// @brief Get end point (alias).
+  /// @return End point.
   inline point_type getEndPoint() const { return endPoint(); }
 
   /// @brief Get endpoints as Vec4 [x1,y1,x2,y2].
+  /// @return Endpoints [x1, y1, x2, y2].
   inline Vec4<FT> endPoints() const {
     FT dx = this->originX(), dy = this->originY();
     return Vec4<FT>(dx + ny_ * beg_, dy - nx_ * beg_, dx + ny_ * end_, dy - nx_ * end_);
   }
 
   /// @brief Get endpoints as separate vectors.
+  /// @param vbeg [out] Start point.
+  /// @param vend [out] End point.
   inline void endPoints(point_type& vbeg, point_type& vend) const {
     FT dx = this->originX(), dy = this->originY();
     set(vbeg, dx + ny_ * beg_, dy - nx_ * beg_);
@@ -690,15 +887,19 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Get center point of segment.
+  /// @return Center point.
   inline point_type centerPoint() const { return this->lineDist(this->center(), this->origin()); }
 
   /// @brief Get segment length.
+  /// @return Segment length.
   inline FT length() const { return detail::abs(end_ - beg_); }
 
   /// @brief Get detection octave.
+  /// @return Octave level.
   inline int octave() const { return octave_; }
 
   /// @brief Set detection octave.
+  /// @param oct Octave level.
   inline void octave(int oct) { this->octave_ = oct; }
   /// @}
 
@@ -706,27 +907,44 @@ class LineSegment : public Line<FT, PT> {
   /// @{
 
   /// @brief Check if distance is within segment range.
+  /// @param dist Distance along the line.
+  /// @return True if the distance is within the segment.
   inline bool inRange(FT dist) const { return dist >= beg_ && dist <= end_; }
 
   /// @brief Check if distance is within segment range with tolerance.
+  /// @param dist Distance along the line.
+  /// @param tol Tolerance added at both ends of the range.
+  /// @return True if the distance is within the widened segment.
   inline bool inRangeTol(FT dist, FT tol) const { return dist >= (beg_ - tol) && dist <= (end_ + tol); }
 
   /// @brief Check if point projection is within segment range.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @return True if the point projects onto the segment.
   inline bool inRange(FT x, FT y) const {
     FT dist = this->project(x, y);
     return inRange(dist);
   }
 
   /// @brief Check if point projection is within segment range with tolerance.
+  /// @param x X-coordinate.
+  /// @param y Y-coordinate.
+  /// @param tol Tolerance added at both ends of the range.
+  /// @return True if the point projects onto the widened segment.
   inline bool inRangeTol(FT x, FT y, FT tol) const {
     FT dist = this->project(x, y);
     return inRangeTol(dist, tol);
   }
 
   /// @brief Check if point projection is within segment range.
+  /// @param v Point.
+  /// @return True if the point projects onto the segment.
   inline bool inRange(const point_type& v) const { return inRange(getX(v), getY(v)); }
 
   /// @brief Check if point projection is within segment range with tolerance.
+  /// @param v Point.
+  /// @param tol Tolerance added at both ends of the range.
+  /// @return True if the point projects onto the widened segment.
   inline bool inRangeTol(const point_type& v, FT tol) const { return inRangeTol(getX(v), getY(v), tol); }
   /// @}
 
@@ -828,21 +1046,27 @@ class LineSegment : public Line<FT, PT> {
   /// @{
 
   /// @brief Translate segment along line direction.
+  /// @param dist Distance along the line.
   inline void translate(FT dist) {
     beg_ += dist;
     end_ += dist;
   }
 
   /// @brief Translate start point along line.
+  /// @param dist Distance along the line.
   inline void translateStart(FT dist) { beg_ += dist; }
 
   /// @brief Translate end point along line.
+  /// @param dist Distance along the line.
   inline void translateEnd(FT dist) { end_ += dist; }
 
   /// @brief Rotate segment about point at distance pivot along line.
+  /// @param angle Rotation angle in radians.
+  /// @param pivot Distance along the line of the center of rotation.
   inline void rotate(FT angle, FT pivot) { this->rotateImpl(angle, pivot); }
 
   /// @brief Scale segment about origin.
+  /// @param s Scale factor.
   virtual void scale(FT s) {
     Line<FT, PT>::scale(s);
     beg_ *= s;
@@ -850,6 +1074,8 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Scale segment about point at distance pivot along line.
+  /// @param s Scale factor.
+  /// @param pivot Distance along the line of the center of scaling.
   inline void scale(FT s, FT pivot) {
     // scale endpoints
     beg_ -= pivot;
@@ -910,6 +1136,7 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Implementation of translate by vector.
+  /// @param dist Translation vector.
   virtual void translateImpl(const point_type& dist) {
     this->d_ += this->normalProject(dist);
     FT tmp = this->project(dist);
@@ -918,6 +1145,8 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Implementation of rotate about point.
+  /// @param angle Rotation angle in radians.
+  /// @param pivot Center of the transformation.
   virtual void rotateImpl(FT angle, const point_type& pivot) {
     FT sa = static_cast<FT>(sin(angle)), ca = static_cast<FT>(cos(angle));
 
@@ -942,6 +1171,8 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Implementation of rotate about point on line.
+  /// @param angle Rotation angle in radians.
+  /// @param pivot Distance along the line of the center of rotation.
   virtual void rotateImpl(FT angle, FT pivot) {
     FT sa = static_cast<FT>(sin(angle)), ca = static_cast<FT>(cos(angle));
 
@@ -963,6 +1194,8 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Implementation of scale about point.
+  /// @param s Scale factor.
+  /// @param pivot Center of the transformation.
   virtual void scaleImpl(FT s, const point_type& pivot) {
     // scale distance
     FT dpv = this->normalProject(pivot);
@@ -981,6 +1214,12 @@ class LineSegment : public Line<FT, PT> {
   }
 
   /// @brief Implementation of draw method.
+  /// @param img Image to draw on.
+  /// @param color Line color.
+  /// @param thickness Line thickness in pixels.
+  /// @param lineType OpenCV line type.
+  /// @param normalLength Length of the normal indicator, 0 to disable.
+  /// @param tipLength Length of the arrow tip, 0 to disable.
   virtual void drawImpl(
       cv::Mat& img, const cv::Scalar& color, int thickness, int lineType, double normalLength, double tipLength) const {
     if (this->empty()) return;
@@ -1094,6 +1333,9 @@ inline LineSegment<FT, LPT> trim2Box(const Line<FT, LPT>& l, FT max_x, FT max_y,
   return ret.trim2Box(max_x, max_y, min_x, min_y) ? ret : LineSegment<FT, LPT>();
 }
 
+// The declaration in Line documents this; Doxygen would otherwise list every parameter twice.
+/// @cond
+
 /// @brief Implementation of line drawing.
 ///
 /// Draws the line by first trimming it to the image bounds using trim2Box(),
@@ -1109,5 +1351,6 @@ void Line<FT, LPT>::drawImpl(
     cv::Mat& img, const cv::Scalar& color, int thickness, int lineType, double normalLength, double tipLength) const {
   trim2Box<FT, LPT>(*this, FT(img.cols), FT(img.rows)).draw(img, color, thickness, lineType, normalLength, tipLength);
 }
+/// @endcond
 
 }  // namespace lsfm

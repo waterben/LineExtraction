@@ -578,15 +578,15 @@ class PCLSqf : public PhaseCongruencyLaplaceI<FT>, public QuadratureSF<IT, FT, P
   using QuadratureSF<IT, FT, P>::oddRange_;
 
 
-  cv::Mat_<FT> dfe_;                ///< Scale-derivative of even filter.
-  cv::Mat_<std::complex<FT>> dfo_;  ///< Scale-derivative of odd filter.
+  cv::Mat_<FT> dfe_;                ///< @brief Scale-derivative of even filter.
+  cv::Mat_<std::complex<FT>> dfo_;  ///< @brief Scale-derivative of odd filter.
 
-  mutable bool plaplace_done_;  ///< Laplacian computed flag.
-  mutable cv::Mat_<FT> oxds_;   ///< d(odd_x)/ds.
-  mutable cv::Mat_<FT> oyds_;   ///< d(odd_y)/ds.
-  mutable cv::Mat_<FT> eds_;    ///< d(even)/ds.
-  mutable cv::Mat_<FT> lx_;     ///< Laplacian X component.
-  mutable cv::Mat_<FT> ly_;     ///< Laplacian Y component.
+  mutable bool plaplace_done_;  ///< @brief Laplacian computed flag.
+  mutable cv::Mat_<FT> oxds_;   ///< @brief d(odd_x)/ds.
+  mutable cv::Mat_<FT> oyds_;   ///< @brief d(odd_y)/ds.
+  mutable cv::Mat_<FT> eds_;    ///< @brief d(even)/ds.
+  mutable cv::Mat_<FT> lx_;     ///< @brief Laplacian X component.
+  mutable cv::Mat_<FT> ly_;     ///< @brief Laplacian Y component.
 
   /// @brief Update filter bank for new image size.
   ///
@@ -615,19 +615,31 @@ class PCLSqf : public PhaseCongruencyLaplaceI<FT>, public QuadratureSF<IT, FT, P
 
 
  public:
-  typedef IT img_type;     ///< Input image type.
-  typedef FT grad_type;    ///< Gradient type.
-  typedef FT mag_type;     ///< Magnitude type.
-  typedef FT energy_type;  ///< Energy type.
-  typedef FT dir_type;     ///< Direction type.
-  typedef FT phase_type;   ///< Phase type.
+  /// @brief Input image type.
+  typedef IT img_type;
+  /// @brief Gradient type.
+  typedef FT grad_type;
+  /// @brief Magnitude type.
+  typedef FT mag_type;
+  /// @brief Energy type.
+  typedef FT energy_type;
+  /// @brief Direction type.
+  typedef FT dir_type;
+  /// @brief Phase type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range.
-  typedef Range<FT> GradientRange;   ///< Gradient value range.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range.
-  typedef Range<FT> EnergyRange;     ///< Energy value range.
-  typedef Range<FT> DirectionRange;  ///< Direction value range.
-  typedef Range<FT> PhaseRange;      ///< Phase value range.
+  /// @brief Intensity value range.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range.
+  typedef Range<FT> GradientRange;
+  /// @brief Magnitude value range.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct Phase Congruency Laplacian detector (frequency domain).
   /// @param scale Base filter scale (default: 1).
@@ -872,16 +884,16 @@ class PCLSq : public PhaseCongruencyLaplaceI<FT>, public QuadratureS<IT, GT, FT,
   }
 
  private:
-  cv::Mat_<FT> koxds_;  ///< Scale-derivative kernel for odd X.
-  cv::Mat_<FT> koyds_;  ///< Scale-derivative kernel for odd Y.
-  cv::Mat_<FT> keds_;   ///< Scale-derivative kernel for even.
+  cv::Mat_<FT> koxds_;  ///< @brief Scale-derivative kernel for odd X.
+  cv::Mat_<FT> koyds_;  ///< @brief Scale-derivative kernel for odd Y.
+  cv::Mat_<FT> keds_;   ///< @brief Scale-derivative kernel for even.
 
-  mutable bool plaplace_done_;  ///< Laplacian computed flag.
-  mutable cv::Mat_<FT> oxds_;   ///< d(odd_x)/ds.
-  mutable cv::Mat_<FT> oyds_;   ///< d(odd_y)/ds.
-  mutable cv::Mat_<FT> eds_;    ///< d(even)/ds.
-  mutable cv::Mat_<FT> lx_;     ///< Laplacian X component.
-  mutable cv::Mat_<FT> ly_;     ///< Laplacian Y component.
+  mutable bool plaplace_done_;  ///< @brief Laplacian computed flag.
+  mutable cv::Mat_<FT> oxds_;   ///< @brief d(odd_x)/ds.
+  mutable cv::Mat_<FT> oyds_;   ///< @brief d(odd_y)/ds.
+  mutable cv::Mat_<FT> eds_;    ///< @brief d(even)/ds.
+  mutable cv::Mat_<FT> lx_;     ///< @brief Laplacian X component.
+  mutable cv::Mat_<FT> ly_;     ///< @brief Laplacian Y component.
 
   using QuadratureS<IT, GT, FT, P>::img_;
 
@@ -921,19 +933,31 @@ class PCLSq : public PhaseCongruencyLaplaceI<FT>, public QuadratureS<IT, GT, FT,
 
 
  public:
-  typedef IT img_type;     ///< Input image type.
-  typedef GT grad_type;    ///< Gradient type.
-  typedef FT mag_type;     ///< Magnitude type.
-  typedef FT energy_type;  ///< Energy type.
-  typedef FT dir_type;     ///< Direction type.
-  typedef FT phase_type;   ///< Phase type.
+  /// @brief Input image type.
+  typedef IT img_type;
+  /// @brief Gradient type.
+  typedef GT grad_type;
+  /// @brief Magnitude type.
+  typedef FT mag_type;
+  /// @brief Energy type.
+  typedef FT energy_type;
+  /// @brief Direction type.
+  typedef FT dir_type;
+  /// @brief Phase type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range.
-  typedef Range<GT> GradientRange;   ///< Gradient value range.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range.
-  typedef Range<FT> EnergyRange;     ///< Energy value range.
-  typedef Range<FT> DirectionRange;  ///< Direction value range.
-  typedef Range<FT> PhaseRange;      ///< Phase value range.
+  /// @brief Intensity value range.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range.
+  typedef Range<GT> GradientRange;
+  /// @brief Magnitude value range.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct Phase Congruency Laplacian detector (spatial domain).
   /// @param scale Base filter scale (default: 1).

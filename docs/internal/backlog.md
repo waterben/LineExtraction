@@ -27,9 +27,9 @@ values before and after. Figures come from data anyone can get.
 ### Defects found while measuring
 
 - **Color edges add less than in the thesis.** The information gain of color over
-  gray edges is 0.3 to 2.1 points lower. Neither gradient as it was in the thesis release
-  gives the thesis' values, so it takes the build or the images the thesis used to tell
-  why ([measured](../results/thesis-tables.md)).
+  gray edges is 0.3 to 2.1 points lower. The code of the thesis release and of the first
+  commit, from 2019, does not give the thesis' values, so it takes the images the thesis
+  used, or older code, to tell why ([measured](../results/thesis-tables.md)).
 ## Line Analyzer migration
 
 After the web Line Analyzer release, adapt both apps during the transition so the
@@ -103,11 +103,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
     helpers of `line3.hpp` and the `polygon.hpp` vertex accessors; `edge` `index.hpp`
     (`toVec`), `FitLine::apply` with index iterators, and `process<...>` of
     `NonMaximaSuppression` and `ZeroCrossing`.
-- **The doc comment check skips declarations.** `tools/cpp/doc_comments.py` reads
-  only the spelling location clang gives, so after a macro from another file (such as
-  `CV_8S`) it can take the declarations that follow for another header's. A copy that
-  also follows the expansion location reports about 1,000 findings in the library's
-  headers that the check passes. Fix the check, then document what it reports.
 - **The bindings cannot be built with `--config=release`.**
   `BAZEL_FLAGS=--config=release` fails for `bindings-env`, since
   `tools/bazel/python/bridge.py` passes the flags to `bazel query` too, which does

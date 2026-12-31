@@ -99,16 +99,26 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   /// @brief Soft corner threshold constant.
   static const int CP_SOFT_CORNER;
 
-  typedef FT value_type;                                                        ///< Floating-point value type
-  typedef LPT<FT> line_point;                                                   ///< Line point type
-  typedef PT point_type;                                                        ///< Support point type
-  typedef typename GRAD::mag_type mag_type;                                     ///< Gradient magnitude type
-  typedef typename GRAD::grad_type grad_type;                                   ///< Gradient vector component type
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::Line Line;                ///< Line type
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineVector LineVector;    ///< Vector of lines
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineSegment LineSegment;  ///< Line segment type
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineSegmentVector LineSegmentVector;  ///< Vector of segments
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::PointVector PointVector;              ///< Vector of points
+  /// @brief Floating-point value type
+  typedef FT value_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Support point type
+  typedef PT point_type;
+  /// @brief Gradient magnitude type
+  typedef typename GRAD::mag_type mag_type;
+  /// @brief Gradient vector component type
+  typedef typename GRAD::grad_type grad_type;
+  /// @brief Line type
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineSegment LineSegment;
+  /// @brief Vector of segments
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineSegmentVector LineSegmentVector;
+  /// @brief Vector of points
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::PointVector PointVector;
 
   /// @brief Directional primitive for pattern-based edge characterization.
   /// Represents a run of pixels in a single chain code direction.
@@ -119,9 +129,9 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     /// @param dn Direction change to next primitive
     PatternPrimitive(unsigned int s = 0, char d = -1, char dn = -1) : size(s), dir(d), dir_next(dn) {}
 
-    unsigned int size{};  ///< Number of pixels in the primitive run
-    char dir{};           ///< Chain code direction (0-7)
-    char dir_next{};      ///< Direction change to the next primitive
+    unsigned int size{};  ///< @brief Number of pixels in the primitive run
+    char dir{};           ///< @brief Chain code direction (0-7)
+    char dir_next{};      ///< @brief Direction change to the next primitive
 
     //! @brief Check if this primitive matches another within tolerance.
     //! @param rhs Primitive to compare against
@@ -208,10 +218,10 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     /// @param pp Pattern primitive to copy
     Pattern(size_t b, unsigned int s, uchar f, const PatternPrimitive& pp) : beg(b), primitive(pp), size(s), flags(f) {}
 
-    size_t beg{};                  ///< Start position in the global point list
-    PatternPrimitive primitive{};  ///< Primitive characterizing this pattern
-    unsigned int size{};           ///< Number of points in this pattern
-    uchar flags{};                 ///< Control flags (reverse, terminate, ignore)
+    size_t beg{};                  ///< @brief Start position in the global point list
+    PatternPrimitive primitive{};  ///< @brief Primitive characterizing this pattern
+    unsigned int size{};           ///< @brief Number of points in this pattern
+    uchar flags{};                 ///< @brief Control flags (reverse, terminate, ignore)
 
     //! @brief Get the starting position in the global point vector.
     //! @return The index of the first point in this pattern.
@@ -234,13 +244,14 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     inline bool ignore() const { return (flags & CP_PATTERN_IGNORE) != 0; }
   };
 
-  typedef std::vector<Pattern> PatternVector;  ///< Vector of Pattern structures
+  /// @brief Vector of Pattern structures
+  typedef std::vector<Pattern> PatternVector;
 
   /// @brief Line data structure storing pattern ranges and point references.
   /// Groups patterns into logical line segments with iteration and point access.
   class LineData {
-    const PointVector* points_;      ///< Pointer to the global point vector
-    const PatternVector* patterns_;  ///< Pointer to the global pattern vector
+    const PointVector* points_;      ///< @brief Pointer to the global point vector
+    const PatternVector* patterns_;  ///< @brief Pointer to the global pattern vector
 
    public:
     //! @brief Construct line data from pattern positions and point vector.
@@ -252,9 +263,9 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
         : points_(po), patterns_(pa), pat_beg(b), pat_size(s) {}
 
     // start position in pattern list
-    size_t pat_beg{};  ///< Start index in the global pattern vector
+    size_t pat_beg{};  ///< @brief Start index in the global pattern vector
     // number of patterns
-    unsigned int pat_size{};  ///< Number of patterns in this line data
+    unsigned int pat_size{};  ///< @brief Number of patterns in this line data
 
     //! @brief Get the starting position in the global pattern vector.
     //! @return The index of the first pattern in this line.
@@ -370,7 +381,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     }
   };
 
-  typedef std::vector<LineData> LineDataVector;  ///< Vector of LineData structures
+  /// @brief Vector of LineData structures
+  typedef std::vector<LineData> LineDataVector;
 
   /// @brief Create a pattern-based connected component line segment detector.
   /// @param th_low Lower intensity threshold for NMS (normalized, range (0..1], 0.004 ~ 1/255)
@@ -582,8 +594,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   const GRAD& grad() const { return grad_; }
 
  private:
-  PatternVector patterns_{};   ///< All detected edge patterns
-  LineDataVector lineData_{};  ///< Line data after merge/split
+  PatternVector patterns_{};   ///< @brief All detected edge patterns
+  LineDataVector lineData_{};  ///< @brief Line data after merge/split
 
   // LsdCP& operator= (const LsdCP&); // to quiet MSVC
 
