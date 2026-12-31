@@ -24,11 +24,22 @@ matching, points** for the pairs whose ``DIR/<pair>.npy`` exists. It is an
 ``(N, 4)`` float array, one matched point per row as x and y in the first
 photo and in the second, with the center of the top-left pixel at (0, 0).
 
+``--variants`` also scores graph matching with points under other settings of
+the matcher (:data:`VARIANTS`). ``--descriptors DIR`` adds descriptors of your
+own to LBD: ``--write-photos`` writes the segments of every photo as
+``<pair>_a_segments.npy`` and ``<pair>_b_segments.npy``, ``(N, 4)`` arrays of
+x and y of the start and of the end point, turned as their graph turns them, and ``DIR/<pair>_a.npy`` and
+``DIR/<pair>_b.npy`` hold one unit row per segment. ``point_matches.py`` and
+``disk_descriptors.py`` beside this script write both kinds of files.
+
+``--timing`` scores nothing, but times the matching of the HPatches graphs.
+
 Usage::
 
     bazel run -c opt //evaluation/python:line_graph_benchmark
     bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4
     bazel run -c opt //evaluation/python:line_graph_benchmark -- --points /tmp/points
+    bazel run -c opt //evaluation/python:line_graph_benchmark -- --timing
 
 Output:
     Markdown tables printed to stdout.
@@ -44,7 +55,7 @@ import multiprocessing
 import os
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -107,6 +118,20 @@ METHODS: tuple[str, ...] = (
 #: Title of the fifth way, for pairs with points from a point matcher.
 POINTS_METHOD = "graph matching, points"
 
+#: Settings of the matcher that ``--variants`` changes, one row each.
+VARIANTS: dict[str, dict[str, float]] = {
+    "points only support, they add no candidates": {"point_candidates": 0},
+    "point_neighbors 1": {"point_neighbors": 1},
+    "point_weight 8": {"point_weight": 8.0},
+    "point_temperature 0.2": {"point_temperature": 0.2},
+}
+
+#: Numbers of threads that ``--timing`` measures.
+TIMING_THREADS: tuple[int, ...] = (1, 4)
+
+#: Times each pair is matched by ``--timing``; the median counts.
+TIMING_RUNS = 5
+
 
 @dataclass
 class View:
@@ -133,6 +158,8 @@ class Score:
     #: Correct and all junction matches; empty where the truth is not known.
     junctions: tuple[int, ...] = ()
     seconds: list[float] = field(default_factory=list)
+    #: Average precision of the variants and descriptors that were asked for.
+    others: dict[str, float] = field(default_factory=dict)
 
 
 def describe(image: np.ndarray) -> View:
@@ -212,6 +239,7 @@ def match_graphs(
     second: View,
     context_weight: float,
     points: np.ndarray | None = None,
+    settings: dict[str, float] | None = None,
 ) -> Any:
     """Match two line graphs.
 
@@ -219,6 +247,7 @@ def match_graphs(
     :param second: The second image.
     :param context_weight: Weight of the graph descriptor.
     :param points: Points both images show, shape ``(N, 4)``, or None.
+    :param settings: Further options of the matcher by name, or None.
     :return: ``LineGraphMatches``.
     """
     import le_lfd  # type: ignore[import-untyped]
@@ -226,6 +255,8 @@ def match_graphs(
     options = le_lfd.LineGraphMatcherOptions()
     options.min_length = MIN_LENGTH
     options.context_weight = context_weight
+    for name, value in (settings or {}).items():
+        setattr(options, name, value)
     return le_lfd.LineGraphMatcher(options).match(
         first.segments,
         first.graph,
@@ -254,6 +285,26 @@ def read_points(directory: Path | None, pair: str) -> np.ndarray | None:
     return points
 
 
+def add_descriptors(view: View, directory: Path, name: str) -> View:
+    """Add descriptors from a file to the LBD descriptors of an image.
+
+    :param view: The image.
+    :param directory: Folder of the descriptor files.
+    :param name: Name of the photo, ``<pair>_a`` or ``<pair>_b``.
+    :return: The image with both descriptors side by side, scaled so that a row
+        keeps the unit length the matcher expects.
+    :raises ValueError: When the file has not one row per segment.
+    """
+    rows: np.ndarray = np.load(directory / f"{name}.npy", allow_pickle=False)
+    if rows.ndim != 2 or len(rows) != len(view.segments):
+        raise ValueError(
+            f"{directory / name}.npy: expected {len(view.segments)} rows, "
+            f"not shape {rows.shape}"
+        )
+    both = np.hstack([view.lbd, rows.astype(view.lbd.dtype)]) / np.sqrt(2)
+    return replace(view, lbd=both.astype(np.float32))
+
+
 def user_path(text: str) -> Path:
     """Read a path as the user wrote it.
 
@@ -265,18 +316,30 @@ def user_path(text: str) -> Path:
 
 
 def write_photos(
-    directory: Path | None, pair: str, first: np.ndarray, second: np.ndarray
+    directory: Path | None,
+    pair: str,
+    images: tuple[np.ndarray, np.ndarray],
+    views: tuple[View, View],
 ) -> None:
-    """Write the photos of a pair for a point matcher, if asked for.
+    """Write the photos and segments of a pair for other programs, if asked for.
 
     :param directory: Folder to write into, or None to write nothing.
     :param pair: Name of the pair.
-    :param first: The first photo, as it is matched.
-    :param second: The second photo.
+    :param images: The two photos, as they are matched.
+    :param views: Their segments.
     """
-    if directory is not None:
-        Image.fromarray(first).save(directory / f"{pair}_a.png")
-        Image.fromarray(second).save(directory / f"{pair}_b.png")
+    import le_lfd  # type: ignore[import-untyped]
+
+    from lsfm.synthetic import segments_to_array
+
+    if directory is None:
+        return
+    for side, image, view in zip("ab", images, views):
+        Image.fromarray(image).save(directory / f"{pair}_{side}.png")
+        # as LBD takes them, so that left and right mean the same in both photos
+        directed = le_lfd.directed_segments(view.segments, view.graph)
+        ends = segments_to_array(directed).reshape(-1, 4)
+        np.save(directory / f"{pair}_{side}_segments.npy", ends.astype(np.float32))
 
 
 def score_pair(
@@ -285,6 +348,8 @@ def score_pair(
     same: np.ndarray,
     ignored: np.ndarray | None = None,
     points: np.ndarray | None = None,
+    variants: bool = False,
+    extended: tuple[View, View] | None = None,
 ) -> Score | None:
     """Match two images in all ways and score the results.
 
@@ -294,6 +359,8 @@ def score_pair(
     :param ignored: Usable segments of the first image whose truth is not
         known; their matches count neither as right nor as wrong.
     :param points: Points both images show, to match them a fifth way.
+    :param variants: Whether to match with the points under :data:`VARIANTS` too.
+    :param extended: The two images with further descriptors, or None.
     :return: The score, or None if no segment can be matched rightly.
     """
     from lsfm.synthetic import evaluate_ranked_matches
@@ -314,12 +381,25 @@ def score_pair(
     ]
     if points is not None:
         ranked.append(match_graphs(first, second, 1.0, points).lines)
+    others: dict[str, Any] = {}
+    if variants and points is not None:
+        for title, settings in VARIANTS.items():
+            others[title] = match_graphs(first, second, 1.0, points, settings).lines
+    if extended is not None:
+        others["descriptors added to LBD"] = match_graphs(*extended, 1.0).lines
+        if points is not None:
+            title = "descriptors added to LBD, and points"
+            others[title] = match_graphs(*extended, 1.0, points).lines
+
+    def evaluate(matches: np.ndarray) -> Any:
+        if ignored is not None:
+            matches = matches[~np.isin(matches[:, 0], first.usable[ignored])]
+        return evaluate_ranked_matches(matches, correct, TOP)
+
     rows = []
     possible = 0
     for matches in ranked:
-        if ignored is not None:
-            matches = matches[~np.isin(matches[:, 0], first.usable[ignored])]
-        metrics = evaluate_ranked_matches(matches, correct, TOP)
+        metrics = evaluate(matches)
         rows.append([metrics.average_precision, metrics.best_f1, metrics.top_precision])
         possible = metrics.n_possible
     return Score(
@@ -327,6 +407,10 @@ def score_pair(
         usable=(len(first.usable), len(second.usable)),
         possible=possible,
         seconds=[seconds],
+        others={
+            title: evaluate(matches).average_precision
+            for title, matches in others.items()
+        },
     )
 
 
@@ -349,31 +433,73 @@ def load_photo(path: Any) -> tuple[np.ndarray, np.ndarray]:
     return np.array(image), to_scaled
 
 
+def load_hpatches(
+    pair: tuple[str, int],
+) -> tuple[tuple[np.ndarray, np.ndarray], np.ndarray]:
+    """Load the photos of an HPatches pair as they are matched.
+
+    :param pair: HPatches sequence and target image.
+    :return: The two photos, and the homography from the first to the second.
+    """
+    from lsfm.data import TestImages
+
+    reference, target, homography = TestImages().hpatches_pair(*pair)
+    first_image, first_scaling = load_photo(reference)
+    second_image, second_scaling = load_photo(target)
+    homography = second_scaling @ homography @ np.linalg.inv(first_scaling)
+    return (first_image, second_image), homography
+
+
+def extend(
+    first: View, second: View, directory: Path | None, pair: str
+) -> tuple[View, View] | None:
+    """Add the further descriptors of a pair to both images, if asked for.
+
+    :param first: The first image.
+    :param second: The second image.
+    :param directory: Folder of the descriptor files, or None.
+    :param pair: Name of the pair.
+    :return: Both images with the descriptors, or None without a folder.
+    """
+    if directory is None:
+        return None
+    return (
+        add_descriptors(first, directory, f"{pair}_a"),
+        add_descriptors(second, directory, f"{pair}_b"),
+    )
+
+
 def score_photo_pair(
     pair: tuple[str, int],
     points_dir: Path | None = None,
     photo_dir: Path | None = None,
+    variants: bool = False,
+    descriptor_dir: Path | None = None,
 ) -> tuple[int, Score | None]:
     """Score one pair of photos.
 
     :param pair: HPatches sequence and target image.
     :param points_dir: Folder of the point files, or None.
     :param photo_dir: Folder to write the photos into, or None.
+    :param variants: Whether to score :data:`VARIANTS` too.
+    :param descriptor_dir: Folder of further descriptors, or None.
     :return: The target image and the score.
     """
-    from lsfm.data import TestImages
     from lsfm.synthetic import line_correspondences
 
-    reference, target, homography = TestImages().hpatches_pair(*pair)
-    first_image, first_scaling = load_photo(reference)
-    second_image, second_scaling = load_photo(target)
-    homography = second_scaling @ homography @ np.linalg.inv(first_scaling)
-
+    (first_image, second_image), homography = load_hpatches(pair)
     name = f"hpatches_{pair[0]}_{pair[1]}"
-    write_photos(photo_dir, name, first_image, second_image)
     first, second = describe(first_image), describe(second_image)
+    write_photos(photo_dir, name, (first_image, second_image), (first, second))
     same = line_correspondences(first.ends, second.ends, homography)
-    score = score_pair(first, second, same, points=read_points(points_dir, name))
+    score = score_pair(
+        first,
+        second,
+        same,
+        points=read_points(points_dir, name),
+        variants=variants,
+        extended=extend(first, second, descriptor_dir, name),
+    )
     if score is not None:
         nodes = match_graphs(first, second, 1.0).nodes
         found = first.graph.node_positions[nodes[:, 0]]
@@ -448,12 +574,16 @@ def score_eth3d_pair(
     pair: tuple[str, int, int, int],
     points_dir: Path | None = None,
     photo_dir: Path | None = None,
+    variants: bool = False,
+    descriptor_dir: Path | None = None,
 ) -> tuple[tuple[str, int], Score | None]:
     """Score one pair of photos of a scene with depth.
 
     :param pair: What :func:`select_eth3d_pairs` gives.
     :param points_dir: Folder of the point files, or None.
     :param photo_dir: Folder to write the photos into, or None.
+    :param variants: Whether to score :data:`VARIANTS` too.
+    :param descriptor_dir: Folder of further descriptors, or None.
     :return: The scene and level of the pair, and the score.
     """
     from lsfm.synthetic import transfer_segments
@@ -463,12 +593,21 @@ def score_eth3d_pair(
         load_eth3d_view(scene, index) for index in indices
     )
     name = f"eth3d_{scene}_{indices[0]}_{indices[1]}"
-    write_photos(photo_dir, name, first_image, second_image)
     first, second = describe(first_image), describe(second_image)
+    write_photos(photo_dir, name, (first_image, second_image), (first, second))
     moved = transfer_segments(first.ends, first_depth, second_depth)
     same = moved.correspondences(second.ends)
     points = read_points(points_dir, name)
-    return (scene, level), score_pair(first, second, same, ~moved.known, points)
+    score = score_pair(
+        first,
+        second,
+        same,
+        ~moved.known,
+        points,
+        variants=variants,
+        extended=extend(first, second, descriptor_dir, name),
+    )
+    return (scene, level), score
 
 
 def render_view(index: int) -> tuple[View, np.ndarray]:
@@ -570,11 +709,85 @@ def format_tables(groups: dict[str, dict[Any, list[Score]]]) -> str:
             f"The graph descriptor changes the AP by {np.mean(gains):+.3f}, and "
             f"raises it in {np.sum(np.array(gains) > 0)} of {len(gains)} pairs."
         )
+        if ways > len(METHODS):
+            gains = [score.metrics[4, 0] - score.metrics[3, 0] for score in scores]
+            lines.append(
+                f"The points change the AP by {np.mean(gains):+.3f}, and raise it "
+                f"in {np.sum(np.array(gains) > 0)} of {len(gains)} pairs."
+            )
         junctions = [score.junctions for score in scores if score.junctions]
         if junctions:
             right, found = np.mean(junctions, axis=0)
             lines.append(f"Matched junctions per pair: {found:.1f}, right {right:.1f}.")
         lines.append("")
+        others = [
+            key for key in scores[0].others if all(key in s.others for s in scores)
+        ]
+        if others:
+            lines += ["| Variant | AP |", "|---|---|"]
+            for key in others:
+                mean_ap = np.mean([score.others[key] for score in scores])
+                lines.append(f"| {key} | {mean_ap:.3f} |")
+            lines.append("")
+    return "\n".join(lines)
+
+
+def time_matching(sequences: Sequence[str]) -> tuple[list[float], int]:
+    """Time the matching of the HPatches graphs in this process.
+
+    :param sequences: HPatches sequences.
+    :return: Mean milliseconds per pair to match two images and to match two
+        prepared ones, each the median of :data:`TIMING_RUNS` runs, and the
+        number of matched segments of all pairs.
+    """
+    import le_lfd  # type: ignore[import-untyped]
+
+    options = le_lfd.LineGraphMatcherOptions()
+    options.min_length = MIN_LENGTH
+    matcher = le_lfd.LineGraphMatcher(options)
+    totals: list[list[float]] = [[], []]
+    found = 0
+    for pair in ((name, level) for name in sequences for level in LEVELS):
+        images, _ = load_hpatches(pair)
+        views = [describe(image) for image in images]
+        inputs = [(view.segments, view.graph, view.lbd) for view in views]
+        prepared = [matcher.prepare(*value) for value in inputs]
+        calls = (
+            functools.partial(matcher.match, *inputs[0], *inputs[1]),
+            functools.partial(matcher.match_views, *prepared),
+        )
+        for total, call in zip(totals, calls):
+            seconds = []
+            for _ in range(TIMING_RUNS):
+                start = time.perf_counter()
+                matches = call()
+                seconds.append(time.perf_counter() - start)
+            total.append(float(np.median(seconds)))
+        found += len(matches.lines)
+    return [1000 * float(np.mean(total)) for total in totals], found
+
+
+def format_timing(sequences: Sequence[str]) -> str:
+    """Time the matching with each number of threads and format the table.
+
+    :param sequences: HPatches sequences.
+    :return: A Markdown table.
+    """
+    lines = [
+        "| Threads | Per pair | Per pair, images prepared before |",
+        "|---" * 3 + "|",
+    ]
+    matches = []
+    context = multiprocessing.get_context("spawn")
+    for threads in TIMING_THREADS:
+        # OpenCV reads its number of threads once, when a process first uses them
+        os.environ["OPENCV_FOR_THREADS_NUM"] = str(threads)
+        with context.Pool(1) as pool:
+            (full, prepared), found = pool.apply(time_matching, (sequences,))
+        lines.append(f"| {threads} | {full:.0f} ms | {prepared:.0f} ms |")
+        matches.append(found)
+    pairs = len(sequences) * len(LEVELS)
+    lines += ["", f"{pairs} pairs, {matches[0]} matched segments in all."]
     return "\n".join(lines)
 
 
@@ -625,14 +838,43 @@ def main() -> None:
         "--write-photos",
         type=user_path,
         metavar="DIR",
-        help="Write the photos of all pairs into DIR, for a point matcher.",
+        help="Write the photos and segments of all pairs into DIR, for a point "
+        "matcher or a descriptor.",
+    )
+    parser.add_argument(
+        "--variants",
+        action="store_true",
+        help="With --points, also score other settings of the matcher.",
+    )
+    parser.add_argument(
+        "--descriptors",
+        type=user_path,
+        metavar="DIR",
+        help="Also match with the descriptors of DIR/<pair>_a.npy added to LBD.",
+    )
+    parser.add_argument(
+        "--timing",
+        action="store_true",
+        help="Only time the matching of the HPatches graphs.",
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     if args.points is not None and not args.points.is_dir():
         parser.error(f"--points: {args.points} is not a folder")
+    if args.variants and args.points is None:
+        parser.error("--variants needs --points")
+    if args.descriptors is not None and not args.descriptors.is_dir():
+        parser.error(f"--descriptors: {args.descriptors} is not a folder")
+    if args.timing:
+        print(format_timing(args.sequences))
+        return
     run = functools.partial(_run, jobs=args.jobs)
-    folders = {"points_dir": args.points, "photo_dir": args.write_photos}
+    folders = {
+        "points_dir": args.points,
+        "photo_dir": args.write_photos,
+        "variants": args.variants,
+        "descriptor_dir": args.descriptors,
+    }
     if args.write_photos is not None:
         args.write_photos.mkdir(parents=True, exist_ok=True)
 

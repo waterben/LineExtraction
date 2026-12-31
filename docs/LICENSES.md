@@ -124,6 +124,26 @@ Chromium (BSD-3-Clause with parts under other licenses), Firefox (MPL-2.0) and
 WebKit (LGPL-2.1 and BSD). They are fetched and run as programs, not committed,
 linked against or shipped.
 
+## Tools an evaluation script fetches
+
+`evaluation/python/tools/point_matches.py` and `disk_descriptors.py` make input
+files for `line_graph_benchmark`. `uv run --script` installs what their headers
+name into an environment of its own, and the models download their weights. None
+of it is committed, built by Bazel, part of a wheel or needed for any other
+result.
+
+| What | Version | License | Used for |
+|------|---------|---------|----------|
+| lomatch (LoMa) | 1.2.0 | MIT; its matcher Apache-2.0, from LightGlue | point matches |
+| LoMa-B weights `commercial_loma_B.pt` | release `loma` | trained on commercially licensed data only, as its authors state | point matches |
+| DaD, DeDoDe weights | as LoMa fetches them | MIT | keypoints and descriptors of LoMa |
+| DINOv2 ViT-L/14 weights | as LoMa fetches them | Apache-2.0 | the DeDoDe descriptor |
+| kornia | 0.10.0 | Apache-2.0 | DISK |
+| DISK weights `depth-save.pth` | as kornia fetches them | Apache-2.0, the license of the DISK repository | segment descriptors |
+| torch, torchvision | 2.16.0, 0.29.2 | BSD-3-Clause | both |
+| opencv-python | 5.1.0.95 | Apache-2.0 | SIFT, epipolar geometry |
+| numpy, pillow | 2.6.0, 13.0.0 | BSD-3-Clause, MIT-CMU | both |
+
 ## Datasets
 
 None of these is committed. Each download script prints the terms it lists

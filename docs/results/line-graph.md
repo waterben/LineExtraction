@@ -225,12 +225,19 @@ four cores of an Intel Xeon at 2.1 GHz that runs nothing else:
 
 | Threads | Per pair | Per pair, images prepared before |
 |---|---|---|
-| 1 | 137 ms | 113 ms |
-| 4 | 42 ms | 32 ms |
+| 1 | 148 ms | 114 ms |
+| 4 | 44 ms | 32 ms |
 
-An earlier version of the matcher took 272 and 255 ms. It gave the same 20,244
-matches with the same distances. The times are of 2026-12-28, the scores of the photos
-above of 2026-12-29.
+```bash
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --timing
+```
+
+The times are of 2026-12-30 and give 20,244 matched segments in all. They vary on
+this virtual machine: five runs of one build gave 141 to 167 ms per pair on one
+thread and 42 to 44 ms on four. When the matcher was made faster
+([106](https://github.com/waterben/LineExtraction/pull/106)), the earlier version
+took 272 and 255 ms against 137 and 113 ms and gave the same matches with the same
+distances. The scores of the photos above are of 2026-12-29.
 
 Adding the graph descriptor to graph matching changes the average precision like
 this:
@@ -284,24 +291,46 @@ The segments, the descriptors and the pairs are those of
 [Matching](#matching), and the score is the same. The added row is graph matching
 with its default settings and the points of each image pair. The points came from
 [LoMa-B](https://github.com/davnords/LoMa) with the weights trained on
-commercially licensed data only (`commercial_loma_B.pt`), run outside this
-repository: a median of 828 matches for an ETH3D pair. Neither the model nor its
-matches are part of this repository.
+commercially licensed data only (`commercial_loma_B.pt`): a median of 828
+matches for an ETH3D pair. Neither the model nor its matches are part of this
+repository; `point_matches.py` installs the one and makes the other.
 
 The point settings of the matcher were chosen on the 50 HPatches pairs and then
 fixed for ETH3D.
 
 ### How to reproduce
 
-Write the photos of all pairs, match them with a point matcher of your choice,
-and pass the matches back:
+Write the photos of all pairs, match them, and pass the matches back.
+`--variants` adds the other settings of the matcher:
 
 ```bash
+./tools/scripts/setup_hpatches.sh
+./tools/scripts/setup_eth3d.sh --depth \
+  --scenes courtyard,delivery_area,electro,facade,kicker,office,pipes,terrace
 bazel run -c opt //evaluation/python:line_graph_benchmark -- --write-photos /tmp/photos
-# one /tmp/points/<pair>.npy for /tmp/photos/<pair>_a.png and <pair>_b.png:
-# an array (N, 4) of x_a, y_a, x_b, y_b with the center of the first pixel at 0
-bazel run -c opt //evaluation/python:line_graph_benchmark -- --points /tmp/points --jobs 4
+uv run --script evaluation/python/tools/point_matches.py /tmp/photos /tmp/points
+bazel run -c opt //evaluation/python:line_graph_benchmark -- \
+  --points /tmp/points --variants --jobs 4
 ```
+
+The other point files and the DISK descriptors, and their rows:
+
+```bash
+uv run --script evaluation/python/tools/point_matches.py /tmp/photos /tmp/sift \
+  --matcher sift
+uv run --script evaluation/python/tools/point_matches.py /tmp/photos /tmp/epipolar \
+  --matches /tmp/points --epipolar
+uv run --script evaluation/python/tools/disk_descriptors.py /tmp/photos /tmp/disk
+for points in sift epipolar; do
+  bazel run -c opt //evaluation/python:line_graph_benchmark -- --points /tmp/$points --jobs 4
+done
+bazel run -c opt //evaluation/python:line_graph_benchmark -- \
+  --points /tmp/points --descriptors /tmp/disk --jobs 4
+```
+
+LoMa takes about 30 s for a pair on four cores without a GPU. Any other point
+matcher can take its place: `--points` reads one `<pair>.npy` per pair, an array (N, 4) of x_a, y_a, x_b, y_b with the center of the first pixel at
+0, for the photos `<pair>_a.png` and `<pair>_b.png`.
 
 ### Results
 
@@ -326,8 +355,7 @@ ETH3D, average precision by scene:
 | Graph matching | 0.387 | 0.591 | 0.359 | 0.426 | 0.558 | 0.603 | 0.521 | 0.381 |
 | Graph matching, points | 0.574 | 0.712 | 0.504 | 0.653 | 0.684 | 0.702 | 0.627 | 0.571 |
 
-Other choices on ETH3D, each changing one or two things. These were scored once
-with a separate script that is not in this repository:
+Other choices on ETH3D, each changing one or two things:
 
 | Variant | AP |
 |---|---|
@@ -335,10 +363,16 @@ with a separate script that is not in this repository:
 | Only the nearest point beside a segment (`point_neighbors` 1) | 0.580 |
 | `point_weight` 8 instead of 4 | 0.633 |
 | `point_temperature` 0.2 instead of 0.4 | 0.598 |
-| LoMa matches that fit the epipolar geometry only | 0.630 |
-| SIFT matches (OpenCV), a median of 108 for a pair | 0.519 |
-| No points, DISK descriptors from beside each segment added to LBD | 0.537 |
-| Those DISK descriptors and the points | 0.667 |
+| LoMa matches that fit the epipolar geometry only | 0.628 |
+| SIFT matches (OpenCV), a median of 108 for a pair | 0.518 |
+| No points, DISK descriptors from beside each segment added to LBD | 0.521 |
+| Those DISK descriptors and the points | 0.664 |
+
+The last four rows also depend on settings of their scripts. An epipolar
+threshold of 3 instead of 1 pixel gives 0.630. DISK descriptors read 3 or 8
+pixels beside a segment instead of 5 give 0.528 and 0.509, and 0.672 and 0.651
+with the points. Halving or doubling their weight beside LBD gives 0.505 and
+0.530, and 0.651 and 0.654 with the points.
 
 ### Reading
 

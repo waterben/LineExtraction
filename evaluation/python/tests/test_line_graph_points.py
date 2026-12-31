@@ -33,18 +33,48 @@ def test_rejects_points_of_one_image_only(tmp_path: Path) -> None:
         benchmark.read_points(tmp_path, "pair")
 
 
-def test_writes_both_photos_only_on_request(tmp_path: Path) -> None:
-    """The photos are named after the pair."""
-    photo = np.zeros((4, 6), np.uint8)
+def rectangles() -> np.ndarray:
+    """Return a photo with two rectangles."""
+    image = np.full((120, 160), 40, np.uint8)
+    image[30:80, 30:90] = 200
+    image[60:100, 110:140] = 120
+    return image
 
-    benchmark.write_photos(None, "pair", photo, photo)
+
+def test_writes_photos_and_segments_only_on_request(tmp_path: Path) -> None:
+    """Both files of both photos are named after the pair."""
+    image = rectangles()
+    view = benchmark.describe(image)
+
+    benchmark.write_photos(None, "pair", (image, image), (view, view))
     assert list(tmp_path.iterdir()) == []
-    benchmark.write_photos(tmp_path, "pair", photo, photo)
+    benchmark.write_photos(tmp_path, "pair", (image, image), (view, view))
 
     assert sorted(path.name for path in tmp_path.iterdir()) == [
         "pair_a.png",
+        "pair_a_segments.npy",
         "pair_b.png",
+        "pair_b_segments.npy",
     ]
+    assert np.load(tmp_path / "pair_a_segments.npy").shape == (len(view.segments), 4)
+
+
+def test_adds_descriptors_to_lbd(tmp_path: Path) -> None:
+    """Both descriptors stand side by side in a row of unit length."""
+    view = benchmark.describe(rectangles())
+    rows = np.zeros((len(view.segments), 8), np.float32)
+    rows[:, 0] = 1
+    np.save(tmp_path / "pair_a.npy", rows)
+
+    extended = benchmark.add_descriptors(view, tmp_path, "pair_a")
+
+    assert extended.lbd.shape == (len(view.segments), view.lbd.shape[1] + 8)
+    lengths = np.linalg.norm(extended.lbd[view.usable], axis=1)
+    assert lengths == pytest.approx(1.0, abs=1e-5)
+
+    np.save(tmp_path / "pair_a.npy", rows[1:])
+    with pytest.raises(ValueError, match="expected"):
+        benchmark.add_descriptors(view, tmp_path, "pair_a")
 
 
 @pytest.mark.parametrize("ways", [(4, 4), (5, 4), (5, 5)])
@@ -67,10 +97,7 @@ def test_shows_points_where_every_pair_has_them(ways: tuple[int, int]) -> None:
 
 def test_scores_a_fifth_way_with_points() -> None:
     """Points add one way of matching to the score of a pair."""
-    image = np.full((120, 160), 40, np.uint8)
-    image[30:80, 30:90] = 200
-    image[60:100, 110:140] = 120
-    view = benchmark.describe(image)
+    view = benchmark.describe(rectangles())
     same = np.eye(len(view.usable), dtype=bool)
     ends = view.ends.astype(np.float32)
     points = np.tile((ends[:, :2] + ends[:, 2:]) / 2, 2)
@@ -81,6 +108,20 @@ def test_scores_a_fifth_way_with_points() -> None:
     assert plain is not None and pointed is not None
     assert plain.metrics.shape == (len(benchmark.METHODS), 3)
     assert pointed.metrics.shape == (len(benchmark.METHODS) + 1, 3)
+    assert plain.others == {} and pointed.others == {}
+
+    varied = benchmark.score_pair(
+        view, view, same, points=points, variants=True, extended=(view, view)
+    )
+
+    assert varied is not None
+    assert list(varied.others) == [
+        *benchmark.VARIANTS,
+        "descriptors added to LBD",
+        "descriptors added to LBD, and points",
+    ]
+    table = benchmark.format_tables({"ETH3D": {10: [varied]}})
+    assert "| point_weight 8 |" in table
 
 
 def test_passes_each_photo_its_points(monkeypatch: pytest.MonkeyPatch) -> None:

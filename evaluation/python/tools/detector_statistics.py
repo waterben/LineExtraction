@@ -989,6 +989,8 @@ def run_statistics(args: argparse.Namespace) -> dict[str, Any]:
     img_props = analyze_images(images)
     prop_summary = aggregate_image_properties(img_props)
     print_image_property_summary(prop_summary)
+    if args.properties_only:
+        return {"image_properties": prop_summary}
 
     # --- Run detection ---
     refine = getattr(args, "refine", False)
@@ -1128,6 +1130,11 @@ def main() -> None:
         action="store_true",
         help="Apply precision refinement (PrecisionOptimize) to detected "
         "segments before accuracy evaluation. Requires OpenCV.",
+    )
+    parser.add_argument(
+        "--properties-only",
+        action="store_true",
+        help="Print the properties of the images and run no detector.",
     )
     parser.add_argument(
         "--verbose",

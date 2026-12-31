@@ -28,18 +28,6 @@ that are left, in the order to close them; each item is one change.
 A report says what was compared, on which data and with which command, and shows the
 values before and after. Figures come from data anyone can get.
 
-### Commands for every figure
-
-A figure comes with the command in the repository that prints it, its "before" value
-included. These are the places where one is missing.
-
-- **[Line graph report](../results/line-graph.md).** The other choices on ETH3D were
-  scored with a script that is not in the repository, the table of the matching time
-  names no program, and nothing writes the point files that `--points` reads.
-- **[Detector scores](../results/detector-scores.md).** No command gives the Wireframe
-  columns and tables, the variants of `LsdEL` with the preset of `LsdEL`, the former
-  presets or the image properties.
-
 ### Defects found while measuring
 
 - **Color edges add less than in the thesis.** The information gain of color over
