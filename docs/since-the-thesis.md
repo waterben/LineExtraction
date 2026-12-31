@@ -99,7 +99,8 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
   ([91](https://github.com/waterben/LineExtraction/pull/91)).
 - **Edge drawing, linking and patterns** keep a strong pixel on the other side of a turn
   as a new start on both sides. They did so on one side only
-  ([measured](results/detector-fixes.md#the-second-strong-neighbor)).
+  ([200](https://github.com/waterben/LineExtraction/pull/200),
+  [measured](results/detector-fixes.md#the-second-strong-neighbor)).
 - **Otsu's threshold** is the largest value of the lower class, so compare with
   `value > threshold`. **The least-squares splitters** split at corners; they accepted
   every fit before ([133](https://github.com/waterben/LineExtraction/pull/133)).
@@ -137,9 +138,11 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
   ([117](https://github.com/waterben/LineExtraction/pull/117),
   [127](https://github.com/waterben/LineExtraction/pull/127)). The rotation filter keeps
   every rotation that fits about as well, and rejects the pairs that fit none
-  ([measured](results/line-matching.md#rotation-filter)).
+  ([200](https://github.com/waterben/LineExtraction/pull/200),
+  [measured](results/line-matching.md#rotation-filter)).
 - **LBD** gives a descriptor of zeros for a segment shorter than one pixel and for one
-  without any gradient around it. It gave values that are no numbers.
+  without any gradient around it. It gave values that are no numbers
+  ([200](https://github.com/waterben/LineExtraction/pull/200)).
 - **Stereo and motion matchers:** the distance thresholds, which were ignored, apply,
   and angles around 0 degrees match
   ([104](https://github.com/waterben/LineExtraction/pull/104)).
@@ -157,7 +160,8 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
   first line without a candidate, every match named another one
   ([159](https://github.com/waterben/LineExtraction/pull/159)). It keeps a match only if
   each of its lines is the other's closest candidate
-  ([measured](results/reconstruction-benchmark.md#the-cross-check)).
+  ([200](https://github.com/waterben/LineExtraction/pull/200),
+  [measured](results/reconstruction-benchmark.md#the-cross-check)).
 - **`StereoPlane`** gives segments for level image lines. It refused them also where the
   cameras are one above the other, and their depth is seen
   ([159](https://github.com/waterben/LineExtraction/pull/159)).
