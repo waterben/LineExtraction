@@ -20,6 +20,8 @@ Deliberate choices:
   extensions, which cannot load into an uninstrumented interpreter. The paths
   come from `bazel cquery --output=files` under the flags given here, so the
   copies are always the configuration this build used.
+- `bazel query` gets none of the flags. It takes no build option, so it
+  refuses a configuration that only `build` defines, such as `--config=release`.
 - The `.pth` file belongs to no distribution, so `uv sync` leaves it alone;
   only recreating the `.venv` removes it, and the next run writes it again.
 - The extensions are found by the tag `project_pybind_module` puts on each
@@ -106,7 +108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     universe = cpp_roots.universe(cpp_roots.read())
     query = f'attr(tags, "\\b{TAG}\\b", kind("py_library rule", {universe}))'
-    libraries = _bazel(args.bazel, "query", *flags, query).split()
+    libraries = _bazel(args.bazel, "query", query).split()
     labels = targets(libraries)
     if labels:
         subprocess.run([args.bazel, "build", *flags, *labels], check=True)

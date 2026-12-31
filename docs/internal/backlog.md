@@ -69,10 +69,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
 - **The rotation filter rejects fewer wrong pairs** than before it was written new,
   for example 36 % instead of 55 % at 45°
   ([report](../results/line-matching.md#rotation-filter)).
-- **The `wheel` target builds no wheel.** `python3 -m tools.ci.targets run wheel`
-  (`.agents/project.toml`) looks for `py_wheel` rules under the C++ roots alone,
-  `libs`, while every wheel is in `//python`, so it finds none. A release is not
-  affected: `tools/release/build.sh` searches `//python` too.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth
@@ -108,7 +104,3 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   `CV_8S`) it can take the declarations that follow for another header's. A copy that
   also follows the expansion location reports about 1,000 findings in the library's
   headers that the check passes. Fix the check, then document what it reports.
-- **The bindings cannot be built with `--config=release`.**
-  `BAZEL_FLAGS=--config=release` fails for `bindings-env`, since
-  `tools/bazel/python/bridge.py` passes the flags to `bazel query` too, which does
-  not know the config. The reports pass `--compilation_mode=opt` instead.
