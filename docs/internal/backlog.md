@@ -66,3 +66,12 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   photos of `setup_york_urban.sh` differ from those of
   `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with
   the latter's.
+- **Update Rerun.** The Python and C++ SDKs are far behind: 0.47.0 was
+  released on 2026-12-16. The releases in between change the API; 0.34 removed the
+  Python `rerun.recording` module, for one
+  ([migration guides](https://rerun.io/docs/reference/migration/migration-0-34)).
+  Move both SDKs together: `pyproject.toml` with `uv.lock`,
+  `tools/bazel/python/requirements.in` with its lock file, the `rerun_sdk` archive
+  and its patch in `MODULE.bazel`, `docs/LICENSES.md` and the version in
+  [the Rerun guide](../RERUN.md). CI does not build the C++ demo, so build and run
+  `//examples/other:rerun_cpp_demo` by hand.
