@@ -29,26 +29,12 @@ values before and after. Figures come from data anyone can get.
 A figure comes with the command in the repository that prints it, its "before" value
 included. These are the places where one is missing.
 
-- **The "before" of a change.** A report that compares with an older commit does not
-  build that commit: it was checked out and run by hand. A script that builds a given
-  commit in a worktree of its own and runs a benchmark on it, and the commit named in
-  each such report, would let the "before" values be repeated.
-- **What only a pull request states.** [Since the thesis](../since-the-thesis.md)
-  links pull requests for some changes. Where such a change claims a result, measure
-  it with a program in the repository on data anyone can get, and report it.
 - **[Line graph report](../results/line-graph.md).** The other choices on ETH3D were
   scored with a script that is not in the repository, the table of the matching time
   names no program, and nothing writes the point files that `--points` reads.
 - **[Detector scores](../results/detector-scores.md).** No command gives the Wireframe
   columns and tables, the variants of `LsdEL` with the preset of `LsdEL`, the former
   presets or the image properties.
-- **The `lsfm_analyzer` README.** Panning with 100,000 segments, the times of the Qt
-  application, and the times of `th_dir` and of the line graph on
-  `resources/windmill.jpg` have no program.
-- **The junction test of `libs/lsd`.** The README states figures of three more sets of
-  rendered scenes, which no program prints.
-- **The BSDS500 folder.** The reports on line matching and on the color morphological
-  gradient leave its path to the reader, though Bazel fetches the photos.
 
 ### Defects found while measuring
 
@@ -64,11 +50,10 @@ web app can become the sole actively developed Line Analyzer.
 1. **Share settings, examples, and help.** Keep the existing detector preset source.
    Give built-in tool, preprocessing, and display settings stable IDs and reuse their
    types, units, defaults, ranges, choices, and availability rules across Qt and web.
-   Keep host-specific differences explicit. Share portable Markdown topics and
-   illustrations, generate setting tables from the definitions, and keep app-specific
-   instructions where workflows differ. Verify local images in Qt, the wheel, and an
-   offline notebook. Keep shared resources independent of optional contrib and Qt
-   plotting dependencies.
+   Keep host-specific differences explicit. The help topics in `resources/help` are
+   shared; generate their setting tables from the definitions, and add illustrations,
+   verifying local images in Qt, the wheel, and an offline notebook. Keep shared
+   resources independent of optional contrib and Qt plotting dependencies.
 2. **Track effective differences and close the agreed gaps.** Generate a CI comparison
    of the controls Qt and web actually offer, including optional-feature conditions.
    Require a reason and disposition for each intentional difference, and fail on new
@@ -112,10 +97,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   and by the same code for any segment whose support region has no gradient:
   the last normalization in `lfd/FeatureDescriptorLBD.hpp` divides by the norm
   without a guard, unlike the two before it.
-- **`docs/development/notebooks.md` says other than the notebooks do.** It says that
-  Ruff formats the code cells and that a notebook never edits `sys.path`. `.ruff.toml`
-  leaves notebooks out of formatting, and nearly every notebook adds the Bazel output
-  folders to `sys.path`. Decide which should hold.
 - **Suspected defects found while documenting the headers.** Found by reading the
   code; confirm each with a test before fixing it.
   - Wrong results: `geometry/line.hpp` `world2line(point)` has no `return`;

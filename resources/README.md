@@ -14,6 +14,7 @@ resources/
 ├── synthetic_challenge.png  # More complex synthetic test image (31 GT segments)
 ├── synthetic_simple_gt.csv  # The line segments of synthetic_simple.png
 ├── synthetic_challenge_gt.csv  # Those of synthetic_challenge.png
+├── help/                    # Help texts both Line Analyzers show
 ├── presets/
 │   ├── lsd_presets.json     # Optimized detector parameter presets
 │   └── lsd_search_spaces.json  # Parameters and ranges a search tries
@@ -32,6 +33,16 @@ resources/
     ├── ETH3D/               # ETH3D multi-view stereo (setup script)
     └── Hypersim/            # Hypersim synthetic indoor scenes (setup script)
 ```
+
+## Help Texts
+
+`help/` holds what the [web](../python/lsfm_analyzer/README.md) and the
+[Qt](../apps/line_analyzer/README.md) Line Analyzer explain alike. A guide or a
+README takes a text with a line `<!-- help:include path -->`, the path starting
+at its own directory. The two apps draw Markdown with their own code, so a text
+here keeps to `##` headings, paragraphs, flat lists with one line per item,
+tables, fenced blocks, `code` and **bold**, without links, which lead elsewhere
+in each app. `//python/lsfm_analyzer:test_shared_help` holds the texts to this.
 
 ## Test Images
 

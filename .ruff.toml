@@ -93,12 +93,8 @@ known-first-party = [
 [lint.per-file-ignores]
 # A test may shadow a fixture name and may assert on a bare expression.
 "**/tests/**" = ["B011"]
-# The notebooks predate ruff reading notebooks and are not held to these
-# rules yet; the format table below leaves them out too.
-"*.ipynb" = ["E401", "E402", "E701", "E702", "E741", "F401", "F541", "F811", "F841"]
 
 [format]
-exclude = ["*.ipynb"]
 quote-style = "double"
 indent-style = "space"
 skip-magic-trailing-comma = false
