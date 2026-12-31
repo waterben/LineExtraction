@@ -314,7 +314,7 @@ class Line {
   inline point_type world2line(FT x, FT y, FT ox, FT oy) const { return world2line(x - ox, y - oy); }
 
   /// @brief Transform point from world coordinates to line coordinates.
-  inline point_type world2line(const point_type& v) const { world2line(getX(v), v[1]); }
+  inline point_type world2line(const point_type& v) const { return world2line(getX(v), getY(v)); }
 
   /// @brief Transform point from world coordinates to line coordinates with offset.
   inline point_type world2line(const point_type& v, const point_type& o) const { return world2line(v - o); }
@@ -334,7 +334,7 @@ class Line {
   inline bool isParallel(const Line& l) const { return detail::abs(nx_ * l.ny_ - ny_ * l.nx_) <= LIMITS<FT>::eps(); }
 
   /// @brief Check if lines intersect (not parallel).
-  inline bool intersection(const Line& l) const { return !isParallel(l, LIMITS<FT>::eps()); }
+  inline bool intersection(const Line& l) const { return !isParallel(l); }
 
   /// @brief Compute intersection point with another line.
   /// @param l Other line.

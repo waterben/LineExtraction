@@ -674,7 +674,7 @@ inline Vec2<FT> matxMul(const Matx33<FT>& mtx, const Point2<FT>& data) {
 template <class FT>
 inline Vec3<FT> matxMulDir(const Matx44<FT>& mtx, const Vec3<FT>& data) {
   Vec4<FT> tmp = mtx * Vec4<FT>(data[0], data[1], data[2], 0);
-  return Vec3<FT>(tmp[0], tmp[1]);
+  return Vec3<FT>(tmp[0], tmp[1], tmp[2]);
 }
 
 /// @brief Multiply 4x4 matrix with 3D direction point (w=0).
@@ -685,7 +685,7 @@ inline Vec3<FT> matxMulDir(const Matx44<FT>& mtx, const Vec3<FT>& data) {
 template <class FT>
 inline Vec3<FT> matxMulDir(const Matx44<FT>& mtx, const Point3<FT>& data) {
   Vec4<FT> tmp = mtx * Vec4<FT>(data.x, data.y, data.z, 0);
-  return Vec3<FT>(tmp[0], tmp[1]);
+  return Vec3<FT>(tmp[0], tmp[1], tmp[2]);
 }
 
 /// @brief Multiply 3x3 matrix with 2D direction vector (w=0).

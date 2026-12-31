@@ -153,7 +153,7 @@ class Camera : public Pose<FT> {
          const Vec3<FT>& trans,
          const Vec3<FT>& rot = Vec3<FT>(FT(0), FT(0), FT(0)),
          const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)))
-      : Pose<FT>(trans, rot), imageSize_(imageSize) {
+      : Pose<FT>(trans, rot), focal_(), offset_(), imageSize_(imageSize) {
     decomposeCameraMatrix(cam, focal_, offset_);
     initSize();
   }
@@ -169,7 +169,7 @@ class Camera : public Pose<FT> {
          const Vec3<FT>& trans,
          const Matx33<FT>& rot,
          const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)))
-      : Pose<FT>(trans, rot), imageSize_(imageSize) {
+      : Pose<FT>(trans, rot), focal_(), offset_(), imageSize_(imageSize) {
     decomposeCameraMatrix(cam, focal_, offset_);
     initSize();
   }
@@ -180,7 +180,8 @@ class Camera : public Pose<FT> {
   /// @param proj 3x4 projection matrix.
   /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
   /// @note The image size cannot be read from proj. The default assumes a principal point at the image center.
-  Camera(const Matx34<FT>& proj, const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0))) : imageSize_(imageSize) {
+  Camera(const Matx34<FT>& proj, const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)))
+      : focal_(), offset_(), imageSize_(imageSize) {
     decomposeProjectionMatrix(proj, focal_, offset_, trans_, rot_);
     initSize();
   }
@@ -322,12 +323,13 @@ class Camera : public Pose<FT> {
 
   /// @brief Convert focal length to field of view.
   ///
-  /// Computes 2 * atan(offset / (2 * focal)), the inverse of fov2Focal(FT, FT). Unlike the vector overload, it
-  /// therefore expects the full image dimension, not the principal point coordinate.
+  /// Computes 2 * atan(size / (2 * focal)), the inverse of fov2Focal(FT, FT). Unlike the vector overload, it takes
+  /// the full image dimension, not the principal point coordinate; for a centered principal point, which is half the
+  /// dimension, both give the same angle.
   /// @param focal Focal length (pixels).
-  /// @param offset Image dimension (width or height) in pixels.
+  /// @param size Image dimension (width or height) in pixels.
   /// @return Field of view (radians).
-  static inline FT focal2Fov(FT focal, FT offset) { return 2 * detail::atan(offset / (2 * focal)); }
+  static inline FT focal2Fov(FT focal, FT size) { return 2 * detail::atan(size / (2 * focal)); }
 
   /// @brief Convert focal vector to field of view vector.
   ///
@@ -777,8 +779,11 @@ class CameraHom : public Camera<FT> {
         ret.push_back(projectH(v));
     });*/
     ret.resize(vh.size());
-    projectHRowMap(Eigen::Map<const Eigen::Matrix<FT, Eigen::Dynamic, 4>>(vh[0][0], vh.size(), 4),
-                   Eigen::Map<Eigen::Matrix<FT, Eigen::Dynamic, 3>>(ret[0][0], ret.size(), 3));
+    if (vh.empty()) return;
+    // The points follow each other in memory, so each one is a column of the mapped matrix.
+    const auto size = static_cast<Eigen::Index>(vh.size());
+    projectHColMap(Eigen::Map<const Eigen::Matrix<FT, 4, Eigen::Dynamic>>(vh[0].data(), 4, size),
+                   Eigen::Map<Eigen::Matrix<FT, 3, Eigen::Dynamic>>(ret[0].data(), 3, size));
   }
 
   /// @brief Project 3D points (row matrix) to normalized 2D.
@@ -992,7 +997,9 @@ class CameraPluecker : public CameraHom<FT> {
                  const Vec3<FT>& trans,
                  const Matx33<FT>& rot,
                  const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)))
-      : CameraHom<FT>(cam, trans, rot, imageSize), rotMt_(rot.t()), camMCOF_(Camera<FT>::composeCameraMatrixCOF(cam)) {}
+      : CameraHom<FT>(cam, trans, rot, imageSize),
+        rotMt_(rot.transpose()),
+        camMCOF_(Camera<FT>::composeCameraMatrixCOF(cam)) {}
 
   /// @brief Construct from projection matrix.
   /// @param proj 3x4 projection matrix.
@@ -1184,7 +1191,7 @@ class CameraPluecker : public CameraHom<FT> {
                                        const Vec3<FT>& trans,
                                        const Matx33<FT>& rot,
                                        const Vec4<FT>& cayley) {
-    return projectCayleyCOF(Camera<FT>::composeCameraMatrixCOF(cam), trans, rot, cayley);
+    return projectCayleyCof(Camera<FT>::composeCameraMatrixCOF(cam), trans, rot, cayley);
   }
 
   /// @brief Project Cayley line using camera cofactor matrix.

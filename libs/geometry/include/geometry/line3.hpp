@@ -557,10 +557,11 @@ class LineSegment3 : public Line3<FT> {
   /// @param dir Direction vector.
   /// @param beg Point to project as start.
   /// @param end Point to project as end.
-  LineSegment3(const Vec3<FT>& p, const Vec3<FT>& dir, const Vec3<FT>& beg, const Vec3<FT>& end) : Line3<FT>(p, dir) {
-    beg_ = normalDistance(beg);
-    end_ = normalDistance(end);
-    if (beg > end) swapDir();
+  LineSegment3(const Vec3<FT>& p, const Vec3<FT>& dir, const Vec3<FT>& beg, const Vec3<FT>& end)
+      : Line3<FT>(p, dir), beg_(0), end_(0) {
+    beg_ = this->normalDistance(beg);
+    end_ = this->normalDistance(end);
+    if (beg_ > end_) swapDir();
   }
 
   /// @brief Construct from line and distances.
@@ -575,10 +576,10 @@ class LineSegment3 : public Line3<FT> {
   /// @param l Base line.
   /// @param beg Point to project as start.
   /// @param end Point to project as end.
-  LineSegment3(const Line3<FT>& l, const Vec3<FT>& beg, const Vec3<FT>& end) : Line3<FT>(l) {
-    beg_ = normalDistance(beg);
-    end_ = normalDistance(end);
-    if (beg > end) swapDir();
+  LineSegment3(const Line3<FT>& l, const Vec3<FT>& beg, const Vec3<FT>& end) : Line3<FT>(l), beg_(0), end_(0) {
+    beg_ = this->normalDistance(beg);
+    end_ = this->normalDistance(end);
+    if (beg_ > end_) swapDir();
   }
 
   /// @brief Convert to segment with different floating-point type.

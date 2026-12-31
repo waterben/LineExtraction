@@ -164,3 +164,26 @@ TEST(LineSegmentTest, OverlapCheck) {
   SegF c(P(11.f, 0.f), P(20.f, 0.f));
   EXPECT_FALSE(a.checkOverlap(c));
 }
+
+TEST(LineTest, WorldToLineTakesAPoint) {
+  const lsfm::Line<float> line(0.6f, 0.8f, 4.0f, 6.0f);
+  const lsfm::Vec2<float> point(3.0f, -2.0f);
+
+  const auto from_point = line.world2line(point);
+  const auto from_coordinates = line.world2line(point.x(), point.y());
+
+  EXPECT_FLOAT_EQ(from_point.x(), from_coordinates.x());
+  EXPECT_FLOAT_EQ(from_point.y(), from_coordinates.y());
+  const auto back = line.line2world(from_point);
+  EXPECT_NEAR(back.x(), point.x(), 1e-5f);
+  EXPECT_NEAR(back.y(), point.y(), 1e-5f);
+}
+
+TEST(LineTest, IntersectionTestSaysWhetherLinesMeet) {
+  const lsfm::Line<float> horizontal(0.0f, 1.0f, 2.0f);
+  const lsfm::Line<float> parallel(0.0f, 1.0f, 5.0f);
+  const lsfm::Line<float> vertical(1.0f, 0.0f, 3.0f);
+
+  EXPECT_TRUE(horizontal.intersection(vertical));
+  EXPECT_FALSE(horizontal.intersection(parallel));
+}
