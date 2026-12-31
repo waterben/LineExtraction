@@ -15,6 +15,10 @@
 #pragma GCC diagnostic ignored "-Weffc++"
 #pragma GCC diagnostic ignored "-Wconversion"
 
+// GCC reports a variable of Eigen's transpose as maybe uninitialized in sanitizer builds, where it is not.
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 #include <geometry/camera.hpp>
 #include <geometry/cameracv.hpp>
 #include <geometry/line.hpp>
