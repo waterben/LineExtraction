@@ -1,7 +1,7 @@
 ---
 question: How well are the lines of a rectified pair matched, and how accurate are the 3D lines made of the matches?
 answer: The stereo matcher gets 91 % of its matches right and finds 77 % of the findable lines, with a median depth error of 0.60 %. The defaults were chosen on the same scenes.
-measured: 2026-12-29
+measured: 2026-12-31
 machine: 4 cores, built with -c opt
 data: The 15 training scenes of the Middlebury Stereo Evaluation v3 at quarter size
 program: evaluation/python/tools/stereo_lines_report.py
@@ -40,8 +40,8 @@ Detector `LsdCC`:
 
 | Matcher | Matches | Correct | Found | 3D lines | Depth error, median | Within 2 % | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `lbd` | 394 | 84 % | 69 % | 292 | 0.63 % | 78 % | 0.10 |
-| `pairwise` | 331 | 89 % | 61 % | 245 | 0.59 % | 82 % | 0.08 |
+| `lbd` | 395 | 85 % | 69 % | 294 | 0.62 % | 79 % | 0.10 |
+| `pairwise` | 332 | 89 % | 61 % | 245 | 0.59 % | 82 % | 0.08 |
 | `graph` | 490 | 82 % | 83 % | 372 | 0.67 % | 75 % | 0.08 |
 | `stereo` | 412 | 91 % | 77 % | 320 | 0.60 % | 80 % | 0.06 |
 
@@ -49,8 +49,8 @@ Detector `LsdEL`:
 
 | Matcher | Matches | Correct | Found | 3D lines | Depth error, median | Within 2 % | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `lbd` | 430 | 81 % | 66 % | 322 | 0.73 % | 75 % | 0.11 |
-| `pairwise` | 347 | 88 % | 58 % | 262 | 0.66 % | 80 % | 0.09 |
+| `lbd` | 432 | 81 % | 66 % | 325 | 0.73 % | 75 % | 0.11 |
+| `pairwise` | 348 | 88 % | 58 % | 262 | 0.67 % | 80 % | 0.09 |
 | `graph` | 554 | 76 % | 79 % | 425 | 0.83 % | 69 % | 0.10 |
 | `stereo` | 445 | 87 % | 73 % | 356 | 0.71 % | 76 % | 0.07 |
 
@@ -69,9 +69,9 @@ of `lbd` is on by default:
 
 | Matcher and value | Correct | Found |
 | --- | ---: | ---: |
-| `lbd`, `ratio` 1 | 82 % | 70 % |
-| `lbd`, `ratio` 0.95 (default) | 84 % | 69 % |
-| `lbd`, `ratio` 0.85 | 89 % | 65 % |
+| `lbd`, `ratio` 1 | 82 % | 71 % |
+| `lbd`, `ratio` 0.95 (default) | 85 % | 69 % |
+| `lbd`, `ratio` 0.85 | 90 % | 66 % |
 | `lbd`, without `rotation` | 84 % | 65 % |
 | `stereo`, `max_distance` 0.6 (default) | 91 % | 77 % |
 | `stereo`, `max_distance` 0.4 | 94 % | 73 % |
@@ -126,8 +126,17 @@ candidate. `--table helper` measures both rows:
 
 | Ratio test | Matches | Correct | 3D lines |
 | --- | ---: | ---: | ---: |
-| off, as before | 239 | 76 % | 186 |
+| off | 239 | 76 % | 186 |
 | 0.75 (default) | 195 | 85 % | 158 |
+
+It also keeps a match only if the two lines are each other's best candidate now
+([cross check](reconstruction-benchmark.md#the-cross-check)), which `--table helper`
+measures with the present rotation filter:
+
+| Ratio test | Matches | Correct | 3D lines |
+| --- | ---: | ---: | ---: |
+| off | 187 | 92 % | 161 |
+| 0.75 (default) | 170 | 94 % | 147 |
 
 ## In the browser
 

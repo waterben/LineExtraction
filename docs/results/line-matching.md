@@ -1,7 +1,7 @@
 ---
 question: How many line matches between two views are right, and what did the rewrites of the matchers change?
-answer: The pairwise matcher is now 4 to 8 times as fast as before the rewrites and finds lines again in rotated views, where it found 7 % to 13 % at 45° and 90°. The rewritten rotation filter rejects fewer wrong pairs than the old one.
-measured: 2026-12-30
+answer: The pairwise matcher is now 4 to 8 times as fast as before the rewrites and finds lines again in rotated views, where it found 7 % to 13 % at 45° and 90°. The rotation filter now rejects 69 % to 83 % of the wrong pairs, more in every case than the filter before the rewrite.
+measured: 2026-12-31
 machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt, one thread
 data: BSDS500 validation set (100 photos) with changed copies, the 15 training pairs of Middlebury at quarter size, and the 102 York Urban photos for the larger movements
 program: evaluation/changes/src/line_matching_eval.cpp
@@ -25,7 +25,7 @@ The versions:
 | A | `f710dba5`, before [104](https://github.com/waterben/LineExtraction/pull/104) | fixes of the stereo and motion matchers |
 | B | `3f72cd01`, after 104 | [117](https://github.com/waterben/LineExtraction/pull/117), the pairwise matcher and the rotation filter written new |
 | C | `58c48383`, after 117 | [127](https://github.com/waterben/LineExtraction/pull/127), the pairwise matcher again |
-| now | December 2026 | |
+| now | December 2026, the rotation filter as of 2026-12-31 | |
 
 ## Results
 
@@ -92,17 +92,30 @@ each with noise of 5 gray values, matched with the true movement:
 Share of the right pairs it keeps / of the wrong pairs it rejects, and the images on
 which it took a wrong rotation:
 
-| Case | before 117 | now |
-|---|---:|---:|
-| shift 4 px | 0.999 / 0.783 / 0 | 0.999 / 0.783 / 0 |
-| shift 40 px | 0.999 / 0.778 / 0 | 0.999 / 0.738 / 0 |
-| rotated 3° | 0.997 / 0.754 / 0 | 0.994 / 0.680 / 1 |
-| rotated 10° | 0.996 / 0.782 / 0 | 0.964 / 0.698 / 2 |
-| rotated 45° | 0.986 / 0.546 / 1 | 0.989 / 0.359 / 1 |
-| rotated 90° | 0.978 / 0.738 / 2 | 0.998 / 0.568 / 0 |
-| scaled by 0.8 | 0.991 / 0.737 / 0 | 0.978 / 0.521 / 2 |
-| tilted | 0.995 / 0.774 / 0 | 0.995 / 0.635 / 0 |
-| stereo pairs (15) | 0.982 / 0.824 / 0 | 0.982 / 0.824 / 0 |
+| Case | before 117 | after 117 | now |
+|---|---:|---:|---:|
+| shift 4 px | 0.999 / 0.783 / 0 | 0.999 / 0.783 / 0 | 0.999 / 0.825 / 0 |
+| shift 40 px | 0.999 / 0.778 / 0 | 0.999 / 0.738 / 0 | 0.999 / 0.815 / 0 |
+| rotated 3° | 0.997 / 0.754 / 0 | 0.994 / 0.680 / 1 | 0.997 / 0.788 / 0 |
+| rotated 10° | 0.996 / 0.782 / 0 | 0.964 / 0.698 / 2 | 0.989 / 0.791 / 1 |
+| rotated 45° | 0.986 / 0.546 / 1 | 0.989 / 0.359 / 1 | 0.995 / 0.695 / 0 |
+| rotated 90° | 0.978 / 0.738 / 2 | 0.998 / 0.568 / 0 | 0.984 / 0.766 / 1 |
+| scaled by 0.8 | 0.991 / 0.737 / 0 | 0.978 / 0.521 / 2 | 0.983 / 0.743 / 1 |
+| tilted | 0.995 / 0.774 / 0 | 0.995 / 0.635 / 0 | 0.994 / 0.780 / 0 |
+| stereo pairs (15) | 0.982 / 0.824 / 0 | 0.982 / 0.824 / 0 | 0.982 / 0.834 / 0 |
+
+The filter after 117 did not use the rotation where a clearly different one fitted
+nearly as well, as with the right angles of buildings, and then only compared the
+lengths. It now keeps every rotation that fits nearly as well, whether it is close to
+the best one or not, and rejects the pairs that fit none of them. It also allows 15°
+around a rotation instead of 22.5°, and takes a rotation as fitting nearly as well
+from a ratio of the histogram distances of 0.85 instead of 0.9. Those two values were chosen on the 102 York Urban photos, not on the photos
+of this table:
+
+| York Urban, mean over the nine cases | Right pairs kept | Wrong pairs rejected | Wrong rotations |
+|---|---:|---:|---:|
+| after 117 | 0.979 | 0.642 | 3 |
+| now | 0.980 | 0.756 | 2 |
 
 ## Reading
 
@@ -110,8 +123,8 @@ which it took a wrong rotation:
   the lines of a view turned by 10° and 7 % at 90°.
 - The matcher of 127 finds more lines than the one of 117 with a little less precision,
   at a third of the time.
-- The new rotation filter rejects fewer wrong pairs than the old one in most cases.
-  It is used in `reconstruct_lines_stereo` and in front of a brute-force matcher.
+- The rotation filter rejects more wrong pairs than before 117 in every case, and keeps
+  about as many right ones. It is used in `reconstruct_lines_stereo` and in front of a brute-force matcher.
 
 ## How to reproduce
 
@@ -142,6 +155,18 @@ For B, and with `f710dba5` for A:
     --overlay evaluation/changes \
     --overlay evaluation/changes/old/line_matching.BUILD:evaluation/changes/BUILD.bazel \
     3f72cd01 //evaluation/changes:line_matching_eval -- --middlebury $data --disparity $data
+```
+
+The York Urban values of the rotation filter come from the same program with the
+photos of `./tools/scripts/setup_york_urban_lines.sh`, "after 117" at commit
+`c35ba982`:
+
+```bash
+data=$PWD/resources/datasets/MDB/MiddEval3-Q
+york="--photos $PWD/resources/datasets/YorkUrban/images"
+bazel run -c opt //evaluation/changes:line_matching_eval -- --middlebury $data --disparity $data $york
+./tools/scripts/benchmark_at_commit.sh --no-overlay c35ba982 \
+    //evaluation/changes:line_matching_eval -- --middlebury $data --disparity $data $york
 ```
 
 The larger movements of the motion matcher come from two views cut out of each York

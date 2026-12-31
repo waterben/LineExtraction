@@ -413,11 +413,12 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
         addedSeeds_.push_back(nidxn);
 #endif
       } else {
-        v = vn;
-        nidx = nidxn;
 #ifndef NO_ADDED_SEEDS
+        // before v takes the value of the chosen side: the other side is kept if it beats the pixel straight ahead
         if (vp > v) addedSeeds_.push_back(nidxp);
 #endif
+        v = vn;
+        nidx = nidxn;
       }
     } else if (vp > v) {
       v = vp;

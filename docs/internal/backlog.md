@@ -5,15 +5,6 @@ executes it and is ticked off (removed) in that same change.
 
 ## Detectors
 
-- **Edge drawing forgets a second strong neighbor.** When `EsdDrawing` and
-  the edge linking and pattern detectors turn to one side of an edge, they mean to keep the pixel on the
-  other side as a new start if it is stronger than the one straight ahead
-  (`vp > v` in `edge/edge_drawing.hpp`, `edge/edge_linking.hpp` and
-  `edge/edge_pattern.hpp`). The comparison comes after the value it needs is
-  overwritten, so it is never true for one of the two sides. A fix changes the
-  lines of `LsdEL` and `LsdEP`: measure them against the ground truth and
-  search their presets again.
-
 ## Documentation and results
 
 What the library does beyond the thesis is to stand in this repository, with what
@@ -63,12 +54,10 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
 ## Other
 
 - **Wrong matches in `reconstruct_lines_stereo`.** The stereo filter allows any
-  positive disparity, so wrong matches are triangulated. About a fifth of the kept
-  lines are more than 5 % off in depth
-  ([report](../results/reconstruction-benchmark.md)).
-- **The rotation filter rejects fewer wrong pairs** than before it was written new,
-  for example 36 % instead of 55 % at 45°
-  ([report](../results/line-matching.md#rotation-filter)).
+  positive disparity, and 15 % of the kept lines are still more than 5 % off in depth
+  ([report](../results/reconstruction-benchmark.md#the-cross-check)). In a trial on the
+  same scenes, asking the disparity of a match to agree with that of its neighbors gave
+  90 % right lines instead of 85 %, and lost about 200 of 3,500 right ones.
 - **The `wheel` target builds no wheel.** `python3 -m tools.ci.targets run wheel`
   (`.agents/project.toml`) looks for `py_wheel` rules under the C++ roots alone,
   `libs`, while every wheel is in `//python`, so it finds none. A release is not
@@ -81,10 +70,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   photos of `setup_york_urban.sh` differ from those of
   `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with
   the latter's.
-- **LBD gives non-finite descriptor values** for a segment shorter than one pixel,
-  and by the same code for any segment whose support region has no gradient:
-  the last normalization in `lfd/FeatureDescriptorLBD.hpp` divides by the norm
-  without a guard, unlike the two before it.
 - **The bindings cannot be built with `--config=release`.**
   `BAZEL_FLAGS=--config=release` fails for `bindings-env`, since
   `tools/bazel/python/bridge.py` passes the flags to `bazel query` too, which does

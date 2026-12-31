@@ -26,7 +26,8 @@ lie to each other in both images.
 - **Brute force** (`FmBruteForce`) takes the nearest descriptors. A filter can cut the
   candidates first. A query without a candidate is missing from `best()`.
 - **Rotation filter** (`GlobalRotationFilter`) estimates the rotation between the images
-  from the directions and lengths of all lines, and rejects pairs that do not fit it.
+  from the directions and lengths of all lines, and rejects pairs that do not fit it. Where
+  several rotations fit about as well, a pair has to fit one of them.
 - **Pairwise matcher** (`PairwiseLineMatcher`) builds a graph of the candidates, connects
   those whose lines lie alike in both images, and takes the largest consistent group
   from the principal eigenvector.
