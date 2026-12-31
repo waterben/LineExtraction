@@ -5,6 +5,7 @@ code:
 thesis: changed
 reports:
   - detector-scores
+  - detector-fixes
   - thesis-runtime
 ---
 # Line detectors

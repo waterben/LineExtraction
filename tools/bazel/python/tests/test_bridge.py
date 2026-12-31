@@ -111,9 +111,10 @@ def test_writes_the_pth_into_site_packages(tmp_path: Path) -> None:
     site_packages = tmp_path / ".venv" / "lib" / "python3.12" / "site-packages"
     site_packages.mkdir(parents=True)
     dest = tmp_path / "build" / "bindings"
-    pth = bridge.write_pth(tmp_path / ".venv", dest)
+    packages = tmp_path / "python"
+    pth = bridge.write_pth(tmp_path / ".venv", dest, packages)
     assert pth == site_packages / bridge.PTH
-    assert pth.read_text() == f"{dest.resolve()}\n"
+    assert pth.read_text() == f"{dest.resolve()}\n{packages.resolve()}\n"
 
 
 def test_runs_the_bazel_it_is_given_and_shows_its_errors(
@@ -180,7 +181,7 @@ def test_the_venv_imports_copies_not_the_build(repo_root: Path) -> None:
     _bindings_env(repo_root)
     dest = (repo_root / "build" / "bindings").resolve()
     (pth,) = (repo_root / ".venv" / "lib").glob(f"python3*/site-packages/{bridge.PTH}")
-    assert pth.read_text() == f"{dest}\n"
+    assert pth.read_text() == f"{dest}\n{(repo_root / 'python').resolve()}\n"
     for name in ("le_geometry.so", "le_geometry.pyi"):
         copy = dest / name
         assert copy.is_file()
@@ -236,3 +237,17 @@ def test_mypy_rejects_a_wrong_argument_type(repo_root: Path, tmp_path: Path) -> 
     )
     assert "[arg-type]" in result.stdout, result.stdout
     assert "import-not-found" not in result.stdout
+
+
+def test_the_venv_imports_the_python_packages(repo_root: Path) -> None:
+    # A notebook kernel has no pytest `pythonpath`: it finds `python/` through
+    # the bridge, so no notebook has to edit `sys.path`.
+    _bindings_env(repo_root)
+    result = subprocess.run(
+        [str(repo_root / ".venv" / "bin" / "python"), "-I", "-c", "import lsfm"],
+        cwd=repo_root / "docs",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

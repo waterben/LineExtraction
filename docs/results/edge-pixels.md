@@ -45,4 +45,9 @@ bazel run -c opt //evaluation/changes:edge_count_eval -- $PWD/resources/office.p
 ```
 
 The values before are those of the same program built at the commit before the pull
-request.
+request, `71cfe294`:
+
+```bash
+./tools/scripts/benchmark_at_commit.sh 71cfe294 \
+    //evaluation/changes:edge_count_eval -- $PWD/resources/office.png
+```

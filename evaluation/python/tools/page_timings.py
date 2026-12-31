@@ -14,7 +14,8 @@ Usage, from the repository's root::
 ``--only`` picks parts: ``detect`` (the Detect button), ``click`` (a line of the
 table to its profile and its surface), ``actions`` (a changed parameter,
 "Optimize position" and an evaluation, on the full page and in the example web
-app), ``tools`` (the largest results a tool can show) and ``pair`` (two pictures:
+app), ``tools`` (the largest results a tool can show, and panning with the most
+marks) and ``pair`` (two pictures:
 load, match, 3D lines; needs ``--scenes``, the folder that
 ``tools/scripts/setup_mdb_dataset.sh --resolution Q`` fills).
 
@@ -396,6 +397,52 @@ class _Marks(Tool):
         return [Marks(segments=segments)]
 
 
+#: Records when each frame is drawn, and when the marks are drawn anew.
+_RECORD = """marks => {
+  const seen = window.lsfmFrames = { frames: [], marks, run: true };
+  const frame = () => {
+    seen.frames.push([performance.now(), marks.style.transform === ""]);
+    if (seen.run) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}"""
+
+#: Pointer moves of one drag.
+_MOVES = 60
+
+
+def measure_pan(page: Page) -> tuple[float, float]:
+    """Drag the image with the marks that are shown, and let the view rest.
+
+    :param page: A page that shows the marks of a tool.
+    :return: The median milliseconds of a frame while dragging, and those of the
+        frame that draws the marks anew once the view rests.
+    """
+    box = _part(page, "tool-marks").bounding_box()
+    assert box is not None
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.evaluate(_RECORD, _handle(_part(page, "tool-marks")))
+    for step in range(_MOVES):
+        page.mouse.move(x + 2 * (step % 30), y + step % 30)
+    dragged = page.evaluate("() => window.lsfmFrames.frames.length")
+    page.mouse.up()
+    # the marks are moved while the view changes, and drawn anew after its rest
+    page.wait_for_function("() => window.lsfmFrames.marks.style.transform === ''")
+    page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => "
+        "requestAnimationFrame(done)))"
+    )
+    frames = page.evaluate(
+        "() => { window.lsfmFrames.run = false; return window.lsfmFrames.frames; }"
+    )
+    steps = [later[0] - earlier[0] for earlier, later in zip(frames, frames[1:])]
+    during = steps[: max(dragged - 1, 1)]
+    redraw = next(i for i in range(max(dragged - 1, 0), len(steps)) if frames[i + 1][1])
+    return statistics.median(during), max(steps[redraw : redraw + 2])
+
+
 #: A tool, the element that shows its result and how the README names it.
 _LARGEST = (
     (_Table, "result-table", "A table of 50,000 rows and 4 columns"),
@@ -411,6 +458,7 @@ def measure_tools(browser: Browser, repeats: int) -> None:
     for tool, _, _ in _LARGEST:
         session.add_tool(tool)
     print("\n| Result | Page |\n| --- | ---: |")
+    pans: list[tuple[float, float]] = []
     with BackgroundServer(port=0, session=session) as server:
         for tool, element, label in _LARGEST:
             times = []
@@ -433,7 +481,14 @@ def measure_tools(browser: Browser, repeats: int) -> None:
                             [_handle(box), f'[data-testid="{element}"]'],
                         )
                     )
+                    if tool is _Marks:
+                        pans.append(measure_pan(page))
             print(_row([label, _ms(times)]))
+    frame, redraw = (statistics.median(part) for part in zip(*pans))
+    print(
+        f"\nPanning with the marks: {frame:.0f} ms a frame; "
+        f"they are drawn anew in {redraw:.0f} ms once the view rests."
+    )
 
 
 def measure_pair(browser: Browser, url: str, scenes: Path, repeats: int) -> None:

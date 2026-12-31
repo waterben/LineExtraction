@@ -104,8 +104,21 @@ the same 15 scenes, per scene:
 | Before | 64 | 21 % | 22 |
 | With the line taken from the match | 239 | 76 % | 186 |
 
-The helper is fixed, and a test covers it. The first row is this measurement at the
-commit before the fix.
+The helper is fixed, and a test covers it. The first row is `--table helper` against
+the library at the commit before the fix, `24264d30`, with the parts the report needs
+from this checkout:
+
+```bash
+./tools/scripts/benchmark_at_commit.sh \
+    --overlay evaluation/python \
+    --overlay python/lsfm_analyzer \
+    --overlay python/lsfm/data.py \
+    --overlay resources/BUILD.bazel \
+    --overlay resources/synthetic_simple_gt.csv \
+    --overlay resources/synthetic_challenge_gt.csv \
+    24264d30 //evaluation/python:stereo_lines_report -- \
+    --data $PWD/resources/datasets/MDB/MiddEval3-Q --table helper
+```
 
 The helper also took a `ratio_threshold` it did not apply. It applies it now, with its
 default of 0.75, which drops matches that hardly differ from the second best

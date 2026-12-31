@@ -4,45 +4,13 @@ Edge gradient profile visualization for detected line segments.
 
 [← Back to Line Analyzer](../../README.md)
 
-## Overview
+<!-- help:include ../../../../resources/help/line-profile.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [line-profile.md](../../../../resources/help/line-profile.md).
+<!-- help:end-ignore -->
 
-Visualizes the gradient profile perpendicular to a selected line segment. This is the primary tool for understanding how edge strength varies across a detected line.
-
-## How It Works
-
-The analyzer samples the gradient magnitude along a cross-section perpendicular to the line at each pixel position along its length, then averages them into a single profile curve.
-
-```
-  Image with a vertical edge:
-
-        dark │ bright
-             |
-        ░░░░░│▓▓▓▓▓
-        ░░░░░│▓▓▓▓▓
-        ░░░░░│▓▓▓▓▓    ← detected line segment (vertical)
-        ░░░░░│▓▓▓▓▓
-        ░░░░░│▓▓▓▓▓
-
-  Perpendicular profile (horizontal cross-section):
-
-  gradient
-  magnitude
-      │        ╱╲
-      │       ╱  ╲         ← sharp peak = true edge
-      │      ╱    ╲
-      │     ╱      ╲
-      │────╱────────╲────
-      └──────────────────→  distance from line center
-         -range  0  +range
-```
-
-A **strong, narrow peak** at 0 confirms a well-localized edge. A **flat or noisy** profile suggests a false positive or weak edge.
-
-## Visual Elements
-
-- **Blue curve:** Mean gradient response across all positions along the line
-- **Shaded band:** ±1 standard deviation of the gradient response
-- **Red curve:** Smoothed profile for comparison
+The mean is the blue curve. The profile reads the chosen data source, at each
+pixel position along the line.
 
 ## Controls
 
