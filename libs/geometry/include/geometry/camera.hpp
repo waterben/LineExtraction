@@ -750,7 +750,7 @@ class CameraHom : public Camera<FT> {
   /// The maps view memory the caller owns, in column-major order, and res must already have the right size.
   /// @param points Points as rows (Nx4).
   /// @param res Results as rows (Nx3).
-  inline void projectHRowMap(const Eigen::Map<const Eigen::Matrix<FT, Eigen::Dynamic, 4>> points,
+  inline void projectHRowMap(const Eigen::Map<const Eigen::Matrix<FT, Eigen::Dynamic, 4>>& points,
                              Eigen::Map<Eigen::Matrix<FT, Eigen::Dynamic, 3>> res) const {
     res = points * proj_.transpose();
   }
@@ -760,7 +760,7 @@ class CameraHom : public Camera<FT> {
   /// The maps view memory the caller owns, in column-major order, and res must already have the right size.
   /// @param points Points as columns (4xN).
   /// @param res Results as columns (3xN).
-  inline void projectHColMap(const Eigen::Map<const Eigen::Matrix<FT, 4, Eigen::Dynamic>> points,
+  inline void projectHColMap(const Eigen::Map<const Eigen::Matrix<FT, 4, Eigen::Dynamic>>& points,
                              Eigen::Map<Eigen::Matrix<FT, 3, Eigen::Dynamic>> res) const {
     res = proj_ * points;
   }
@@ -807,7 +807,7 @@ class CameraHom : public Camera<FT> {
   /// The maps view memory the caller owns, in column-major order, and res must already have the right size.
   /// @param points Points as rows (Nx3).
   /// @param res Results as rows (Nx2).
-  inline void projectRowMap(const Eigen::Map<const Eigen::Matrix<FT, Eigen::Dynamic, 3>> points,
+  inline void projectRowMap(const Eigen::Map<const Eigen::Matrix<FT, Eigen::Dynamic, 3>>& points,
                             Eigen::Map<Eigen::Matrix<FT, Eigen::Dynamic, 2>> res) const {
     res = (points.rowwise().homogeneous() * proj_.transpose()).rowwise().hnormalized();
   }
@@ -817,7 +817,7 @@ class CameraHom : public Camera<FT> {
   /// The maps view memory the caller owns, in column-major order, and res must already have the right size.
   /// @param points Points as columns (3xN).
   /// @param res Results as columns (2xN).
-  inline void projectColMap(const Eigen::Map<const Eigen::Matrix<FT, 3, Eigen::Dynamic>> points,
+  inline void projectColMap(const Eigen::Map<const Eigen::Matrix<FT, 3, Eigen::Dynamic>>& points,
                             Eigen::Map<Eigen::Matrix<FT, 2, Eigen::Dynamic>> res) const {
     res = (proj_ * points.colwise().homogeneous()).colwise().hnormalized();
   }
@@ -1105,7 +1105,7 @@ class CameraPluecker : public CameraHom<FT> {
   /// @param proj 3x4 projection matrix.
   /// @param l 3D line.
   /// @return 2D projected line.
-  static inline Line2<FT> projectLine(const Matx34<FT> proj, const Line3<FT>& l) {
+  static inline Line2<FT> projectLine(const Matx34<FT>& proj, const Line3<FT>& l) {
     CameraPluecker<FT> cam(proj);
     return cam.project(l);
   }
@@ -1114,7 +1114,7 @@ class CameraPluecker : public CameraHom<FT> {
   /// @param proj 3x4 projection matrix.
   /// @param ls 3D line segment.
   /// @return 2D projected line segment.
-  static inline LineSegment2<FT> projectLineSegment(const Matx34<FT> proj, const LineSegment3<FT>& ls) {
+  static inline LineSegment2<FT> projectLineSegment(const Matx34<FT>& proj, const LineSegment3<FT>& ls) {
     CameraPluecker<FT> cam(proj);
     return cam.project(ls);
   }

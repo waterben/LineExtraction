@@ -1091,7 +1091,7 @@ class NfaBinom : public ValueManager {
     int k = 0;
     size_t e = seg.end();
     for (size_t i = seg.begin(); i != e; ++i) {
-      PT p = points[i];
+      const PT& p = points[i];
       if (angleDiffD(dir, cv::fastAtan2(get<GT>(gy, p), get<GT>(gx, p))) < th) ++k;
     };
     return k;

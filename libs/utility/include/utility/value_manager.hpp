@@ -113,7 +113,7 @@ class ValueManager {
   template <class C, class F>
   void addOwned(const std::string& name, F func, const std::string& dsc = std::string()) {
     values_[name] = ValueEntry(
-        [func](ValueManager& owner, const Value& v) {
+        [func = std::move(func)](ValueManager& owner, const Value& v) {
           // fails for a copy of only a base part of C, which does not have the parameter
           C* self = dynamic_cast<C*>(&owner);
           return self ? Value(func(*self, v)) : Value(Value::NAV());
