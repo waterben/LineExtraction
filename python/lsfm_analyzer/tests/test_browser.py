@@ -6068,6 +6068,9 @@ def _pair_page(
         ),
     )
     page.goto(f"{serving.url}pair#token={serving.token}")
+    # The matchers widen their list, which moves what stands after it in the
+    # toolbar: a click while they arrive can miss its button.
+    expect(_part(page, "matcher").locator("option")).not_to_have_count(0)
     if load:
         for side, pixels in (("left", _pixels()), ("right", _moved())):
             _part(page, f"drop-{side}").set_input_files(
