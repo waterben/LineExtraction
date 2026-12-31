@@ -228,13 +228,10 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
 
   /// @brief Initialize option manager entries.
   void init() {
-    this->add("grad_kernel_spacing",
-              std::bind(&QuadratureSF<IT, FT, P>::valueKernelSpacing, this, std::placeholders::_1),
+    this->add("grad_kernel_spacing", &QuadratureSF<IT, FT, P>::valueKernelSpacing,
               "Spacing for a single step for Quadrature-Operators.");
-    this->add("grad_scale", std::bind(&QuadratureSF<IT, FT, P>::valueScale, this, std::placeholders::_1),
-              "Coarsest scale for filter.");
-    this->add("grad_muls", std::bind(&QuadratureSF<IT, FT, P>::valueMuls, this, std::placeholders::_1),
-              "Multiply for coarsed scale.");
+    this->add("grad_scale", &QuadratureSF<IT, FT, P>::valueScale, "Coarsest scale for filter.");
+    this->add("grad_muls", &QuadratureSF<IT, FT, P>::valueMuls, "Multiply for coarsed scale.");
 
     // only the filter of this class: a derived class is not constructed yet
     const cv::Mat_<IT> step = response_step();

@@ -48,12 +48,11 @@ class LineTracer : public ValueManager {
   cv::Mat edgeMap_;
 
   void init() {
-    this->add("edge_min_pix", std::bind(&LineTracer<FT, LPT, PT, DM>::valueMinPix, this, std::placeholders::_1),
+    this->add("edge_min_pix", &LineTracer<FT, LPT, PT, DM>::valueMinPix,
               "Minimum line support pixels. Line LineTracer with less pixels than that are rejected.");
-    this->add("edge_max_gap", std::bind(&LineTracer<FT, LPT, PT, DM>::valueMaxGap, this, std::placeholders::_1),
+    this->add("edge_max_gap", &LineTracer<FT, LPT, PT, DM>::valueMaxGap,
               "Maximum allowed gap between points on the same line to link them.");
-    this->add("edge_Search_steps",
-              std::bind(&LineTracer<FT, LPT, PT, DM>::valueSearchSteps, this, std::placeholders::_1),
+    this->add("edge_Search_steps", &LineTracer<FT, LPT, PT, DM>::valueSearchSteps,
               "Number of left and right searching steps of a given coodinate (Range: 0-10).");
   }
 

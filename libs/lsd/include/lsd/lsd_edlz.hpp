@@ -75,18 +75,12 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
   void init() {
     edl = std::make_unique<EDLineDetector>();
 
-    this->add("grad_th", std::bind(&LsdEDLZ<FT, LPT>::valueGradientThreshold, this, std::placeholders::_1),
-              "Gradient threshold.");
-    this->add("anchor_th", std::bind(&LsdEDLZ<FT, LPT>::valueAnchorThreshold, this, std::placeholders::_1),
-              "Anchor threshold.");
-    this->add("scan_int", std::bind(&LsdEDLZ<FT, LPT>::valueScanIntervals, this, std::placeholders::_1),
-              "Scan intervals.");
-    this->add("min_len", std::bind(&LsdEDLZ<FT, LPT>::valueMinLength, this, std::placeholders::_1),
-              "Minimal line length.");
-    this->add("fit_error", std::bind(&LsdEDLZ<FT, LPT>::valueFitError, this, std::placeholders::_1),
-              "Line fit error in pixel.");
-    this->add("validate", std::bind(&LsdEDLZ<FT, LPT>::valueValidate, this, std::placeholders::_1),
-              "Validate line using nfa.");
+    this->add("grad_th", &LsdEDLZ<FT, LPT>::valueGradientThreshold, "Gradient threshold.");
+    this->add("anchor_th", &LsdEDLZ<FT, LPT>::valueAnchorThreshold, "Anchor threshold.");
+    this->add("scan_int", &LsdEDLZ<FT, LPT>::valueScanIntervals, "Scan intervals.");
+    this->add("min_len", &LsdEDLZ<FT, LPT>::valueMinLength, "Minimal line length.");
+    this->add("fit_error", &LsdEDLZ<FT, LPT>::valueFitError, "Line fit error in pixel.");
+    this->add("validate", &LsdEDLZ<FT, LPT>::valueValidate, "Validate line using nfa.");
   }
 
   // The line detector allocates memory for that many pixels. It raises values below 1 to 1.

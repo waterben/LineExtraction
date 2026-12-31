@@ -55,14 +55,12 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   FT err_dist_;
 
   void init() {
-    this->add("edge_min_pixels", std::bind(&LsdCC<FT, LPT, PT, GRAD, FIT>::valueMinPixel, this, std::placeholders::_1),
+    this->add("edge_min_pixels", &LsdCC<FT, LPT, PT, GRAD, FIT>::valueMinPixel,
               "Minimal number of support pixels for line segment.");
-    this->add("edge_max_gap", std::bind(&LsdCC<FT, LPT, PT, GRAD, FIT>::valueMaxGap, this, std::placeholders::_1),
-              "Maximum pixel number of gaps.");
-    this->add("split_error_distance",
-              std::bind(&LsdCC<FT, LPT, PT, GRAD, FIT>::valueDistance, this, std::placeholders::_1),
+    this->add("edge_max_gap", &LsdCC<FT, LPT, PT, GRAD, FIT>::valueMaxGap, "Maximum pixel number of gaps.");
+    this->add("split_error_distance", &LsdCC<FT, LPT, PT, GRAD, FIT>::valueDistance,
               "Maximum error distance before line segment is split.");
-    this->add("line_flags", std::bind(&LsdCC<FT, LPT, PT, GRAD, FIT>::valueFlags, this, std::placeholders::_1),
+    this->add("line_flags", &LsdCC<FT, LPT, PT, GRAD, FIT>::valueFlags,
               "Flags for line detector: 0 - none, 1 - complex find near, 2 - corner rule, 4 - add thick pixels");
   }
 

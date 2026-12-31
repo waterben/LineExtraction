@@ -56,13 +56,13 @@ struct QuadraticEstimate {
 
   /// @brief Estimate sub-pixel displacement using parabolic fitting.
   /// Fits a parabola to three neighboring magnitude values.
-  /// @note The quotient is computed in the type that MT arithmetic promotes to, so for an integral MT the
-  /// offset is truncated to a whole number.
   /// @param p Central pixel magnitude
   /// @param p_m Magnitude of pixel in negative direction
   /// @param p_p Magnitude of pixel in positive direction
   /// @return Sub-pixel displacement offset
-  static inline FT estimate(MT p, MT p_m, MT p_p) { return (p_p - p_m) / (4 * p - 2 * (p_p + p_m)); }
+  static inline FT estimate(MT p, MT p_m, MT p_p) {
+    return static_cast<FT>(p_p - p_m) / static_cast<FT>(4 * p - 2 * (p_p + p_m));
+  }
 };
 
 /// @brief Center-of-Gravity (CoG) sub-pixel edge localization estimator.
@@ -102,13 +102,11 @@ struct SobelEstimate {
 
   /// @brief Estimate sub-pixel displacement using Sobel-like method.
   /// Uses symmetric difference divided by central magnitude.
-  /// @note The quotient is computed in the type that MT arithmetic promotes to, so for an integral MT the
-  /// offset is truncated to a whole number.
   /// @param p Central pixel magnitude
   /// @param p_m Magnitude of pixel in negative direction
   /// @param p_p Magnitude of pixel in positive direction
   /// @return Sub-pixel displacement offset
-  static inline FT estimate(MT p, MT p_m, MT p_p) { return (p_p - p_m) / (2 * p); }
+  static inline FT estimate(MT p, MT p_m, MT p_p) { return static_cast<FT>(p_p - p_m) / static_cast<FT>(2 * p); }
 };
 
 /// @brief Sobel-based zero-crossing sub-pixel edge localization estimator.
@@ -191,8 +189,8 @@ struct SubPixelEstimator {
   /// @param mag Magnitude map
   /// @param res Output sub-pixel refined point
   static inline void estimate(const Pointf& p, const Pointf& dir, const cv::Mat& mag, Pointf& res) {
-    res = p + dir * estimate(interpolator_type::getNB(mag, p), interpolator_type::getNB(mag, p - dir),
-                             interpolator_type::getNB(mag, p + dir));
+    res = p + dir * interpolated(interpolator_type::getNB(mag, p), interpolator_type::getNB(mag, Pointf(p - dir)),
+                                 interpolator_type::getNB(mag, Pointf(p + dir)));
   }
 
 
@@ -217,8 +215,8 @@ struct SubPixelEstimator {
   /// @param mag Magnitude map
   /// @param res Output sub-pixel refined point
   static inline void estimate(const Pointf& p, const Pointf& p_m, const Pointf& p_p, const cv::Mat& mag, Pointf& res) {
-    res = p + (p_p - p) * estimate(interpolator_type::getNB(mag, p), interpolator_type::getNB(mag, p_m),
-                                   interpolator_type::getNB(mag, p_p));
+    res = p + (p_p - p) * interpolated(interpolator_type::getNB(mag, p), interpolator_type::getNB(mag, p_m),
+                                       interpolator_type::getNB(mag, p_p));
   }
 
   /// @brief Estimate sub-pixel position from pixel indices and explicit neighbors.
@@ -258,8 +256,8 @@ struct SubPixelEstimator {
   static inline void estimate(index_type p, const Pointf& dir, const cv::Mat& mag, Pointf& res) {
     Pointf pf;
     index2Point(p, pf, mag.cols);
-    res = pf + dir * estimate(mag.ptr<MT>()[p], interpolator_type::getNB(mag, pf - dir),
-                              interpolator_type::getNB(mag, pf + dir));
+    res = pf + dir * interpolated(static_cast<FT>(mag.ptr<MT>()[p]), interpolator_type::getNB(mag, Pointf(pf - dir)),
+                                  interpolator_type::getNB(mag, Pointf(pf + dir)));
   }
 
 
@@ -272,8 +270,8 @@ struct SubPixelEstimator {
     Pointf pf, dirf(std::cos(dir), std::sin(dir));
     index2Point(p, pf, mag.cols);
 
-    res = pf + dirf * estimate(mag.ptr<MT>()[p], interpolator_type::getNB(mag, pf - dirf),
-                               interpolator_type::getNB(mag, pf + dirf));
+    res = pf + dirf * interpolated(static_cast<FT>(mag.ptr<MT>()[p]), interpolator_type::getNB(mag, Pointf(pf - dirf)),
+                                   interpolator_type::getNB(mag, Pointf(pf + dirf)));
   }
 
 
@@ -285,8 +283,8 @@ struct SubPixelEstimator {
   static inline void estimate(const Pointi& p, FT dir, const cv::Mat& mag, Pointf& res) {
     Pointf pf(getX(p), getY(p)), dirf(std::cos(dir), std::sin(dir));
 
-    res = pf + dirf * estimate(get<MT>(mag, p), interpolator_type::getNB(mag, pf - dirf),
-                               interpolator_type::getNB(mag, pf + dirf));
+    res = pf + dirf * interpolated(static_cast<FT>(get<MT>(mag, p)), interpolator_type::getNB(mag, Pointf(pf - dirf)),
+                                   interpolator_type::getNB(mag, Pointf(pf + dirf)));
   }
 
 
@@ -298,8 +296,8 @@ struct SubPixelEstimator {
   static inline void estimate(const Pointf& p, FT dir, const cv::Mat& mag, Pointf& res) {
     Pointf dirf(std::cos(dir), std::sin(dir));
 
-    res = p + dirf * estimate(interpolator_type::getNB(mag, p), interpolator_type::getNB(mag, p - dirf),
-                              interpolator_type::getNB(mag, p + dirf));
+    res = p + dirf * interpolated(interpolator_type::getNB(mag, p), interpolator_type::getNB(mag, Pointf(p - dirf)),
+                                  interpolator_type::getNB(mag, Pointf(p + dirf)));
   }
 
   /// @brief Estimate sub-pixel position from index and quantized direction.
@@ -348,9 +346,19 @@ struct SubPixelEstimator {
     Pointf dirf;
     dir2Vec4(dir + 2, dirf);
 
-    res = p + dirf * estimate(interpolator_type::getNB(mag, p), interpolator_type::getNB(mag, p - dirf),
-                              interpolator_type::getNB(mag, p + dirf));
+    res = p + dirf * interpolated(interpolator_type::getNB(mag, p), interpolator_type::getNB(mag, Pointf(p - dirf)),
+                                  interpolator_type::getNB(mag, Pointf(p + dirf)));
   }
+
+  /// @brief Apply the estimator to interpolated magnitudes.
+  ///
+  /// Interpolation gives fractions, also where the magnitude map holds integers, so the values are not converted
+  /// back to MT first.
+  /// @param p Magnitude at the central position
+  /// @param p_m Magnitude in negative direction
+  /// @param p_p Magnitude in positive direction
+  /// @return Sub-pixel displacement offset
+  static inline FT interpolated(FT p, FT p_m, FT p_p) { return Estimator<FT, FT>::estimate(p, p_m, p_p); }
 
   /// @brief Apply estimator to three magnitude values.
   /// Core worker function that delegates to the underlying Estimator.

@@ -88,10 +88,7 @@ inline void addSeed(IndexVector& seeds, int idx) { seeds.push_back(static_cast<I
 /// @tparam DT Floating-point data type (float, double)
 template <class DT>
 struct EMap8 {
-  /// @brief Number of directions reported for this encoder.
-  ///
-  /// Declared as 4, although map() returns one of 8 directions.
-  static constexpr int NUM_DIR = 4;
+  static constexpr int NUM_DIR = 8;  ///< @brief Number of directions map() returns.
 
   /// @brief Map normalized gradient components to direction index.
   /// @param dmap Output direction map value (0-7)
@@ -357,7 +354,7 @@ struct PreciseNMS {
                     cv::Mat& dmap,
                     int border = 1) {
     cv::Mat magf, gxf, gyf;
-    if (cv::DataType<MT>::type == cv::DataType<DT>::type)
+    if (static_cast<int>(cv::DataType<MT>::type) == static_cast<int>(cv::DataType<DT>::type))
       magf = mag;
     else {
       mag.convertTo(magf, cv::DataType<DT>::type);
@@ -367,7 +364,7 @@ struct PreciseNMS {
       cv::sqrt(magf, magf);
     }
 
-    if (cv::DataType<GT>::type == cv::DataType<DT>::type) {
+    if (static_cast<int>(cv::DataType<GT>::type) == static_cast<int>(cv::DataType<DT>::type)) {
       cv::divide(gx, magf, gxf);
       cv::divide(gy, magf, gyf);
     } else {
@@ -1566,14 +1563,9 @@ class NonMaximaSuppression : public ValueManager {
   /// @param border Width of the border that is skipped
   NonMaximaSuppression(double low = 0.004, double high = 0.012, int border = 1)
       : dmap_(), seeds_(), th_low_(low), th_high_(high), mag_max_(0), border_(border) {
-    this->add("nms_th_low",
-              std::bind(&NonMaximaSuppression<GT, MT, DT, NMS>::valueThresholdLow, this, std::placeholders::_1),
-              "Lower threshold.");
-    this->add("nms_th_high",
-              std::bind(&NonMaximaSuppression<GT, MT, DT, NMS>::valueThresholdHigh, this, std::placeholders::_1),
-              "Upper threshold.");
-    this->add("nms_border", std::bind(&NonMaximaSuppression<GT, MT, DT, NMS>::valueBorder, this, std::placeholders::_1),
-              "Border that is skipped for NMS.");
+    this->add("nms_th_low", &NonMaximaSuppression<GT, MT, DT, NMS>::valueThresholdLow, "Lower threshold.");
+    this->add("nms_th_high", &NonMaximaSuppression<GT, MT, DT, NMS>::valueThresholdHigh, "Upper threshold.");
+    this->add("nms_border", &NonMaximaSuppression<GT, MT, DT, NMS>::valueBorder, "Border that is skipped for NMS.");
   }
 
   /// @brief Get or set the lower threshold via value interface.
@@ -1664,13 +1656,11 @@ class NonMaximaSuppression : public ValueManager {
   /// @param img Input image
   /// @param force_dir Whether to use the direction map instead of the x and y components
   /// @return Largest magnitude inside the border
-  /// @note Instantiating this overload does not compile: it passes four arguments to a process() that does not
-  /// exist.
   template <class GRAD>
   inline MT process(const cv::Mat& img, bool force_dir) {
     GRAD grad;
     grad.process(img);
-    return process(grad, th_low_, th_high_, force_dir);
+    return process(grad, force_dir);
   }
 
   /// @brief Suppress the non-maxima of a computed gradient, choosing how its direction is read.

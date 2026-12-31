@@ -217,3 +217,33 @@ TEST(EsdSimpleTest, ResultsCleared) {
   EXPECT_EQ(simple.segments().size(), 0u);
   EXPECT_NE(points1, 0u);  // First detection had results
 }
+
+// A direction map that marks border pixels must not lead the tracing across the border, where an index wraps into
+// the neighboring row or leaves the image.
+TEST(EsdSimpleTest, TracingStaysOffTheBorder) {
+  EsdSimple<int> simple(1);
+  cv::Mat dir(5, 8, CV_8SC1, cv::Scalar(0));  // every pixel is a horizontal edge
+  cv::Mat mag(5, 8, CV_32SC1, cv::Scalar(1));
+  IndexVector seeds{2 * 8 + 3};
+
+  simple.detect(dir, mag, seeds);
+
+  ASSERT_EQ(simple.segments().size(), 1u);
+  EXPECT_EQ(simple.points().size(), 6u);
+  for (const auto idx : simple.points()) {
+    EXPECT_EQ(idx / 8, 2u);
+    EXPECT_GE(idx % 8, 1u);
+    EXPECT_LE(idx % 8, 6u);
+  }
+}
+
+TEST(EsdSimpleTest, IgnoresSeedsOnTheBorder) {
+  EsdSimple<int> simple(1);
+  cv::Mat dir(5, 8, CV_8SC1, cv::Scalar(0));
+  cv::Mat mag(5, 8, CV_32SC1, cv::Scalar(1));
+  IndexVector seeds{0, 7, 4 * 8 + 3};
+
+  simple.detect(dir, mag, seeds);
+
+  EXPECT_TRUE(simple.points().empty());
+}

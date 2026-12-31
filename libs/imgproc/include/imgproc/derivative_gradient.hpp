@@ -80,7 +80,7 @@ class DerivativeGradient : public Gradient<IT, GT, MT, DT> {
         dir_(),
         mag_done_(false),
         dir_done_(false) {
-    this->addManager(derivative_);
+    this->addMember(&DerivativeGradient::derivative_);
   }
 
   /// @brief Construct with named options.
@@ -98,7 +98,7 @@ class DerivativeGradient : public Gradient<IT, GT, MT, DT> {
         dir_(),
         mag_done_(false),
         dir_done_(false) {
-    this->addManager(derivative_);
+    this->addMember(&DerivativeGradient::derivative_);
     this->value(options);
   }
 
@@ -117,7 +117,7 @@ class DerivativeGradient : public Gradient<IT, GT, MT, DT> {
         dir_(),
         mag_done_(false),
         dir_done_(false) {
-    this->addManager(derivative_);
+    this->addMember(&DerivativeGradient::derivative_);
     this->value(options);
   }
 

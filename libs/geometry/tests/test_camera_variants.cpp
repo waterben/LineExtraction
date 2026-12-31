@@ -89,3 +89,53 @@ TEST(CameraVariantsTest, ProjectLinesAgree) {
     EXPECT_NEAR(lP[i].originDist(), l2P[i].originDist(), 2e-1f);
   }
 }
+
+TEST(CameraVariantsTest, ProjectsAVectorOfHomogeneousPoints) {
+  const lsfm::CameraHom<FT> camera(Vec2<FT>(500, 600), Vec2<FT>(320, 240), Vec2<FT>(640, 480), Vec3<FT>(1, -2, 10),
+                                   Vec3<FT>(3.0f, 0.1f, -0.2f));
+  std::vector<lsfm::Vec4<FT>> points;
+  for (const auto& v : makeCube()) points.push_back(lsfm::Vec4<FT>(v.x(), v.y(), v.z(), 1));
+
+  std::vector<Vec3<FT>> projected;
+  camera.projectH(points, projected);
+
+  ASSERT_EQ(projected.size(), points.size());
+  for (size_t i = 0; i < points.size(); ++i) {
+    const Vec3<FT> single = camera.projectH(points[i]);
+    for (int k = 0; k < 3; ++k) EXPECT_NEAR(projected[i][k], single[k], 1e-2f);
+  }
+}
+
+// The constructor from camera matrix, position and Rodrigues vector must place the OpenCV camera like the others.
+TEST(CameraVariantsTest, CameraCvFromMatrixAndRodriguesVectorUsesThePosition) {
+  const lsfm::Matx33<FT> intrinsics(500, 0, 320, 0, 600, 240, 0, 0, 1);
+  const Vec3<FT> position(1, -2, 10);
+  const Vec3<FT> rotation(3.0f, 0.1f, -0.2f);
+
+  const lsfm::CameraHom<FT> reference(intrinsics, position, rotation);
+  const CamCV camera(intrinsics, position, rotation);
+  // the same intrinsics written with another scale, as a decomposition may return them
+  const lsfm::Matx33<FT> scaled(1000, 0, 640, 0, 1200, 480, 0, 0, 2);
+  const CamCV from_scaled(scaled, position, rotation);
+  const CamCV from_scaled_matrix(scaled, position, lsfm::rodrigues(rotation));
+
+  for (const auto& v : makeCube()) {
+    const Vec2<FT> expected = reference.project(v);
+    for (const CamCV* cv_camera : {&camera, &from_scaled, &from_scaled_matrix}) {
+      const Vec2<FT> actual = cv_camera->project(v);
+      EXPECT_NEAR(actual.x(), expected.x(), 1e-2f);
+      EXPECT_NEAR(actual.y(), expected.y(), 1e-2f);
+    }
+  }
+}
+
+// The scalar overload takes the image size and the vector overload the principal point, so both give the same angle
+// for a centered principal point.
+TEST(CameraVariantsTest, FieldOfViewOverloadsAgreeForACenteredPrincipalPoint) {
+  const Vec2<FT> focal(500, 600);
+  const Vec2<FT> size(640, 480);
+  const Vec2<FT> both = lsfm::Camera<FT>::focal2Fov(focal, Vec2<FT>(320, 240));
+
+  EXPECT_FLOAT_EQ(both.x(), lsfm::Camera<FT>::focal2Fov(focal.x(), size.x()));
+  EXPECT_FLOAT_EQ(both.y(), lsfm::Camera<FT>::focal2Fov(focal.y(), size.y()));
+}

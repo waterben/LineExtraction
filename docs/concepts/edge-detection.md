@@ -10,6 +10,7 @@ thesis: changed
 reports:
   - edge-pixels
   - finite-math
+  - header-defects
   - thesis-runtime
   - thesis-tables
 not_measured: No scores of the edge pixels against marked edges.
