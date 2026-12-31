@@ -285,6 +285,14 @@ class EsdBasePattern : public EsdBase<MT, PT> {
   EsdBasePattern() {}
 };
 
+/// @cond
+// Declared ahead of the Vec2 overloads, which forward to them.
+template <class T>
+inline void dir2Vec4(char dir, cv::Point_<T>& res);
+template <class T>
+inline void dir2Vec8(char dir, cv::Point_<T>& res);
+/// @endcond
+
 /// @brief Convert a 4-direction index to a 2D direction vector (Vec2 overload).
 /// @tparam T Coordinate type
 /// @param dir Direction index (0-3)

@@ -81,8 +81,8 @@ class EsdSimple : public EsdBase<MT, index_type> {
 
   /// @brief Detect edge segments from edge pixels and direction map.
   /// Traces connected edges starting from seed points, building segments of linked edgels.
-  /// @param dir Direction map (CV_8S, continuous), negative where there is no edge pixel. The border pixels
-  /// must be negative, as this detector does not check for the image border
+  /// @param dir Direction map (CV_8S, continuous), negative where there is no edge pixel. The border pixels are
+  /// not traced
   /// @param mag Magnitude map with elements of type MT
   /// @param seeds Vector of edgel indices (indices into flattened image) to start tracing from
   void detect(const cv::Mat& dir, const cv::Mat& mag, const IndexVector& seeds) {
@@ -91,6 +91,13 @@ class EsdSimple : public EsdBase<MT, index_type> {
     segments_.clear();
     segments_.reserve(seeds.size() / 2);
     dir_ = dir.clone();
+    // The tracing reads the neighbors of a pixel without a range check, so no pixel on the border is an edge pixel.
+    if (!dir_.empty()) {
+      dir_.row(0).setTo(-1);
+      dir_.row(dir_.rows - 1).setTo(-1);
+      dir_.col(0).setTo(-1);
+      dir_.col(dir_.cols - 1).setTo(-1);
+    }
     pdir_ = dir_.ptr<char>();
     pmag_ = mag.ptr<MT>();
 

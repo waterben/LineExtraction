@@ -1371,13 +1371,11 @@ class ZeroCrossing : public ValueManager {
   ///
   /// @tparam LAPLACE Laplacian filter, default constructed
   /// @param img Input image
-  /// @note Instantiating this overload does not compile: it passes the filter and two thresholds to a process() that
-  /// does not exist.
   template <class LAPLACE>
   inline void process(const cv::Mat& img) {
     LAPLACE laplace;
     laplace.process(img);
-    process(laplace, th_low_, th_high_);
+    process(laplace);
   }
 
   /// @brief Find the zero crossings of a computed Laplacian without gradient information.

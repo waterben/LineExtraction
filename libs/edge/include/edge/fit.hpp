@@ -698,9 +698,8 @@ class FitLine : public ValueManager {
                     typename std::vector<index_type>::const_iterator end,
                     Line<float_type, LPT>& l,
                     const cv::Mat& data) const {
-    std::vector<point_type> tmp;
-    tmp.resize(std::distance(beg, end));
-    index2Point(beg, end, tmp.data(), data.cols);
+    std::vector<point_type> tmp(static_cast<size_t>(std::distance(beg, end)));
+    IndexConvert<point_type>::toPoint(beg, end, tmp.begin(), data.cols);
     fit_.fit(&tmp.front(), &tmp.back() + 1, l, data);
   }
 
@@ -846,7 +845,7 @@ class MEstimatorFit {
   void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) const {
     cv::Vec<float, 4> res;
     std::vector<cv::Point> tmp;
-    tmp.reserve(end - beg);
+    tmp.reserve(static_cast<size_t>(end - beg));
     for (const PT* i = beg; i != end; ++i) tmp.push_back(cv::Point(getX(*i), getY(*i)));
     cv::fitLine(cv::Mat(tmp), res, dist, param, reps, aeps);
     nx = -res[1];
@@ -880,7 +879,7 @@ class MEstimatorFit {
   void fit(const PT* beg, const PT* end, Line<FT, LPT>& l) const {
     cv::Vec<float, 4> res;
     std::vector<cv::Point> tmp;
-    tmp.reserve(end - beg);
+    tmp.reserve(static_cast<size_t>(end - beg));
     for (const PT* i = beg; i != end; ++i) tmp.push_back(cv::Point(getX(*i), getY(*i)));
     cv::fitLine(cv::Mat(tmp), res, dist, param, reps, aeps);
     l = Line<FT, LPT>(-res[1], res[0], res[2], res[3]);
