@@ -1,6 +1,6 @@
 ---
 question: How many line matches between two views are right, and what did the rewrites of the matchers change?
-answer: The pairwise matcher is now 4 to 8 times as fast as before the rewrites and finds lines again in rotated views, where it found 7 % to 13 % at 45° and 90°. The rotation filter now rejects 71 % to 83 % of the wrong pairs, more in every case than the filter before the rewrite.
+answer: The pairwise matcher is now 4 to 8 times as fast as before the rewrites and finds lines again in rotated views, where it found 7 % to 13 % at 45° and 90°. The rotation filter now rejects 69 % to 83 % of the wrong pairs, more in every case than the filter before the rewrite.
 measured: 2026-12-31
 machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt, one thread
 data: BSDS500 validation set (100 photos) with changed copies, the 15 training pairs of Middlebury at quarter size, and the 102 York Urban photos for the larger movements
@@ -95,27 +95,27 @@ which it took a wrong rotation:
 | Case | before 117 | after 117 | now |
 |---|---:|---:|---:|
 | shift 4 px | 0.999 / 0.783 / 0 | 0.999 / 0.783 / 0 | 0.999 / 0.825 / 0 |
-| shift 40 px | 0.999 / 0.778 / 0 | 0.999 / 0.738 / 0 | 0.999 / 0.816 / 0 |
-| rotated 3° | 0.997 / 0.754 / 0 | 0.994 / 0.680 / 1 | 0.994 / 0.785 / 1 |
-| rotated 10° | 0.996 / 0.782 / 0 | 0.964 / 0.698 / 2 | 0.989 / 0.788 / 1 |
-| rotated 45° | 0.986 / 0.546 / 1 | 0.989 / 0.359 / 1 | 0.994 / 0.709 / 0 |
-| rotated 90° | 0.978 / 0.738 / 2 | 0.998 / 0.568 / 0 | 0.979 / 0.770 / 2 |
-| scaled by 0.8 | 0.991 / 0.737 / 0 | 0.978 / 0.521 / 2 | 0.983 / 0.748 / 1 |
-| tilted | 0.995 / 0.774 / 0 | 0.995 / 0.635 / 0 | 0.994 / 0.781 / 0 |
+| shift 40 px | 0.999 / 0.778 / 0 | 0.999 / 0.738 / 0 | 0.999 / 0.815 / 0 |
+| rotated 3° | 0.997 / 0.754 / 0 | 0.994 / 0.680 / 1 | 0.997 / 0.783 / 0 |
+| rotated 10° | 0.996 / 0.782 / 0 | 0.964 / 0.698 / 2 | 0.989 / 0.785 / 1 |
+| rotated 45° | 0.986 / 0.546 / 1 | 0.989 / 0.359 / 1 | 0.995 / 0.690 / 0 |
+| rotated 90° | 0.978 / 0.738 / 2 | 0.998 / 0.568 / 0 | 0.984 / 0.765 / 1 |
+| scaled by 0.8 | 0.991 / 0.737 / 0 | 0.978 / 0.521 / 2 | 0.983 / 0.743 / 1 |
+| tilted | 0.995 / 0.774 / 0 | 0.995 / 0.635 / 0 | 0.994 / 0.780 / 0 |
 | stereo pairs (15) | 0.982 / 0.824 / 0 | 0.982 / 0.824 / 0 | 0.982 / 0.834 / 0 |
 
 The filter after 117 did not use the rotation where a clearly different one fitted
 nearly as well, as with the right angles of buildings, and then only compared the
-lengths. It now keeps each such rotation as possible and rejects the pairs that fit
-none of them. It also allows 15° around a rotation instead of 22.5°, and calls a
-rotation clearly different from a ratio of the histogram distances of 0.85 instead of
-0.9. Those two values were chosen on the 102 York Urban photos, not on the photos
+lengths. It now keeps every rotation that fits nearly as well, whether it is close to
+the best one or not, and rejects the pairs that fit none of them. It also allows 15°
+around a rotation instead of 22.5°, and takes a rotation as fitting nearly as well
+from a ratio of the histogram distances of 0.85 instead of 0.9. Those two values were chosen on the 102 York Urban photos, not on the photos
 of this table:
 
 | York Urban, mean over the nine cases | Right pairs kept | Wrong pairs rejected | Wrong rotations |
 |---|---:|---:|---:|
 | after 117 | 0.979 | 0.642 | 3 |
-| now | 0.981 | 0.755 | 1 |
+| now | 0.981 | 0.754 | 1 |
 
 ## Reading
 

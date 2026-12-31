@@ -92,6 +92,17 @@ TYPED_TEST(GlobalRotationFilterTest, KeepsThePairsOfEveryRotationThatFits) {
   EXPECT_TRUE(this->filter.filter(0, 4));
 }
 
+// Lines in every direction fit every rotation, so none of the angles may reject a pair.
+TYPED_TEST(GlobalRotationFilterTest, LeavesNoGapBetweenRotationsThatFit) {
+  typename TestFixture::LineVector left, right;
+  for (int a = 0; a != 360; a += 10) {
+    left.push_back(this->line(a));
+    right.push_back(this->line(a));
+  }
+  this->filter.train(left, right);
+  for (int turn = 0; turn != 36; ++turn) EXPECT_FALSE(this->filter.filter(0, turn)) << turn * 10 << " degrees";
+}
+
 // The many short lines were not turned, but the long one was.
 TYPED_TEST(GlobalRotationFilterTest, IgnoresTheAnglesIfNumbersAndLengthsDisagree) {
   typename TestFixture::LineVector left(5, this->line(0, 10)), right = left;

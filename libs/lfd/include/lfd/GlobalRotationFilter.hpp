@@ -30,10 +30,10 @@ namespace lsfm {
 /// @brief Rejects line pairs that do not fit the rotation between the images.
 /// Two histograms over the line directions are built per image, one of the number of lines and
 /// one of their accumulated length. The rotation is the shift that brings both kinds of histograms
-/// closest together. The angles count only if the histograms are similar after that shift. Where
-/// clearly different rotations fit nearly as well, as it happens with the right angles of
-/// buildings, each of them is kept as possible. A pair is rejected if the angle between its lines
-/// is far from every possible rotation, or if one of its lines is much longer than the other. If
+/// closest together. The angles count only if the histograms are similar after that shift. Every
+/// rotation that fits nearly as well is kept as possible, too, be it the next bin or a quarter
+/// turn away, as it happens with the right angles of buildings. A pair is rejected if the angle
+/// between its lines is far from every possible rotation, or if one of its lines is much longer than the other. If
 /// the histograms are not similar, only the lengths count.
 /// @tparam FT Float type for computations
 /// @tparam GV Geometric vector type (e.g., std::vector<LineSegment<FT>>)
@@ -87,7 +87,6 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   static constexpr FT maxLengthDistance = static_cast<FT>(0.5);  ///< @brief For a trusted rotation.
   static constexpr FT maxAmbiguity = static_cast<FT>(0.85);      ///< @brief Of the best distance to another one's.
   static constexpr FT roundingError = static_cast<FT>(0.001);    ///< @brief Distances closer than this are equal.
-  static constexpr std::size_t minBinsApart = 5;                 ///< @brief From here on a rotation is another one.
 
   /// @brief What the filter needs of a line.
   struct Direction {
@@ -193,8 +192,8 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   }
 
   /// @brief Find the rotations with similar histograms.
-  /// The best one is possible if the histograms are similar enough after it. Then another one, at
-  /// least minBinsApart bins away, is possible too if its distance comes close to that of the best.
+  /// The best one is possible if the histograms are similar enough after it. Then every other one
+  /// is possible too whose distance comes close to that of the best.
   /// @param left Histograms of the left image.
   /// @param right Histograms of the right image.
   void estimateRotations(const Histograms& left, const Histograms& right) {
@@ -209,11 +208,8 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
     if (distance(left.count, right.count, best) >= maxCountDistance ||
         distance(left.length, right.length, best) >= maxLengthDistance)
       return;
-    rotations_.push_back(wrap(static_cast<FT>(best) * binSize));
 
-    // the bins from minBinsApart above the best one to minBinsApart below it, around the circle
-    for (std::size_t i = minBinsApart; i <= binCount - minBinsApart; ++i) {
-      const std::size_t shift = (best + i) % binCount;
+    for (std::size_t shift = 0; shift != binCount; ++shift) {
       if (distances[best] + roundingError >= maxAmbiguity * distances[shift])
         rotations_.push_back(wrap(static_cast<FT>(shift) * binSize));
     }

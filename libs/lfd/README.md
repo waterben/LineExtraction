@@ -161,8 +161,8 @@ std::vector<cv::DMatch> checked = lsfm::matchingLRcheck(img0, img1, lines0, line
   all lines, by the direction histograms of the same paper, with bins of 10
   degrees
 - Uses the rotation only if the histograms of both images are similar after it.
-  Clearly different rotations that fit nearly as well, as with the right angles of
-  buildings, are kept as possible too
+  Every other rotation that fits nearly as well, as with the right angles of
+  buildings, is kept as possible too
 - Rejects a pair whose angle is more than 15 degrees off every possible rotation
 - Rejects a pair whose lines differ in length by more than 4 times the shorter
   one, and every line without a length
