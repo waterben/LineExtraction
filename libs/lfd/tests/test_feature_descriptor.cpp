@@ -330,6 +330,29 @@ TEST_F(LbdDescriptorTest, NoNanOrInfInDescriptor) {
   }
 }
 
+/// @brief A segment shorter than one pixel has no support region, and its descriptor is all zeros.
+TEST_F(LbdDescriptorTest, SegmentShorterThanAPixelGivesZeros) {
+  FdcLBD<float, LineSegment<float>, short> fdc(gx_, gy_);
+  FdLBD<float> descriptor;
+  fdc.create(LineSegment<float>(cv::Point2f(100, 30), cv::Point2f(100.5f, 30)), descriptor);
+
+  ASSERT_EQ(descriptor.data.cols, static_cast<int>(fdc.size()));
+  EXPECT_TRUE(cv::checkRange(descriptor.data));
+  EXPECT_EQ(cv::norm(descriptor.data, cv::NORM_L2), 0.0);
+}
+
+/// @brief A support region without any gradient gives all zeros as well.
+TEST_F(LbdDescriptorTest, RegionWithoutGradientGivesZeros) {
+  const cv::Mat flat = cv::Mat::zeros(kImageSize, kImageSize, CV_16S);
+  FdcLBD<float, LineSegment<float>, short> fdc(flat, flat);
+  FdLBD<float> descriptor;
+  fdc.create(lines_.front(), descriptor);
+
+  ASSERT_EQ(descriptor.data.cols, static_cast<int>(fdc.size()));
+  EXPECT_TRUE(cv::checkRange(descriptor.data));
+  EXPECT_EQ(cv::norm(descriptor.data, cv::NORM_L2), 0.0);
+}
+
 TEST_F(LbdDescriptorTest, DescriptorIsNormalized) {
   FdcLBD<float, LineSegment<float>, short> fdc(gx_, gy_);
   std::vector<FdLBD<float>> descriptors;

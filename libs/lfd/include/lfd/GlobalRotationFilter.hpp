@@ -30,11 +30,11 @@ namespace lsfm {
 /// @brief Rejects line pairs that do not fit the rotation between the images.
 /// Two histograms over the line directions are built per image, one of the number of lines and
 /// one of their accumulated length. The rotation is the shift that brings both kinds of histograms
-/// closest together. It is trusted only if they are similar after that shift, and if no clearly
-/// different rotation fits nearly as well, as it happens with the right angles of buildings. A pair
-/// is rejected if the angle between its lines is far from a trusted
-/// rotation, or if one of its lines is much longer than the other. Without a trusted rotation
-/// only the lengths count.
+/// closest together. The angles count only if the histograms are similar after that shift. Where
+/// clearly different rotations fit nearly as well, as it happens with the right angles of
+/// buildings, each of them is kept as possible. A pair is rejected if the angle between its lines
+/// is far from every possible rotation, or if one of its lines is much longer than the other. If
+/// the histograms are not similar, only the lengths count.
 /// @tparam FT Float type for computations
 /// @tparam GV Geometric vector type (e.g., std::vector<LineSegment<FT>>)
 template <class FT, class GV>
@@ -52,13 +52,13 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   /// @brief Construct a filter without lines.
   GlobalRotationFilter() : left_(), right_() {}
 
-  /// @brief Estimate the rotation between two images and keep the lines for filtering.
+  /// @brief Estimate the possible rotations between two images and keep the lines for filtering.
   /// @param left Lines of the left image.
   /// @param right Lines of the right image.
   void train(const GV& left, const GV& right) {
     left_ = measure(left);
     right_ = measure(right);
-    trusted_ = estimateRotation(Histograms(left_), Histograms(right_));
+    estimateRotations(Histograms(left_), Histograms(right_));
   }
 
   /// @brief Check if a pair should be rejected.
@@ -71,20 +71,23 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
     const Direction& r = right_.at(static_cast<std::size_t>(rfIdx));
     const FT shorter = std::min(l.length, r.length);
     if (!(shorter > 0) || std::abs(l.length - r.length) > maxLengthDifference * shorter) return true;
-    return trusted_ && smallestTurn(r.angle - l.angle - rotation_) > maxAngleDifference;
+    if (rotations_.empty()) return false;
+    const FT turn = r.angle - l.angle;
+    return std::none_of(rotations_.begin(), rotations_.end(),
+                        [turn](FT rotation) { return smallestTurn(turn - rotation) <= maxAngleDifference; });
   }
 
  private:
   static constexpr std::size_t binCount = 36;  ///< @brief Bins of 10 degrees.
   static constexpr FT fullTurn = 2 * std::numbers::pi_v<FT>;
   static constexpr FT binSize = fullTurn / static_cast<FT>(binCount);
-  static constexpr FT maxAngleDifference = fullTurn / 16;        ///< @brief 22.5 degrees.
+  static constexpr FT maxAngleDifference = fullTurn / 24;        ///< @brief 15 degrees.
   static constexpr FT maxLengthDifference = static_cast<FT>(4);  ///< @brief Relative to the shorter line.
   static constexpr FT maxCountDistance = static_cast<FT>(0.49);  ///< @brief For a trusted rotation.
   static constexpr FT maxLengthDistance = static_cast<FT>(0.5);  ///< @brief For a trusted rotation.
-  static constexpr FT maxAmbiguity = static_cast<FT>(0.9);     ///< @brief Relative to the distance of another rotation.
-  static constexpr FT roundingError = static_cast<FT>(0.001);  ///< @brief Distances closer than this are equal.
-  static constexpr std::size_t minBinsApart = 5;               ///< @brief From here on a rotation is another one.
+  static constexpr FT maxAmbiguity = static_cast<FT>(0.85);      ///< @brief Of the best distance to another one's.
+  static constexpr FT roundingError = static_cast<FT>(0.001);    ///< @brief Distances closer than this are equal.
+  static constexpr std::size_t minBinsApart = 5;                 ///< @brief From here on a rotation is another one.
 
   /// @brief What the filter needs of a line.
   struct Direction {
@@ -133,8 +136,7 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
 
   std::vector<Direction> left_;   ///< @brief Lines of the left image.
   std::vector<Direction> right_;  ///< @brief Lines of the right image.
-  FT rotation_{0};                ///< @brief Estimated rotation from left to right in radians.
-  bool trusted_{false};           ///< @brief Whether the estimated rotation is used.
+  std::vector<FT> rotations_{};   ///< @brief Possible rotations from left to right in radians; none if unknown.
 
   /// @brief Bring an angle into the range from -pi to pi.
   /// @param angle Angle in radians.
@@ -190,28 +192,31 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
     return std::sqrt(sum);
   }
 
-  /// @brief Find the rotation with the most similar histograms.
+  /// @brief Find the rotations with similar histograms.
+  /// The best one is possible if the histograms are similar enough after it. Then another one, at
+  /// least minBinsApart bins away, is possible too if its distance comes close to that of the best.
   /// @param left Histograms of the left image.
   /// @param right Histograms of the right image.
-  /// @return True if the histograms are similar enough to trust the rotation.
-  bool estimateRotation(const Histograms& left, const Histograms& right) {
-    rotation_ = 0;
-    if (left.empty || right.empty) return false;
+  void estimateRotations(const Histograms& left, const Histograms& right) {
+    rotations_.clear();
+    if (left.empty || right.empty) return;
 
     std::array<FT, binCount> distances{};
     for (std::size_t shift = 0; shift != binCount; ++shift)
       distances[shift] = distance(left.count, right.count, shift) + distance(left.length, right.length, shift);
     const std::size_t best =
         static_cast<std::size_t>(std::min_element(distances.begin(), distances.end()) - distances.begin());
-    rotation_ = wrap(static_cast<FT>(best) * binSize);
+    if (distance(left.count, right.count, best) >= maxCountDistance ||
+        distance(left.length, right.length, best) >= maxLengthDistance)
+      return;
+    rotations_.push_back(wrap(static_cast<FT>(best) * binSize));
 
     // the bins from minBinsApart above the best one to minBinsApart below it, around the circle
-    FT other = std::numeric_limits<FT>::max();
-    for (std::size_t i = minBinsApart; i <= binCount - minBinsApart; ++i)
-      other = std::min(other, distances[(best + i) % binCount]);
-    return distances[best] + roundingError < maxAmbiguity * other &&
-           distance(left.count, right.count, best) < maxCountDistance &&
-           distance(left.length, right.length, best) < maxLengthDistance;
+    for (std::size_t i = minBinsApart; i <= binCount - minBinsApart; ++i) {
+      const std::size_t shift = (best + i) % binCount;
+      if (distances[best] + roundingError >= maxAmbiguity * distances[shift])
+        rotations_.push_back(wrap(static_cast<FT>(shift) * binSize));
+    }
   }
 };
 

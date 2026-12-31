@@ -57,10 +57,10 @@ TYPED_TEST(GlobalRotationFilterTest, KeepsThePairsThatFitTheRotation) {
   }
 }
 
-TYPED_TEST(GlobalRotationFilterTest, ToleratesAnAngleOf22Degrees) {
+TYPED_TEST(GlobalRotationFilterTest, ToleratesAnAngleOf15Degrees) {
   auto left = this->lines(0), right = this->lines(0);
   left.push_back(this->line(0));
-  for (const double a : {21, 24, -21, -24}) right.push_back(this->line(a));
+  for (const double a : {14, 16, -14, -16}) right.push_back(this->line(a));
   this->filter.train(left, right);
   EXPECT_FALSE(this->filter.filter(7, 7));
   EXPECT_TRUE(this->filter.filter(7, 8));
@@ -78,14 +78,16 @@ TYPED_TEST(GlobalRotationFilterTest, RejectsLinesOfVeryDifferentLength) {
   EXPECT_TRUE(this->filter.filter(1, 0));
 }
 
-// Four rotations bring the sides of a square together.
-TYPED_TEST(GlobalRotationFilterTest, IgnoresTheAnglesIfSeveralRotationsFit) {
+// Four rotations bring the sides of a square together, and a line between them fits none.
+TYPED_TEST(GlobalRotationFilterTest, KeepsThePairsOfEveryRotationThatFits) {
   const typename TestFixture::LineVector square{this->line(0), this->line(90), this->line(180), this->line(270)};
   typename TestFixture::LineVector right = square;
-  right.push_back(this->line(0, 400));
-  this->filter.train(square, square);
+  right.push_back(this->line(45));
+  this->filter.train(square, right);
   for (int j = 0; j != 4; ++j) EXPECT_FALSE(this->filter.filter(0, j)) << j;
+  EXPECT_TRUE(this->filter.filter(0, 4));
   // the lengths still count
+  right.back() = this->line(0, 400);
   this->filter.train(square, right);
   EXPECT_TRUE(this->filter.filter(0, 4));
 }

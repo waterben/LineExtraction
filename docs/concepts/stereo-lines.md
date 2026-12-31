@@ -57,7 +57,8 @@ The thesis describes helpers that reconstruct 3D lines from a stereo pair in
 Python. The pair with its choice of matchers, editing matches by hand, the
 least angle to the epipolar line and the export are new.
 `reconstruct_lines_stereo` named the wrong left line for most matches, which is
-fixed, and it applies its ratio test, which it only checked before. `StereoPlane` gives segments for level image lines, which it refused also
+fixed, it applies its ratio test, which it only checked before, and it keeps a match
+only if each of its lines is the other's closest candidate. `StereoPlane` gives segments for level image lines, which it refused also
 where the cameras are one above the other.
 
 ## Sources

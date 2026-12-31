@@ -343,8 +343,9 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
     // empirically to be a proper threshold.
     dstMat.setTo(CLIP_THRESHOLD, dstMat > CLIP_THRESHOLD);
 
-    // re-normalize desVec;
-    dstMat *= 1.0 / static_cast<FT>(cv::norm(dstMat, cv::NORM_L2));
+    // re-normalize desVec; a segment shorter than a pixel or a region without gradient leaves it all zeros
+    const double norm = cv::norm(dstMat, cv::NORM_L2);
+    if (norm > 0) dstMat *= 1.0 / static_cast<FT>(norm);
   }
 
  public:
