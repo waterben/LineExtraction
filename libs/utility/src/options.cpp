@@ -105,4 +105,25 @@ std::vector<std::string> Options::parse(int argc, char** argv) const {
   return positionals;
 }
 
+std::string Options::help() const {
+  std::vector<std::string> names;
+  std::size_t width = 0;
+  for (const auto& e : entries_) {
+    std::string name = e->short_name ? std::string("-") + e->short_name + ", " : std::string(4, ' ');
+    name += "--" + e->long_name;
+    if (e->expects_value()) name += " <value>";
+    width = std::max(width, name.size());
+    names.push_back(std::move(name));
+  }
+
+  std::string text;
+  for (std::size_t i = 0; i < entries_.size(); ++i) {
+    const auto& e = *entries_[i];
+    text += "  " + names[i] + std::string(width - names[i].size() + 2, ' ') + e.description;
+    if (e.has_default()) text += " (default: " + e.default_text() + ")";
+    text += '\n';
+  }
+  return text;
+}
+
 }  // namespace utility

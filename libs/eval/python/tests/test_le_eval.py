@@ -14,8 +14,11 @@ Tests cover:
 
 from __future__ import annotations
 
+import gc
 import os
+import struct
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -553,6 +556,20 @@ class TestFileDataProvider:
         assert provider.name == "temp"
 
 
+class TestFileCVProviderPaths:
+    """The file providers take a directory as str or pathlib.Path."""
+
+    @pytest.mark.parametrize(
+        "cls", ["FileCVDataProvider", "FileCVPerformanceDataProvider"]
+    )
+    def test_construction_from_path(self, cls: str) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            for path in (directory, Path(directory)):
+                provider = getattr(le_eval, cls)(path, "temp")
+                provider.parse(path, recursive=False)
+                assert provider.name == "temp"
+
+
 # ============================================================================
 # CVPerformanceTest orchestrator tests
 # ============================================================================
@@ -565,6 +582,33 @@ class TestCVPerformanceTest:
         providers: list = []
         test = le_eval.CVPerformanceTest(providers, "bench_test")
         assert test.show_mean
+
+    def test_runs_a_python_task_over_a_file_provider(self) -> None:
+        calls: list[str] = []
+
+        class CountingTask(le_eval.CVPerformanceTask):
+            def __init__(self) -> None:
+                super().__init__("count", le_eval.TASK_SQR)
+
+            def prepare_impl(self, src: np.ndarray) -> None:
+                calls.append("prepare")
+
+            def run_impl(self, name: str, src: np.ndarray) -> None:
+                calls.append("run")
+
+        with tempfile.TemporaryDirectory() as directory:
+            # An 8x8 black BMP, which needs no OpenCV in the test to write it.
+            header = struct.pack("<2sIHHI", b"BM", 246, 0, 0, 54)
+            info = struct.pack("<IiiHHIIiiII", 40, 8, 8, 1, 24, 0, 192, 0, 0, 0, 0)
+            Path(directory, "black.bmp").write_bytes(header + info + bytes(192))
+            provider = le_eval.FileDataProvider(directory, "one")
+            test = le_eval.CVPerformanceTest([provider], "bench", directory)
+            # No other reference to the task: the test has to keep it alive.
+            test.add_task(CountingTask())
+            gc.collect()
+            test.run(loops=2)
+        # One prepare and one warm-up run, then the two timed ones.
+        assert calls == ["prepare", "run", "run", "run"]
 
     def test_flags(self) -> None:
         test = le_eval.CVPerformanceTest([], "bench")

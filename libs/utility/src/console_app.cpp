@@ -21,6 +21,15 @@ void ConsoleApp::defineArgs() {
 }
 
 void ConsoleApp::parseArgs(int argc, char** argv) {
+  // Ahead of parse(), so that --help also works without the required options.
+  for (int i = 1; i < argc; ++i) {
+    const std::string arg(argv[i]);
+    if (arg == "--help" || arg == "-h") {
+      std::cout << "Usage: " << usage() << "\n\nOptions:\n" << opts_.help() << std::flush;
+      std::exit(0);
+    }
+  }
+
   try {
     auto rest = opts_.parse(argc, argv);
     (void)rest;  // unused positionals for now
@@ -29,10 +38,6 @@ void ConsoleApp::parseArgs(int argc, char** argv) {
     std::exit(1);
   }
 
-  if (help_) {
-    std::cout << "Usage: " << usage() << std::endl;
-    std::exit(0);
-  }
   if (version_flag_) {
     std::cout << name() << " version " << version() << std::endl;
     std::exit(0);

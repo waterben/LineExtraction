@@ -286,15 +286,19 @@ commands of its tables.
 
 ## Other Tools
 
+pandas and reportlab are not dependencies of the project, so `uv run --with` adds
+them for the call.
+
 ```bash
-# Chart plotting from Excel XML
-python evaluation/python/tools/chart_plot.py chart.xml --title "Results" --output plot.png
+# A bar or line chart from a Word chart XML or a CSV file, as PDF
+# (with a .csv output, the data as CSV)
+uv run --with pandas python evaluation/python/tools/chart_plot.py chart.xml plot.pdf --chart_title "Results"
 
-# CSV to PDF table conversion
-python evaluation/python/tools/csv_table.py results.csv --style scientific --output table.pdf
+# CSV to PDF table, ';' separated unless --sep says otherwise
+uv run --with pandas --with reportlab python evaluation/python/tools/csv_table.py results.csv table.pdf --style scientific
 
-# LaTeX label/ref cleanup
-python evaluation/python/tools/replace_underscore.py document.tex
+# Replace '_' with '-' in LaTeX \label and \ref; the old file stays as document.tex.bak
+uv run python evaluation/python/tools/replace_underscore.py document.tex
 ```
 
 ## Stereo Lines Report

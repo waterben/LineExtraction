@@ -55,17 +55,19 @@ Represents a 2D line in **Hesse normal form**: $\vec{n} \cdot \vec{p} = d$
 ```cpp
 #include <geometry/line.hpp>
 
-// From normal angle (rad) and distance
+// From normal angle (rad) and distance to the origin
 lsfm::Line2d line(M_PI / 4, 10.0);  // 45° at distance 10
 
-// From two points
-lsfm::Line2d line = lsfm::Line2d::twoPoint({0, 0}, {1, 1});
+// Through two points
+lsfm::Line2d through(lsfm::Vec2d(0, 0), lsfm::Vec2d(1, 1));
 
 // Properties
-double angle = line.angle();              // direction angle (rad)
-double dist  = line.distance(point);      // signed distance to point
-auto proj    = line.project(point);       // closest point on line
-bool par     = line.isParallel(other);    // parallelism test
+const lsfm::Vec2d point(3, 4);
+double angle = line.angle();             // direction angle (rad)
+double dist  = line.distance(point);     // signed distance to the point
+double along = line.project(point);      // position of the point along the line
+auto closest = line.lineDistOrigin(along);  // closest point on the line
+bool par     = line.isParallel(through);    // parallelism test
 ```
 
 ### LineSegment (finite)
@@ -93,11 +95,12 @@ auto center = seg.centerPoint();
 double len  = seg.length();
 
 // Clip to image bounds; false if no point of the segment is inside
-bool inside = seg.trim2Box(width, height);
+bool inside = seg.trim2Box(640, 480);
 
-// Error measurement against ground truth
-lsfm::Vec4d err = seg.error(gt_segment);
-// err = [start_dist, end_dist, angular_err, orthogonal_err]
+// Distance of both endpoints to a ground truth line, and their sum
+lsfm::LineSegment2d truth(lsfm::Vec2d(10, 21), lsfm::Vec2d(100, 81));
+double start_dist = 0, end_dist = 0;
+double error = seg.error(truth, start_dist, end_dist);
 ```
 
 **Common type aliases:**
@@ -161,7 +164,7 @@ plane.intersection(other_plane, isect_line);  // plane-plane → line
 #include <geometry/polygon.hpp>
 
 // From line segment intersections (convex hull of a region)
-lsfm::Polygon2d poly(segments, pivot);
+lsfm::Polygon<double> poly(segments, pivot);
 poly.draw(image, color);     // outline
 poly.fill(image, color);     // filled
 bool convex = poly.isConvex();
@@ -176,10 +179,11 @@ bool convex = poly.isConvex();
 ```cpp
 #include <geometry/pose.hpp>
 
-lsfm::Posed pose(tx, ty, tz, rx, ry, rz);
-auto R    = pose.rotM();          // 3×3 rotation matrix
-auto H    = pose.homM();          // 4×4 homogeneous matrix
-auto pose2 = pose.concat(other);  // composition
+lsfm::Posed pose(0.5, 0.0, 0.0, 0.0, 0.1, 0.0);  // translation, Rodrigues vector
+lsfm::Posed other(0.0, 0.2, 0.0, 0.0, 0.0, 0.0);
+auto R = pose.rotM();  // 3×3 rotation matrix
+auto H = pose.homM();  // 4×4 homogeneous matrix
+pose.concat(other);    // compose in place
 ```
 
 ### Camera Hierarchy
@@ -198,15 +202,15 @@ Lens distortion, calibration and PnP are not implemented yet.
 #include <geometry/camera.hpp>
 #include <geometry/cameracv.hpp>
 
-// From intrinsics
-lsfm::Camerad cam(focal_x, focal_y, cx, cy, width, height);
+// From intrinsics: focal lengths, principal point, image size
+lsfm::Camerad cam(500, 500, 320, 240, 640, 480);
 
-// From field of view
-auto cam = lsfm::Camerad::fromFov(fov_x, fov_y, width, height);
+// From the horizontal field of view (rad) and the image size
+lsfm::Camerad wide(M_PI / 2, lsfm::Vec2d(640, 480));
 
 // Projection
-auto P = cam.projM();     // 3×4 projection matrix
-double fov = cam.fov();   // field of view
+auto P   = cam.projM();  // 3×4 projection matrix
+auto fov = cam.fov();    // horizontal and vertical field of view
 ```
 
 ### Stereo Triangulation
@@ -225,14 +229,22 @@ double fov = cam.fov();   // field of view
 #include <geometry/stereo.hpp>
 #include <geometry/stereocv.hpp>
 
-// Ray-intersection (midpoint of closest approach)
+// Two cameras side by side
+lsfm::Camerad cam_left(500, 500, 320, 240, 640, 480);
+lsfm::Camerad cam_right(500, 500, 320, 240, 640, 480, 0.1, 0, 0);
+
+// Ray intersection (midpoint of closest approach)
 lsfm::Stereod stereo(cam_left, cam_right);
+lsfm::Vec2d pixel_left(330, 240), pixel_right(280, 240);
 auto point3d = stereo.triangulate(pixel_left, pixel_right);
-auto line3d  = stereo.triangulate(seg_left, seg_right);
+
+lsfm::LineSegment2d seg_left(lsfm::Vec2d(330, 140), lsfm::Vec2d(330, 340));
+lsfm::LineSegment2d seg_right(lsfm::Vec2d(280, 140), lsfm::Vec2d(280, 340));
+auto line3d = stereo.triangulate(seg_left, seg_right);
 
 // Interpretation-plane method (for non-rectified cameras)
-lsfm::StereoPlaned sp(cam_left, cam_right);
-auto line3d = sp.triangulate(seg_left, seg_right);
+lsfm::StereoPlane<double> planes(cam_left, cam_right);
+auto line3d_planes = planes.triangulate(seg_left, seg_right);
 ```
 
 `StereoPlane` cuts the two viewing planes of a line, so it works for any two
@@ -295,20 +307,21 @@ The `draw.hpp` header provides rich OpenCV-based drawing utilities:
 ```cpp
 #include <geometry/draw.hpp>
 
-// Draw labeled text
-lsfm::text(image, "Hello", position, color, scale);
+// Text at a position: text, color, font, scale
+lsfm::text(image, position, "Hello", color, cv::FONT_HERSHEY_SIMPLEX, scale);
 
-// Draw line segments with random colors
-lsfm::draw_lines_random(image, segments);
+// Line segments, each in its own color, in place
+lsfm::linesR(image, segments);
 
-// Draw line segments with IDs
-lsfm::draw_lines_with_ids(image, segments, ids, color);
+// A copy of the image with the segments and their indices
+cv::Mat labeled = lsfm::drawLines<double>(image, segments);
 
-// Draw quiver (gradient vector field)
-lsfm::draw_quiver(image, gx, gy, scale, color);
+// A copy with the gradient field as arrows
+cv::Mat arrows = lsfm::quiver<float>(image, gx, gy);  // the type of gx and gy
 
-// Draw stereo matches
-lsfm::draw_matches(image_left, image_right, matches, color);
+// Both images side by side with the matched lines; a match has queryIdx and
+// matchIdx, as lsfm::DescriptorMatch (lfd/FeatureFilter.hpp) does
+cv::Mat matched = lsfm::drawMatches<double>(image_left, lines_left, image_right, lines_right, matches);
 ```
 
 ## Line Optimization
@@ -324,8 +337,9 @@ Refines line segment positions by maximizing gradient magnitude response over or
 ```cpp
 #include <geometry/line_optimizer.hpp>
 
-lsfm::LineOptimizer optimizer;
-auto error = optimizer.optimize(gradient_magnitude, segment);
+// magnitude is the gradient magnitude, here CV_32F; returns the mean magnitude
+// on the optimized segment
+double mean = lsfm::LineOptimizer<float>::optimize_line(magnitude, segment);
 ```
 
 ## Utility Functions

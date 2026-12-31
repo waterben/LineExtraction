@@ -422,6 +422,8 @@ std::vector<double> orientation = lsfm::line_nfa_orientation(segments, gx, gy);
 ```
 
 ```python
+import le_algorithm as alg
+
 values = alg.line_nfa_contrast(lines, magnitude)  # lines: LineSegment_f64
 kept = [line for line, value in zip(lines, values) if value >= 0]
 ```
@@ -510,6 +512,7 @@ Orchestrates a parameter search by:
 
 ```cpp
 #include <algorithm/param_search.hpp>
+#include <lsd/lsd_fgioi.hpp>
 
 // 1. Define the search space
 lsfm::SearchSpace space = {
@@ -523,7 +526,7 @@ lsfm::SearchSpace space = {
 auto detect_fn = [&](const cv::Mat& src,
                      const lsfm::ParamConfig& params)
     -> std::vector<lsfm::LineSegment<double>> {
-  LsdFGioi<double> lsd;
+  lsfm::LsdFGioi<double> lsd;
   lsd.value(params);   // inject parameters via ValueManager
   lsd.detect(src);
   return lsd.lineSegments();
@@ -634,7 +637,7 @@ auto mean_magnitudes = optimizer.optimize_all(gradient_magnitude, segments);
 
 // Or produce a refined copy
 std::vector<lsfm::LineSegment<double>> refined;
-auto mean_magnitudes = optimizer.optimize_copy(gradient_magnitude, segments, refined);
+auto refined_magnitudes = optimizer.optimize_copy(gradient_magnitude, segments, refined);
 ```
 
 #### Quality Surface
@@ -784,19 +787,20 @@ that translates the 4 human-readable sliders to a `ParamConfig` vector:
 
 ```cpp
 #include <algorithm/detector_profile.hpp>
+#include <lsd/lsd_cc.hpp>
 
 // Option 1: Manual slider values
 lsfm::DetectorProfile profile(/*detail=*/70, /*gap_tolerance=*/30,
                                /*min_length=*/50, /*precision=*/80);
 
 // Option 2: Image-adaptive (analyze + suggest + translate)
-auto profile = lsfm::DetectorProfile::from_image(image);
+auto adaptive = lsfm::DetectorProfile::from_image(image);
 
 // Generate concrete parameters for a specific detector
 auto params = profile.to_params(lsfm::DetectorId::LSD_CC);
 
 // Apply directly to a detector instance
-LsdCC<double> detector;
+lsfm::LsdCC<double> detector;
 profile.apply(detector, lsfm::DetectorId::LSD_CC);
 detector.detect(image);
 
@@ -815,6 +819,11 @@ auto names = lsfm::DetectorProfile::supported_detectors();
 The typical image-adaptive workflow is:
 
 ```cpp
+#include <algorithm/detector_profile.hpp>
+#include <algorithm/image_analyzer.hpp>
+#include <lsd/lsd_edlz.hpp>
+#include <lsd/lsd_fgioi.hpp>
+
 // 1. Analyze the image
 auto props = lsfm::ImageAnalyzer::analyze(image);
 
@@ -828,11 +837,11 @@ auto profile = lsfm::DetectorProfile::from_hints(hints);
 profile.set_detail(80);  // user wants more detail
 
 // 5. Apply to any number of detectors
-LsdFGioi<double> fgioi;
+lsfm::LsdFGioi<double> fgioi;
 profile.apply(fgioi, lsfm::DetectorId::LSD_FGIOI);
 fgioi.detect(image);
 
-LsdEDLZ<double> edlz;
+lsfm::LsdEDLZ<double> edlz;
 profile.apply(edlz, lsfm::DetectorId::LSD_EDLZ);
 edlz.detect(image);
 ```

@@ -82,8 +82,8 @@ parameter tuning.
 Use `NonMaximaSuppression` directly when you already have gradient data:
 
 ```python
-nms = le_edge.NonMaximaSuppression(th_low=20.0, th_high=50.0)
-nms.process(gx, gy, mag, low_threshold=20.0, high_threshold=50.0)
+nms = le_edge.NonMaximaSuppression(low=20.0, high=50.0)
+nms.process(gx, gy, mag, low=20.0, high=50.0)
 
 dmap  = nms.direction_map()   # int8 direction labels
 seeds = nms.seeds()           # strong-edge seed indices

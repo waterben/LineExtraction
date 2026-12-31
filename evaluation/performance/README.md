@@ -33,7 +33,7 @@ bazel build --config=release //evaluation/performance:eval_performance
 # Run all benchmarks
 bazel run --config=release //evaluation/performance:eval_performance
 
-# Run with options (e.g., 50 repetitions, high priority, no show)
+# Run with options: 50 repetitions, high priority, no standard deviation (-h lists all)
 bazel run --config=release //evaluation/performance:eval_performance -- -r 50 -hp -ns
 ```
 

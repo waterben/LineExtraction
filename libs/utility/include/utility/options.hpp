@@ -13,11 +13,11 @@
 ///  - Boolean switches: --flag or -f set true
 ///  - Required and default values for string options
 ///  - Remaining (positional) arguments are returned from parse
+///  - A listing of the registered options for --help
 ///
 /// Limitations:
 ///  - No multi-token options, no repeated options aggregation
 ///  - No typed parsing beyond std::string and bool
-///  - No automatic help generation (but descriptions are stored)
 
 #pragma once
 
@@ -67,6 +67,11 @@ class Options {
   /// @throws options_error on invalid syntax, unknown options, or missing required values.
   std::vector<std::string> parse(int argc, char** argv) const;
 
+  /// @brief List the registered options for a help message.
+  /// @return One line per option in the order of registration: the short and long name,
+  /// "<value>" for a string option, the description and the default value, if any.
+  std::string help() const;
+
  private:
   struct EntryBase {
     std::string long_name{};
@@ -86,6 +91,9 @@ class Options {
     virtual void set_switch() const = 0;
     virtual bool is_required() const = 0;
     virtual bool has_default() const = 0;
+    /// @brief The default value as --help shows it.
+    /// @return The value as text, empty where an option has none.
+    virtual std::string default_text() const { return std::string(); }
     virtual void apply_default() const = 0;
     virtual bool expects_value() const = 0;
     bool was_set() const { return seen; }
@@ -109,6 +117,9 @@ class Options {
     void set_switch() const override { throw options_error("Option --" + long_name + " expects a value"); }
     bool is_required() const override { return required; }
     bool has_default() const override { return has_def; }
+    /// @brief The default string of the option.
+    /// @return The string, empty where the option has no default.
+    std::string default_text() const override { return def_value; }
     void apply_default() const override {
       if (has_def) target = def_value;
     }
