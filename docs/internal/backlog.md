@@ -27,9 +27,9 @@ values before and after. Figures come from data anyone can get.
 ### Defects found while measuring
 
 - **Color edges add less than in the thesis.** The information gain of color over
-  gray edges is 0.3 to 2.1 points lower. Neither gradient as it was in the thesis release
-  gives the thesis' values, so it takes the build or the images the thesis used to tell
-  why ([measured](../results/thesis-tables.md)).
+  gray edges is 0.3 to 2.1 points lower. The code of the thesis release and of the first
+  commit, from 2019, does not give the thesis' values, so it takes the images the thesis
+  used, or older code, to tell why ([measured](../results/thesis-tables.md)).
 ## Line Analyzer migration
 
 After the web Line Analyzer release, adapt both apps during the transition so the
