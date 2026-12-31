@@ -31,15 +31,26 @@ lsfm::Value v4("hello");     // STRING
 class MyAlgorithm : public lsfm::ValueManager {
 public:
     MyAlgorithm() {
-        add("threshold", [this](const lsfm::Value& v) {
-            if (v.type()) threshold_ = v.getDouble();
-            return threshold_;
-        }, "Detection threshold");
+        add("threshold", &MyAlgorithm::valueThreshold, "Detection threshold");
     }
+
+    lsfm::Value valueThreshold(const lsfm::Value& v = lsfm::Value::NAV()) {
+        if (v.type()) threshold_ = v.getDouble();
+        return threshold_;
+    }
+
 private:
     double threshold_ = 0.5;
 };
 ```
+
+A parameter registered with a member function, or with `addOwned()` for a
+function that is handed the object, belongs to the object: a copy, a moved and
+an assigned object set and read their own. `addMember(&MyAlgorithm::filter_)`
+does the same for the parameters of a member that is a `ValueManager`. A functor
+passed to `add()` is copied as it is, so one that captures `this` stays with the
+object that registered it, and `addManager()` keeps acting on the manager it was
+given.
 
 ### Options Parser
 

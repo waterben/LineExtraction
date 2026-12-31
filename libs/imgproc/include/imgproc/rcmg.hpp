@@ -124,15 +124,10 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
         dir_(),
         dir_done_(false),
         core_() {
-    this->add("grad_mask_size",
-              std::bind(&RCMGradient<IT, channels, GT, MT, DT, DO>::maskSize, this, std::placeholders::_1),
-              "Window size for differences.");
-    this->add("grad_rejection",
-              std::bind(&RCMGradient<IT, channels, GT, MT, DT, DO>::rejection, this, std::placeholders::_1),
+    this->add("grad_mask_size", &RCMGradient<IT, channels, GT, MT, DT, DO>::maskSize, "Window size for differences.");
+    this->add("grad_rejection", &RCMGradient<IT, channels, GT, MT, DT, DO>::rejection,
               "Vector rejection for noise compensation.");
-    this->add("grad_color_norm",
-              std::bind(&RCMGradient<IT, channels, GT, MT, DT, DO>::colorNorm, this, std::placeholders::_1),
-              "Norm type: L1 or L2.");
+    this->add("grad_color_norm", &RCMGradient<IT, channels, GT, MT, DT, DO>::colorNorm, "Norm type: L1 or L2.");
   }
 
   /// @brief Get or set the window (mask) size.
@@ -340,13 +335,10 @@ class RCMGradient<IT, 1, GT, MT, DT, DO> : public Gradient<IT, GT, MT, DT> {
         dir_(),
         dir_done_(false),
         core_() {
-    this->add("grad_mask_size", std::bind(&RCMGradient<IT, 1, GT, MT, DT, DO>::maskSize, this, std::placeholders::_1),
-              "Window size for differences.");
-    this->add("grad_rejection", std::bind(&RCMGradient<IT, 1, GT, MT, DT, DO>::rejection, this, std::placeholders::_1),
+    this->add("grad_mask_size", &RCMGradient<IT, 1, GT, MT, DT, DO>::maskSize, "Window size for differences.");
+    this->add("grad_rejection", &RCMGradient<IT, 1, GT, MT, DT, DO>::rejection,
               "Vector rejection for noise compensation.");
-    this->add("grad_norm_type",
-              std::bind(&RCMGradient<IT, 1, GT, MT, DT, DO>::normTypeOption, this, std::placeholders::_1),
-              "Norm type: L1 or L2.");
+    this->add("grad_norm_type", &RCMGradient<IT, 1, GT, MT, DT, DO>::normTypeOption, "Norm type: L1 or L2.");
   }
 
   /// @brief Get or set the window (mask) size.

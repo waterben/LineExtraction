@@ -356,7 +356,7 @@ class StereoCV {
 
     size = vp3.size();
     for (size_t i = 0; i != size; i += 2) {
-      ret.push_back(LineSegment<FT>(vp3[i], vp3[i + 1]));
+      ret.push_back(LineSegment3<FT>(vp3[i], vp3[i + 1]));
     }
   }
 

@@ -100,3 +100,14 @@ cc_binary(
         "@opencv//:imgcodecs",
     ],
 )
+
+cc_binary(
+    name = "header_defects_eval",
+    srcs = ["src/header_defects_eval.cpp"],
+    copts = LE_COPTS_COMPAT,
+    deps = [
+        "//libs/edge:lib_edge",
+        "//libs/imgproc:lib_imgproc",
+        "@opencv",
+    ],
+)

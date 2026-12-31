@@ -475,7 +475,9 @@ void bind_camera(py::module_& m, const std::string& suffix) {
           "Convert field of view (radians) to focal length.")
       .def_static(
           "focal_to_fov", [](FT focal, FT offset) { return CamT::focal2Fov(focal, offset); }, py::arg("focal"),
-          py::arg("offset"), "Convert focal length to field of view (radians).")
+          py::arg("offset"),
+          "Convert focal length to field of view (radians). offset is the full image width or height, not the "
+          "principal point.")
 
       .def("__repr__", [](const CamT& c) {
         std::ostringstream os;

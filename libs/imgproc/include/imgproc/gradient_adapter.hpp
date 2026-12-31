@@ -59,7 +59,7 @@ class GradientOdd : public GradientI<typename QUAD::img_type,
   GradientOdd(img_type int_lower = std::numeric_limits<img_type>::lowest(),
               img_type int_upper = std::numeric_limits<img_type>::max())
       : quad_({}, int_lower, int_upper) {
-    this->addManager(quad_);
+    this->addMember(&GradientOdd::quad_);
   }
 
   /// @brief Construct with named options.
@@ -70,7 +70,7 @@ class GradientOdd : public GradientI<typename QUAD::img_type,
               img_type int_lower = std::numeric_limits<img_type>::lowest(),
               img_type int_upper = std::numeric_limits<img_type>::max())
       : quad_(options, int_lower, int_upper) {
-    this->addManager(quad_);
+    this->addMember(&GradientOdd::quad_);
   }
 
   /// @brief Construct with initializer list options.
@@ -81,7 +81,7 @@ class GradientOdd : public GradientI<typename QUAD::img_type,
               img_type int_lower = std::numeric_limits<img_type>::lowest(),
               img_type int_upper = std::numeric_limits<img_type>::max())
       : quad_(options, int_lower, int_upper) {
-    this->addManager(quad_);
+    this->addMember(&GradientOdd::quad_);
   }
 
   /// @brief Get gradient magnitude from odd filter response.

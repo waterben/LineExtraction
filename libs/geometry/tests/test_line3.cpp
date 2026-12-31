@@ -142,3 +142,19 @@ TEST(Line3Test, CayleyOfALineThroughTheOriginKeepsItsDirection) {
   EXPECT_NEAR(back.direction().y(), 0.8, 1e-12);
   EXPECT_NEAR(back.direction().z(), 0.0, 1e-12);
 }
+
+// The end points given to these constructors are projected onto the line, in either order.
+TEST(LineSegment3Test, FromALineAndPointsBesideIt) {
+  const Line3f line(Vec3f(1.f, 0.f, 0.f), Vec3f(1.f, 0.f, 0.f));
+  const Seg3f forward(line, Vec3f(3.f, 5.f, 0.f), Vec3f(7.f, -5.f, 0.f));
+  const Seg3f backward(line, Vec3f(7.f, -5.f, 0.f), Vec3f(3.f, 5.f, 0.f));
+  const Seg3f from_direction(Vec3f(1.f, 0.f, 0.f), Vec3f(2.f, 0.f, 0.f), Vec3f(3.f, 5.f, 0.f), Vec3f(7.f, -5.f, 0.f));
+
+  EXPECT_NEAR(forward.length(), 4.f, 1e-5f);
+  EXPECT_NEAR(forward.startPoint().x(), 3.f, 1e-5f);
+  EXPECT_NEAR(forward.endPoint().x(), 7.f, 1e-5f);
+  EXPECT_NEAR(backward.startPoint().x(), 7.f, 1e-5f);
+  EXPECT_NEAR(backward.endPoint().x(), 3.f, 1e-5f);
+  EXPECT_NEAR(from_direction.startPoint().x(), 3.f, 1e-5f);
+  EXPECT_NEAR(from_direction.endPoint().x(), 7.f, 1e-5f);
+}
