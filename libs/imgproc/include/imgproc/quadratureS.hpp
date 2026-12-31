@@ -65,7 +65,7 @@ class QuadratureS : public Quadrature<IT, GT, FT, FT, FT> {
            (m * s) / (2 * static_cast<FT>(CV_PI) * std::sqrt(b * b * b));
   }
 
-  /// Function pointer type for kernel generation.
+  /// @brief Function pointer type for kernel generation.
   typedef FT (*KernelType)(FT x, FT y, FT s, FT m);
 
   /// @brief Create a 2D filter kernel from a kernel function.
@@ -86,36 +86,36 @@ class QuadratureS : public Quadrature<IT, GT, FT, FT, FT> {
   }
 
  protected:
-  cv::Point anchor;  ///< Filter anchor point.
+  cv::Point anchor;  ///< @brief Filter anchor point.
 
-  cv::Mat kox_;  ///< Odd X kernel.
-  cv::Mat koy_;  ///< Odd Y kernel.
-  cv::Mat ke_;   ///< Even kernel.
-  cv::Mat img_;  ///< Cached input image.
+  cv::Mat kox_;  ///< @brief Odd X kernel.
+  cv::Mat koy_;  ///< @brief Odd Y kernel.
+  cv::Mat ke_;   ///< @brief Even kernel.
+  cv::Mat img_;  ///< @brief Cached input image.
 
-  mutable cv::Mat o_;       ///< Cached odd magnitude.
-  mutable cv::Mat phase_;   ///< Cached phase image.
-  mutable cv::Mat dir_;     ///< Cached direction image.
-  mutable cv::Mat ox_;      ///< Cached odd X response.
-  mutable cv::Mat oy_;      ///< Cached odd Y response.
-  mutable cv::Mat e_;       ///< Cached even response.
-  mutable cv::Mat energy_;  ///< Cached energy image.
+  mutable cv::Mat o_;       ///< @brief Cached odd magnitude.
+  mutable cv::Mat phase_;   ///< @brief Cached phase image.
+  mutable cv::Mat dir_;     ///< @brief Cached direction image.
+  mutable cv::Mat ox_;      ///< @brief Cached odd X response.
+  mutable cv::Mat oy_;      ///< @brief Cached odd Y response.
+  mutable cv::Mat e_;       ///< @brief Cached even response.
+  mutable cv::Mat energy_;  ///< @brief Cached energy image.
 
-  Range<GT> evenRange_;    ///< Range of even filter values.
-  Range<FT> energyRange_;  ///< Range of energy values.
-  DerivativeMax<GT> gm_;   ///< Derivative max response info.
+  Range<GT> evenRange_;    ///< @brief Range of even filter values.
+  Range<FT> energyRange_;  ///< @brief Range of energy values.
+  DerivativeMax<GT> gm_;   ///< @brief Derivative max response info.
 
-  int ksize_;    ///< Kernel size.
-  FT kspacing_;  ///< Kernel spacing.
-  FT kscale_;    ///< Kernel scale factor.
-  FT scale_;     ///< Filter scale.
-  FT muls_;      ///< Scale multiplier.
+  int ksize_;    ///< @brief Kernel size.
+  FT kspacing_;  ///< @brief Kernel spacing.
+  FT kscale_;    ///< @brief Kernel scale factor.
+  FT scale_;     ///< @brief Filter scale.
+  FT muls_;      ///< @brief Scale multiplier.
 
-  mutable bool odd_done_;     ///< Flag: odd magnitude computed.
-  mutable bool energy_done_;  ///< Flag: energy computed.
-  mutable bool dir_done_;     ///< Flag: direction computed.
-  mutable bool phase_done_;   ///< Flag: phase computed.
-  mutable bool even_done_;    ///< Flag: even computed.
+  mutable bool odd_done_;     ///< @brief Flag: odd magnitude computed.
+  mutable bool energy_done_;  ///< @brief Flag: energy computed.
+  mutable bool dir_done_;     ///< @brief Flag: direction computed.
+  mutable bool phase_done_;   ///< @brief Flag: phase computed.
+  mutable bool even_done_;    ///< @brief Flag: even computed.
 
   /// @brief Compute maximum filter response ranges.
   ///
@@ -183,19 +183,31 @@ class QuadratureS : public Quadrature<IT, GT, FT, FT, FT> {
   }
 
  public:
-  typedef IT img_type;     ///< Input image element type.
-  typedef GT grad_type;    ///< Gradient element type.
-  typedef FT mag_type;     ///< Magnitude element type.
-  typedef FT energy_type;  ///< Energy element type.
-  typedef FT dir_type;     ///< Direction element type.
-  typedef FT phase_type;   ///< Phase element type.
+  /// @brief Input image element type.
+  typedef IT img_type;
+  /// @brief Gradient element type.
+  typedef GT grad_type;
+  /// @brief Magnitude element type.
+  typedef FT mag_type;
+  /// @brief Energy element type.
+  typedef FT energy_type;
+  /// @brief Direction element type.
+  typedef FT dir_type;
+  /// @brief Phase element type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range type.
-  typedef Range<GT> GradientRange;   ///< Gradient value range type.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range type.
-  typedef Range<FT> EnergyRange;     ///< Energy value range type.
-  typedef Range<FT> DirectionRange;  ///< Direction value range type.
-  typedef Range<FT> PhaseRange;      ///< Phase value range type.
+  /// @brief Intensity value range type.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range type.
+  typedef Range<GT> GradientRange;
+  /// @brief Magnitude value range type.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range type.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range type.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range type.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct a spherical quadrature filter.
   /// @param scale Filter scale (default: 1).

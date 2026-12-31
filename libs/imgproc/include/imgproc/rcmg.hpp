@@ -72,28 +72,35 @@ template <class IT = uchar,
           class DT = float,
           class DO = Direction<GT, DT>>
 class RCMGradient : public Gradient<IT, GT, MT, DT> {
-  int mask_;  ///< Window size (e.g., 3 for 3x3).
-  int s_;     ///< Number of vector pairs to reject.
-  int norm_;  ///< Norm type (cv::NORM_L1, cv::NORM_L2, cv::NORM_L2SQR).
+  int mask_;  ///< @brief Window size (e.g., 3 for 3x3).
+  int s_;     ///< @brief Number of vector pairs to reject.
+  int norm_;  ///< @brief Norm type (cv::NORM_L1, cv::NORM_L2, cv::NORM_L2SQR).
 
-  cv::Mat_<MT> mag_;  ///< Computed magnitude image.
-  cv::Mat_<GT> gx_;   ///< Computed X-gradient image.
-  cv::Mat_<GT> gy_;   ///< Computed Y-gradient image.
+  cv::Mat_<MT> mag_;  ///< @brief Computed magnitude image.
+  cv::Mat_<GT> gx_;   ///< @brief Computed X-gradient image.
+  cv::Mat_<GT> gy_;   ///< @brief Computed Y-gradient image.
 
-  mutable cv::Mat_<DT> dir_;  ///< Computed direction image (lazy).
-  mutable bool dir_done_;     ///< Direction computation flag.
+  mutable cv::Mat_<DT> dir_;  ///< @brief Computed direction image (lazy).
+  mutable bool dir_done_;     ///< @brief Direction computation flag.
 
-  detail::MorphologicalGradient<IT, channels, GT, MT> core_;  ///< Computes the images.
+  detail::MorphologicalGradient<IT, channels, GT, MT> core_;  ///< @brief Computes the images.
 
  public:
-  typedef IT img_type;   ///< Input image pixel type.
-  typedef GT grad_type;  ///< Gradient component type.
-  typedef MT mag_type;   ///< Magnitude type.
-  typedef DT dir_type;   ///< Direction type.
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient component type.
+  typedef GT grad_type;
+  /// @brief Magnitude type.
+  typedef MT mag_type;
+  /// @brief Direction type.
+  typedef DT dir_type;
 
-  typedef Range<GT> GradientRange;   ///< Range type for gradient values.
-  typedef Range<MT> MagnitudeRange;  ///< Range type for magnitude values.
-  typedef Range<DT> DirectionRange;  ///< Range type for direction values.
+  /// @brief Range type for gradient values.
+  typedef Range<GT> GradientRange;
+  /// @brief Range type for magnitude values.
+  typedef Range<MT> MagnitudeRange;
+  /// @brief Range type for direction values.
+  typedef Range<DT> DirectionRange;
 
   /// @brief Construct an RCMG gradient operator.
   /// @param mask Window size for computing differences (default: 3, meaning 3x3; at most 15).
@@ -246,6 +253,12 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
 
  private:
   /// @brief Compute norm of a cv::Matx for magnitude range computation.
+  /// @tparam T Element type.
+  /// @tparam m Number of rows.
+  /// @tparam n Number of columns.
+  /// @param M Matrix to measure.
+  /// @param normType cv::NORM_* type.
+  /// @return The norm.
   template <typename T, int m, int n>
   static inline double norm(const cv::Matx<T, m, n>& M, int normType) {
     return normType == cv::NORM_INF
@@ -270,28 +283,35 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
 /// @tparam DO Direction operator type.
 template <class IT, class GT, class MT, class DT, class DO>
 class RCMGradient<IT, 1, GT, MT, DT, DO> : public Gradient<IT, GT, MT, DT> {
-  int mask_;  ///< Window size.
-  int s_;     ///< Number of pairs to reject.
-  int norm_;  ///< Norm type.
+  int mask_;  ///< @brief Window size.
+  int s_;     ///< @brief Number of pairs to reject.
+  int norm_;  ///< @brief Norm type.
 
-  cv::Mat_<MT> mag_;  ///< Computed magnitude image.
-  cv::Mat_<GT> gx_;   ///< Computed X-gradient image.
-  cv::Mat_<GT> gy_;   ///< Computed Y-gradient image.
+  cv::Mat_<MT> mag_;  ///< @brief Computed magnitude image.
+  cv::Mat_<GT> gx_;   ///< @brief Computed X-gradient image.
+  cv::Mat_<GT> gy_;   ///< @brief Computed Y-gradient image.
 
-  mutable cv::Mat_<DT> dir_;  ///< Computed direction image (lazy).
-  mutable bool dir_done_;     ///< Direction computation flag.
+  mutable cv::Mat_<DT> dir_;  ///< @brief Computed direction image (lazy).
+  mutable bool dir_done_;     ///< @brief Direction computation flag.
 
-  detail::MorphologicalGradient<IT, 1, GT, MT> core_;  ///< Computes the images.
+  detail::MorphologicalGradient<IT, 1, GT, MT> core_;  ///< @brief Computes the images.
 
  public:
-  typedef IT img_type;   ///< Input image pixel type.
-  typedef GT grad_type;  ///< Gradient component type.
-  typedef MT mag_type;   ///< Magnitude type.
-  typedef DT dir_type;   ///< Direction type.
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient component type.
+  typedef GT grad_type;
+  /// @brief Magnitude type.
+  typedef MT mag_type;
+  /// @brief Direction type.
+  typedef DT dir_type;
 
-  typedef Range<GT> GradientRange;   ///< Range type for gradient values.
-  typedef Range<MT> MagnitudeRange;  ///< Range type for magnitude values.
-  typedef Range<DT> DirectionRange;  ///< Range type for direction values.
+  /// @brief Range type for gradient values.
+  typedef Range<GT> GradientRange;
+  /// @brief Range type for magnitude values.
+  typedef Range<MT> MagnitudeRange;
+  /// @brief Range type for direction values.
+  typedef Range<DT> DirectionRange;
 
   /// @brief Construct a single-channel RCMG gradient operator.
   /// @param mask Window size for computing differences (default: 3; at most 15).

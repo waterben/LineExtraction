@@ -801,6 +801,7 @@ class DataType<lsfm::Matx<FT, m, n>> {
     fmt = ((channels - 1) << 8) + DataDepth<channel_type>::fmt,
     type = CV_MAKETYPE(depth, channels)
   };
+  /// @brief Matrix type the data is stored as.
   typedef Matx<channel_type, m, n> vec_type;
 };
 

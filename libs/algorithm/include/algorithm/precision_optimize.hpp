@@ -223,17 +223,17 @@ class PrecisionOptimize : public ValueManager {
   }
 
  private:
-  double search_range_d_;                    ///< Orthogonal distance search range (pixels).
-  double search_range_r_;                    ///< Rotation search range (degrees).
-  InterpolationMode interpolation_;          ///< Interpolation mode for gradient sampling.
-  PrecisionSearchStrategy search_strategy_;  ///< Search method (cppoptlib builds only).
-  PrecisionStopStrategy stop_strategy_;      ///< Stop criterion.
-  double stop_delta_;                        ///< Stop criterion threshold.
-  int max_iterations_;                       ///< Max iterations (0 = solver default).
-  double derivative_precision_;              ///< Numerical derivative delta.
-  double mean_param_;                        ///< Distance of the samples in pixels, or their number.
-  bool use_sampled_;                         ///< Take mean_param_ samples along each line.
-  bool use_fast_;                            ///< Use fast interpolation.
+  double search_range_d_;                    ///< @brief Orthogonal distance search range (pixels).
+  double search_range_r_;                    ///< @brief Rotation search range (degrees).
+  InterpolationMode interpolation_;          ///< @brief Interpolation mode for gradient sampling.
+  PrecisionSearchStrategy search_strategy_;  ///< @brief Search method (cppoptlib builds only).
+  PrecisionStopStrategy stop_strategy_;      ///< @brief Stop criterion.
+  double stop_delta_;                        ///< @brief Stop criterion threshold.
+  int max_iterations_;                       ///< @brief Max iterations (0 = solver default).
+  double derivative_precision_;              ///< @brief Numerical derivative delta.
+  double mean_param_;                        ///< @brief Distance of the samples in pixels, or their number.
+  bool use_sampled_;                         ///< @brief Take mean_param_ samples along each line.
+  bool use_fast_;                            ///< @brief Use fast interpolation.
 
   /// @brief Register parameters with ValueManager.
   void init() {
@@ -387,6 +387,15 @@ class PrecisionOptimize : public ValueManager {
   }
 
   /// @brief Run the optimizer for the magnitude image's element type.
+  /// @param mag Gradient magnitude image.
+  /// @param line Line segment to optimize.
+  /// @param d [in,out] Offset orthogonal to the line.
+  /// @param r [in,out] Rotation of the line.
+  /// @param d_lower Lower bound of the offset.
+  /// @param d_upper Upper bound of the offset.
+  /// @param r_lower Lower bound of the rotation.
+  /// @param r_upper Upper bound of the rotation.
+  /// @return The optimizer's final value.
   double dispatch_optimize(const cv::Mat& mag,
                            const LineSegmentType& line,
                            double& d,
@@ -402,6 +411,16 @@ class PrecisionOptimize : public ValueManager {
   }
 
   /// @brief Build the solver options and optimize.
+  /// @tparam MT Element type of the magnitude image.
+  /// @param mag Gradient magnitude image.
+  /// @param line Line segment to optimize.
+  /// @param d [in,out] Offset orthogonal to the line.
+  /// @param r [in,out] Rotation of the line.
+  /// @param d_lower Lower bound of the offset.
+  /// @param d_upper Upper bound of the offset.
+  /// @param r_lower Lower bound of the rotation.
+  /// @param r_upper Upper bound of the rotation.
+  /// @return The optimizer's final value.
   template <class MT>
   double run_optimizer(const cv::Mat& mag,
                        const LineSegmentType& line,

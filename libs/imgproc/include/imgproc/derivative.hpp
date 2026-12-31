@@ -374,8 +374,10 @@ class ScharrDerivative : public Derivative<IT, GT> {
   cv::Point anchor;
 
  public:
-  typedef IT img_type;   ///< Input image pixel type
-  typedef GT grad_type;  ///< Gradient output type
+  /// @brief Input image pixel type
+  typedef IT img_type;
+  /// @brief Gradient output type
+  typedef GT grad_type;
 
   /// @brief Construct Scharr derivative operator.
   ///
@@ -453,8 +455,10 @@ class GaussianDerivative : public Derivative<IT, GT>, public ValueManager {
   }
 
  public:
-  typedef IT img_type;   ///< Input image pixel type
-  typedef GT grad_type;  ///< Gradient output type
+  /// @brief Input image pixel type
+  typedef IT img_type;
+  /// @brief Gradient output type
+  typedef GT grad_type;
 
   /// @brief Construct Gaussian derivative operator.
   /// @param kernel_size Kernel size (3-99, must be odd, default: 5)

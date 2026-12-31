@@ -37,17 +37,28 @@ template <class FT,
           class FIT = FitLine<EigenFit<FT, PT>>>
 class LsdCCBase : public LsdExt<FT, LPT, PT> {
  public:
-  typedef FT value_type;                                                   ///< Floating-point value type
-  typedef LPT<FT> line_point;                                              ///< Line point type
-  typedef PT point_type;                                                   ///< Support point type
-  typedef typename GRAD::mag_type mag_type;                                ///< Gradient magnitude type
-  typedef typename GRAD::grad_type grad_type;                              ///< Gradient vector component type
-  typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
-  typedef typename LsdBase<FT, LPT>::Line Line;                            ///< Line type
-  typedef typename LsdBase<FT, LPT>::LineVector LineVector;                ///< Vector of lines
-  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;              ///< Line segment type
-  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of line segments
-  typedef std::vector<PT> PointVector;                                     ///< Vector of support points
+  /// @brief Floating-point value type
+  typedef FT value_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Support point type
+  typedef PT point_type;
+  /// @brief Gradient magnitude type
+  typedef typename GRAD::mag_type mag_type;
+  /// @brief Gradient vector component type
+  typedef typename GRAD::grad_type grad_type;
+  /// @brief Image data type
+  typedef typename LsdBase<FT, LPT>::ImageData ImageData;
+  /// @brief Line type
+  typedef typename LsdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LsdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;
+  /// @brief Vector of line segments
+  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;
+  /// @brief Vector of support points
+  typedef std::vector<PT> PointVector;
 
   using LsdBase<FT, LPT>::detect;
   using LsdBase<FT, LPT>::lines;
@@ -102,18 +113,18 @@ class LsdCCBase : public LsdExt<FT, LPT, PT> {
   using LsdBase<FT, LPT>::imageData;
 
  protected:
-  cv::Mat img_{};    ///< Input image data
-  cv::Mat emap_{};   ///< Edge map (direction 0-7, -1 = no edge)
-  cv::Mat lsmap_{};  ///< Line segment map (pixel-to-segment assignment)
+  cv::Mat img_{};    ///< @brief Input image data
+  cv::Mat emap_{};   ///< @brief Edge map (direction 0-7, -1 = no edge)
+  cv::Mat lsmap_{};  ///< @brief Line segment map (pixel-to-segment assignment)
 
-  int rows_{};  ///< Number of image rows
-  int cols_{};  ///< Number of image columns
-  int size_{};  ///< Total image size (cols * rows)
+  int rows_{};  ///< @brief Number of image rows
+  int cols_{};  ///< @brief Number of image columns
+  int size_{};  ///< @brief Total image size (cols * rows)
 
-  mutable ImageData imageData_{};  ///< Cached auxiliary image data
+  mutable ImageData imageData_{};  ///< @brief Cached auxiliary image data
 
-  FT th_low_{};   ///< Lower NMS threshold (normalized, 0-1)
-  FT th_high_{};  ///< Upper NMS threshold (normalized, 0-1)
+  FT th_low_{};   ///< @brief Lower NMS threshold (normalized, 0-1)
+  FT th_high_{};  ///< @brief Upper NMS threshold (normalized, 0-1)
 
   /// @brief Construct the base CC detector with NMS thresholds.
   /// @param th_low Lower gradient threshold (normalized, range 0-1, e.g., 0.004 ~ 1/255)
@@ -168,14 +179,14 @@ class LsdCCBase : public LsdExt<FT, LPT, PT> {
   }
 
 
-  std::vector<PT> seeds_{};  ///< Seed edge pixels from Non-Maxima Suppression
+  std::vector<PT> seeds_{};  ///< @brief Seed edge pixels from Non-Maxima Suppression
 
-  PointVector points_{};           ///< All line support points sorted by segment
-  EdgeSegmentVector supports_{};   ///< Range of points_ of each line segment
-  mutable IndexVector indexes_{};  ///< Indexes of points_ in the image (lazy computed)
+  PointVector points_{};           ///< @brief All line support points sorted by segment
+  EdgeSegmentVector supports_{};   ///< @brief Range of points_ of each line segment
+  mutable IndexVector indexes_{};  ///< @brief Indexes of points_ in the image (lazy computed)
 
-  GRAD grad_{};  ///< Gradient computation object
-  FIT fit_{};    ///< Line fitting object
+  GRAD grad_{};  ///< @brief Gradient computation object
+  FIT fit_{};    ///< @brief Line fitting object
 
   /// @brief Preprocess the image by computing gradient, magnitude, and NMS.
   void preprocess() {

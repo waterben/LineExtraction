@@ -41,6 +41,13 @@ inline bool readable_for_arrows(const cv::Mat& m, const cv::Size& size) {
 /// @brief The arrows of the blocks of N images of one size, see gradient_arrows().
 /// @param vector_of Gives the ArrowVector of a block from the images' rows of the block, in double, and the block's
 /// columns [left, right).
+/// @tparam N Number of images.
+/// @tparam VectorOf Type of @p vector_of.
+/// @param images The N images, all of one size.
+/// @param cell Side length of a block in pixels.
+/// @param threshold Shortest vector that keeps a block.
+/// @param scaled Whether the arrows' length follows the magnitude.
+/// @return The arrows of the kept blocks.
 template <std::size_t N, class VectorOf>
 cv::Mat block_arrows(
     const std::array<const cv::Mat*, N>& images, int cell, double threshold, bool scaled, VectorOf vector_of) {

@@ -280,10 +280,12 @@ class CoverageMeasure {
   /// @brief Parts of a segment, as distances of their ends from its start.
   using Intervals = std::vector<std::pair<double, double>>;
 
-  double max_distance_;  ///< Largest distance of a match in pixels.
-  double max_angle_;     ///< Largest angle of a match in degrees.
+  double max_distance_;  ///< @brief Largest distance of a match in pixels.
+  double max_angle_;     ///< @brief Largest angle of a match in degrees.
 
   /// @brief Take the segments apart; those without a length are left out.
+  /// @param segments Segments to cut into pieces.
+  /// @return The pieces.
   static std::vector<Piece> pieces(const std::vector<LineSegment<FT>>& segments) {
     std::vector<Piece> result;
     result.reserve(segments.size());
@@ -298,6 +300,9 @@ class CoverageMeasure {
   }
 
   /// @brief Add the part of a segment that runs beside another one.
+  /// @param segment Piece to cover.
+  /// @param other Piece that may cover it.
+  /// @param covered [in,out] Covered intervals of @p segment.
   void add_covered(const Piece& segment, const Piece& other, Intervals& covered) const {
     // The part between the feet of the other segment's ends.
     const double foot = (other.x - segment.x) * segment.dx + (other.y - segment.y) * segment.dy;
@@ -321,6 +326,8 @@ class CoverageMeasure {
   }
 
   /// @brief Length of the union of intervals.
+  /// @param intervals Intervals along a piece; sorted and merged in place.
+  /// @return Length of the union of the intervals.
   static double united_length(Intervals& intervals) {
     std::sort(intervals.begin(), intervals.end());
     double length = 0, end = 0;

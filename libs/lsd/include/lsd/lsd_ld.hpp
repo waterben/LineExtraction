@@ -58,26 +58,37 @@ class LsdLd : public LsdExt<typename LD::float_type, LPT, PT> {
   typedef LsdExt<typename LD::float_type, LPT, PT> MyLsdBase;
 
  public:
-  typedef typename MyLsdBase::float_type float_type;                ///< Floating-point type
-  typedef typename MyLsdBase::line_point line_point;                ///< Line point type
-  typedef typename MyLsdBase::point_type point_type;                ///< Point type for pixel coordinates
-  typedef typename MyLsdBase::PointVector PointVector;              ///< Vector of sub-pixel points
-  typedef typename MyLsdBase::Line Line;                            ///< Line type
-  typedef typename MyLsdBase::LineVector LineVector;                ///< Vector of lines
-  typedef typename MyLsdBase::LineSegment LineSegment;              ///< Line segment type
-  typedef typename MyLsdBase::LineSegmentVector LineSegmentVector;  ///< Vector of line segments
-  typedef typename MyLsdBase::ImageData ImageData;                  ///< Image data type
-  typedef LD LineDetector;                                          ///< Underlying line detector type
-  typedef typename LD::EdgeSource EdgeSource;                       ///< Edge source type from line detector
+  /// @brief Floating-point type
+  typedef typename MyLsdBase::float_type float_type;
+  /// @brief Line point type
+  typedef typename MyLsdBase::line_point line_point;
+  /// @brief Point type for pixel coordinates
+  typedef typename MyLsdBase::point_type point_type;
+  /// @brief Vector of sub-pixel points
+  typedef typename MyLsdBase::PointVector PointVector;
+  /// @brief Line type
+  typedef typename MyLsdBase::Line Line;
+  /// @brief Vector of lines
+  typedef typename MyLsdBase::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename MyLsdBase::LineSegment LineSegment;
+  /// @brief Vector of line segments
+  typedef typename MyLsdBase::LineSegmentVector LineSegmentVector;
+  /// @brief Image data type
+  typedef typename MyLsdBase::ImageData ImageData;
+  /// @brief Underlying line detector type
+  typedef LD LineDetector;
+  /// @brief Edge source type from line detector
+  typedef typename LD::EdgeSource EdgeSource;
 
  protected:
   using MyLsdBase::lineSegments_;
 
-  LD lineDetector_{};  ///< Underlying line detector instance
-  FIT fit_{};          ///< Line fitting algorithm
-  TRACER tracer_{};    ///< Edge pixel tracer
+  LD lineDetector_{};  ///< @brief Underlying line detector instance
+  FIT fit_{};          ///< @brief Line fitting algorithm
+  TRACER tracer_{};    ///< @brief Edge pixel tracer
 
-  int flags_{};  ///< Detection flags (LD_NONE, LD_TRACER_DIRMAP, LD_USE_PRECISE_SPE)
+  int flags_{};  ///< @brief Detection flags (LD_NONE, LD_TRACER_DIRMAP, LD_USE_PRECISE_SPE)
 
   void init() {
     this->addMember(&LsdLd::lineDetector_);
@@ -267,30 +278,42 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
   typedef LsdExt<typename LD::float_type, LPT, PT> MyLsdBase;
 
  public:
-  typedef typename MyLsdBase::float_type float_type;                ///< Floating-point type
-  typedef typename MyLsdBase::line_point line_point;                ///< Line point type
-  typedef typename MyLsdBase::point_type point_type;                ///< Point type for pixel coordinates
-  typedef typename MyLsdBase::PointVector PointVector;              ///< Vector of sub-pixel points
-  typedef typename MyLsdBase::Line Line;                            ///< Line type
-  typedef typename MyLsdBase::LineVector LineVector;                ///< Vector of lines
-  typedef typename MyLsdBase::LineSegment LineSegment;              ///< Line segment type
-  typedef typename MyLsdBase::LineSegmentVector LineSegmentVector;  ///< Vector of line segments
-  typedef typename MyLsdBase::ImageData ImageData;                  ///< Image data type
-  typedef LD LineDetector;                                          ///< Underlying line detector type
-  typedef ESOURCE EdgeSource;                                       ///< Edge source type
+  /// @brief Floating-point type
+  typedef typename MyLsdBase::float_type float_type;
+  /// @brief Line point type
+  typedef typename MyLsdBase::line_point line_point;
+  /// @brief Point type for pixel coordinates
+  typedef typename MyLsdBase::point_type point_type;
+  /// @brief Vector of sub-pixel points
+  typedef typename MyLsdBase::PointVector PointVector;
+  /// @brief Line type
+  typedef typename MyLsdBase::Line Line;
+  /// @brief Vector of lines
+  typedef typename MyLsdBase::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename MyLsdBase::LineSegment LineSegment;
+  /// @brief Vector of line segments
+  typedef typename MyLsdBase::LineSegmentVector LineSegmentVector;
+  /// @brief Image data type
+  typedef typename MyLsdBase::ImageData ImageData;
+  /// @brief Underlying line detector type
+  typedef LD LineDetector;
+  /// @brief Edge source type
+  typedef ESOURCE EdgeSource;
 
 
   using MyLsdBase::lineSegments_;
 
-  ESOURCE esource_{};  ///< Edge source for gradient and NMS
-  LD lineDetector_{};  ///< Underlying line detector instance
-  FIT fit_{};          ///< Line fitting algorithm
-  TRACER tracer_{};    ///< Edge pixel tracer
+  ESOURCE esource_{};  ///< @brief Edge source for gradient and NMS
+  LD lineDetector_{};  ///< @brief Underlying line detector instance
+  FIT fit_{};          ///< @brief Line fitting algorithm
+  TRACER tracer_{};    ///< @brief Edge pixel tracer
 
-  cv::Mat binaryEdgeMap_{};  ///< Binary edge map from hysteresis thresholding
+  cv::Mat binaryEdgeMap_{};  ///< @brief Binary edge map from hysteresis thresholding
 
-  int flags_{};  ///< Detection flags (LD_NONE, LD_TRACER_DIRMAP, LD_USE_PRECISE_SPE)
+  int flags_{};  ///< @brief Detection flags (LD_NONE, LD_TRACER_DIRMAP, LD_USE_PRECISE_SPE)
 
+  /// @brief Register the settings with the ValueManager.
   void init() {
     this->addMember(&LsdLdES::lineDetector_);
     this->addMember(&LsdLdES::esource_);
@@ -321,9 +344,9 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
     }
   }
 
-  mutable typename MyLsdBase::ImageData imageData_{};  ///< Cached auxiliary image data
+  mutable typename MyLsdBase::ImageData imageData_{};  ///< @brief Cached auxiliary image data
 
-  PointVector points_{};  ///< Sub-pixel edge points used for fitting
+  PointVector points_{};  ///< @brief Sub-pixel edge points used for fitting
 
 
   virtual void clearData() override {
