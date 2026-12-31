@@ -23,12 +23,19 @@ namespace lsfm {
 ///
 /// Bridges the type-erased ITask interface with strongly-typed input data.
 /// The prepareAny() method handles type conversion from std::any.
+///
+/// @tparam InputDataT Type of the input data the task processes
 template <typename InputDataT>
 class InputTask : public Task {
  public:
+  /// @brief Construct an input task.
+  ///
+  /// @param task_name Name of the task
+  /// @param task_verbose Enable verbose output
   InputTask(const std::string& task_name, bool task_verbose = false) : Task(task_name, task_verbose) {}
   ~InputTask() override = default;
 
+  /// @brief Type of the input data the task processes
   using InputData = InputDataT;
 
   using Task::name;
@@ -39,6 +46,9 @@ class InputTask : public Task {
   using Task::verbose;
 
   /// @brief Prepare task with type-erased input (ITask interface)
+  ///
+  /// An input that does not hold InputData is passed on to Task::prepareAny().
+  /// @param data Input data wrapped in std::any
   void prepareAny(const std::any& data) override {
     try {
       const auto& input = std::any_cast<const InputData&>(data);
@@ -50,6 +60,9 @@ class InputTask : public Task {
   }
 
   /// @brief Prepare task with generic input data (Task interface)
+  ///
+  /// Data whose dynamic type is not InputData is ignored.
+  /// @param data Input data to prepare for processing
   void prepare(const GenericInputData& data) override {
     // Try to cast to our specific type if possible
     if (const auto* specific = dynamic_cast<const InputData*>(&data)) {
@@ -58,6 +71,8 @@ class InputTask : public Task {
   }
 
   /// @brief Prepare task for given typed input data
+  ///
+  /// @param source Input data to prepare for processing
   virtual void prepare(const InputData& source) = 0;
 };
 
@@ -68,17 +83,23 @@ class InputTask : public Task {
 template <typename InputTaskT>
 class InputTaskRunner : public TaskRunner {
  public:
+  /// @brief Type of the tasks run
   using InputTaskType = InputTaskT;
+  /// @brief Input data type of the tasks
   using InputData = typename InputTaskType::InputData;
+  /// @brief Data provider type for the input
   using DataProviderType = DataProvider<InputData>;
+  /// @brief List of data providers
   using DataProviderPtrList = typename DataProviderType::PtrList;
+  /// @brief Shared pointer to an input task
   using InputTaskPtr = std::shared_ptr<InputTaskType>;
+  /// @brief List of input tasks
   using InputTaskPtrList = std::vector<InputTaskPtr>;
 
   /// @brief Construct a task runner.
   /// @param tr_data_provider List of data providers
   /// @param tr_name Name of this task runner
-  /// @param tr_target_path Output path for visual results
+  /// @param tr_target_path Output path for visual results; stored in target_path, run() does not use it
   /// @param tr_verbose Enable verbose output
   /// @param tr_visual_results Enable saving visual results
   InputTaskRunner(DataProviderPtrList tr_data_provider,
@@ -95,13 +116,17 @@ class InputTaskRunner : public TaskRunner {
   using TaskRunner::verbose;
   using TaskRunner::visual_results;
 
-  DataProviderPtrList data_provider{};  ///< Data providers for this runner
-  InputTaskPtrList input_tasks{};       ///< Typed tasks to execute
+  DataProviderPtrList data_provider{};  ///< @brief Data providers for this runner
+  InputTaskPtrList input_tasks{};       ///< @brief Typed tasks to execute
 
-  std::string target_path{};  ///< Output path for visual results
+  std::string target_path{};  ///< @brief Output path for visual results
 
   /// @brief Run all tasks over all data providers.
+  ///
+  /// Resets the input tasks, then for each data item prepares, runs and collects every task of input_tasks.
+  /// Progress and the elapsed time go to standard output.
   /// @param loops Number of timed iterations per data item
+  /// @throws std::runtime_error if a data provider pointer is null
   void run(std::size_t loops) override {
     std::cout << "Starting task sequence: " << name << std::endl;
     int64 start = cv::getTickCount();
@@ -139,6 +164,8 @@ class InputTaskRunner : public TaskRunner {
 
  protected:
   /// @brief Option to prepare data input in general for all tasks, e.g. blur etc.
+  ///
+  /// @param data Data item read from a provider, which may be modified before the tasks see it
   virtual void prepareInputData(InputData& data) { static_cast<void>(data); }
 };
 

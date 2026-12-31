@@ -125,9 +125,8 @@ namespace <pkg> {
   `@param` or `@tparam`, and a function returning a value without its
   `@return`. clang's `-Wdocumentation`, run by the same check and by
   `make typecheck-cpp` over every source, rejects an `@param` that names no
-  parameter and an `@return` on a `void` function. The library's headers
-  predate the check, so `tools/cpp/doc-comments-baseline.txt` lists the
-  findings it accepts; the list only shrinks.
+  parameter and an `@return` on a `void` function. No finding is accepted:
+  there is no baseline file, so every finding fails.
 - **`[[nodiscard]]`** where ignoring the result is a bug
   (`modernize-use-nodiscard`). A test that only expects a throw discards it
   explicitly: `EXPECT_THROW((void)greet(""), std::invalid_argument);`.

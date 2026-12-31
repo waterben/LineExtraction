@@ -24,6 +24,12 @@ namespace lsfm {
 // and the pure PerformanceMeasureBase (if needed without CV dependency)
 
 /// @brief Accumulate multiple performance measures into one (backward compatibility)
+///
+/// Same as accumulateCVMeasures().
+/// @param measures Measures to combine
+/// @param source_name Source name of the result
+/// @param task_name Task name of the result
+/// @return Measure with all durations and the average width and height
 inline CVPerformanceMeasure accumulateMeasures(const CVPerformanceMeasureVector& measures,
                                                const std::string& source_name = std::string(),
                                                const std::string& task_name = std::string()) {
@@ -31,13 +37,22 @@ inline CVPerformanceMeasure accumulateMeasures(const CVPerformanceMeasureVector&
 }
 
 /// @brief Performance task that measures execution time
+///
+/// @tparam InputDataT Type of the input data
 template <typename InputDataT>
 class PerformanceTask : public MeasureTask<InputDataT, CVPerformanceMeasure> {
  public:
+  /// @brief Measure task base class
   using Base = MeasureTask<InputDataT, CVPerformanceMeasure>;
+  /// @brief Type of the input data
   using InputData = InputDataT;
+  /// @brief Type of the collected measures
   using Measures = CVPerformanceMeasure;
 
+  /// @brief Construct a performance task.
+  ///
+  /// @param pt_name Name of the task
+  /// @param pt_verbose Enable verbose output
   PerformanceTask(const std::string& pt_name, bool pt_verbose = false) : Base(pt_name, pt_verbose) {}
   ~PerformanceTask() override = default;
 
@@ -48,6 +63,9 @@ class PerformanceTask : public MeasureTask<InputDataT, CVPerformanceMeasure> {
   using Base::saveVisualResults;
 
   /// @brief Receive accumulated performance measure of all runs of this task
+  ///
+  /// @param source_name Source name given to the result
+  /// @return Measure with the durations of all sources and their average width and height, named after this task
   CVPerformanceMeasure accumulatedMeasure(const std::string& source_name = std::string()) const {
     CVPerformanceMeasureVector all_measures;
     for (const auto& [key, measure] : this->measures_) {
@@ -64,12 +82,24 @@ class PerformanceTask : public MeasureTask<InputDataT, CVPerformanceMeasure> {
 template <typename PerformanceTaskT>
 class PerformanceTest : public MeasureTaskRunner<PerformanceTaskT> {
  public:
+  /// @brief Type of the tasks run
   using PerformanceTaskType = PerformanceTaskT;
+  /// @brief Input data type of the tasks
   using InputData = typename PerformanceTaskType::InputData;
+  /// @brief Measure task runner base class
   using Base = MeasureTaskRunner<PerformanceTaskType>;
+  /// @brief Data provider type for the input
   using DataProviderType = DataProvider<InputData>;
+  /// @brief List of data providers
   using DataProviderPtrList = typename Base::DataProviderPtrList;
 
+  /// @brief Construct a performance test.
+  ///
+  /// @param pt_data_provider List of data providers
+  /// @param pt_name Name of the test, used as the header of the label column
+  /// @param pt_target_path Output path for visual results; stored in target_path, run() does not use it
+  /// @param pt_verbose Enable verbose output
+  /// @param pt_visual_results Enable saving visual results
   PerformanceTest(DataProviderPtrList pt_data_provider,
                   const std::string& pt_name,
                   const std::string& pt_target_path = std::string(),
@@ -83,12 +113,16 @@ class PerformanceTest : public MeasureTaskRunner<PerformanceTaskT> {
   using Base::name;
   using Base::run;
 
-  bool show_total{false};       ///< Show total time in result table
-  bool show_mean{true};         ///< Show mean time in result table
-  bool show_std_dev{true};      ///< Show standard deviation in result table
-  bool show_mega_pixel{false};  ///< Show mega-pixel count alongside source name
+  bool show_total{false};       ///< @brief Show total time in result table
+  bool show_mean{true};         ///< @brief Show mean time in result table
+  bool show_std_dev{true};      ///< @brief Show standard deviation in result table
+  bool show_mega_pixel{false};  ///< @brief Show mega-pixel count alongside source name
 
   /// @brief Generate result table from collected measures
+  ///
+  /// The table has one column per task and, per source and for the total, one row for each of show_total, show_mean
+  /// and show_std_dev that is set. The sources are those of the first task. Times are in milliseconds.
+  /// @return The table, empty if there is no task
   StringTable resultTable(bool /*fullReport*/ = false) override {
     if (this->input_tasks.empty()) return StringTable();
 

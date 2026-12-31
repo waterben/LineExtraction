@@ -27,27 +27,27 @@ namespace lsfm {
 class Value {
   /// @brief Internal storage union for different value types.
   union Data {
-    double fval;   ///< Storage for floating-point values.
-    int64_t ival;  ///< Storage for integer/bool values.
-    char* str;     ///< Storage for string values (heap-allocated).
+    double fval;   ///< @brief Storage for floating-point values.
+    int64_t ival;  ///< @brief Storage for integer/bool values.
+    char* str;     ///< @brief Storage for string values (heap-allocated).
 
     Data() : str(nullptr) {}
   };
 
-  Data data_;  ///< Internal data storage.
+  Data data_;  ///< @brief Internal data storage.
 
  public:
   /// @brief Supported value types.
   enum Type {
-    NOT_A_VALUE = 0,  ///< Invalid/unset value.
-    FLOAT,            ///< Floating-point (double precision).
-    INT,              ///< 64-bit integer.
-    BOOL,             ///< Boolean (stored as int).
-    STRING            ///< String (heap-allocated).
+    NOT_A_VALUE = 0,  ///< @brief Invalid/unset value.
+    FLOAT,            ///< @brief Floating-point (double precision).
+    INT,              ///< @brief 64-bit integer.
+    BOOL,             ///< @brief Boolean (stored as int).
+    STRING            ///< @brief String (heap-allocated).
   };
 
  private:
-  Type type_{NOT_A_VALUE};  ///< Current value type.
+  Type type_{NOT_A_VALUE};  ///< @brief Current value type.
 
   void release() { delete[] data_.str; }
 

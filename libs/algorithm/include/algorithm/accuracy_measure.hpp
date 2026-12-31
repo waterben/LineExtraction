@@ -27,12 +27,12 @@ namespace lsfm {
 
 /// @brief Result of accuracy evaluation.
 struct AccuracyResult {
-  double precision{0};     ///< True positives / (true positives + false positives).
-  double recall{0};        ///< True positives / (true positives + false negatives).
-  double f1{0};            ///< Harmonic mean of precision and recall.
-  int true_positives{0};   ///< Number of detected segments matching ground truth.
-  int false_positives{0};  ///< Number of detected segments without match.
-  int false_negatives{0};  ///< Number of ground truth segments without match.
+  double precision{0};     ///< @brief True positives / (true positives + false positives).
+  double recall{0};        ///< @brief True positives / (true positives + false negatives).
+  double f1{0};            ///< @brief Harmonic mean of precision and recall.
+  int true_positives{0};   ///< @brief Number of detected segments matching ground truth.
+  int false_positives{0};  ///< @brief Number of detected segments without match.
+  int false_negatives{0};  ///< @brief Number of ground truth segments without match.
 
   /// @brief Compute F1 from current precision and recall values.
   void compute_f1() {
@@ -54,7 +54,9 @@ struct AccuracyResult {
 template <class FT>
 class AccuracyMeasure {
  public:
+  /// @brief Line segment type compared by this measure.
   using LineSegmentType = LineSegment<FT>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
 
   /// @brief Construct with matching threshold.
@@ -155,7 +157,7 @@ class AccuracyMeasure {
   }
 
  private:
-  double threshold_;  ///< Maximum average endpoint distance for match.
+  double threshold_;  ///< @brief Maximum average endpoint distance for match.
 
   /// @brief Compute distance between two line segments.
   ///
@@ -173,7 +175,11 @@ class AccuracyMeasure {
   }
 
   /// @brief Euclidean distance between two points.
+  ///
   /// @tparam PT Point type supporting getX/getY accessors.
+  /// @param a First point.
+  /// @param b Second point.
+  /// @return Distance in the units of the coordinates.
   template <class PT>
   static double endpoint_dist(const PT& a, const PT& b) {
     double dx = static_cast<double>(getX(a)) - static_cast<double>(getX(b));

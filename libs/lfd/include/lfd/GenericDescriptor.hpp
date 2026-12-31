@@ -80,7 +80,7 @@ struct GenericDescritpor {
   /// @param d Pointer to cn elements
   GenericDescritpor(const FT* d) : data() { std::copy_n(d, cn, data); }
 
-  FT data[static_cast<size_t>(cn)];  ///< Descriptor data array
+  FT data[static_cast<size_t>(cn)];  ///< @brief Descriptor data array
 
   /// @brief Compute L2 distance to another descriptor.
   /// @param rhs The other descriptor

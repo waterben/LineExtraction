@@ -30,8 +30,8 @@ namespace lsfm {
 /// Duplicated here for self-containment; identical to
 /// the definition in line_merge.hpp.
 enum class ContinuityMergeType : int {
-  STANDARD = 0,  ///< Merge using furthest endpoints of the pair.
-  AVG = 1        ///< Merge by averaging the endpoint positions.
+  STANDARD = 0,  ///< @brief Merge using furthest endpoints of the pair.
+  AVG = 1        ///< @brief Merge by averaging the endpoint positions.
 };
 
 /// @brief Unified line segment continuity optimizer.
@@ -62,7 +62,9 @@ enum class ContinuityMergeType : int {
 template <class FT>
 class LineContinuityOptimizer : public ValueManager {
  public:
+  /// @brief Line segment type merged by this class.
   using LineSegmentType = LineSegment<FT>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
 
   /// @brief Construct with default parameters.
@@ -127,9 +129,13 @@ class LineContinuityOptimizer : public ValueManager {
   }
 
   /// @brief Construct from initializer list of named parameters.
+  ///
+  /// @param il Initializer list of NameValuePair entries.
   explicit LineContinuityOptimizer(InitializerList il) : LineContinuityOptimizer() { value(il); }
 
   /// @brief Construct from vector of named parameters.
+  ///
+  /// @param nv Vector of NameValuePair entries.
   explicit LineContinuityOptimizer(const NameValueVector& nv) : LineContinuityOptimizer() { value(nv); }
 
   virtual ~LineContinuityOptimizer() = default;

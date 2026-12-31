@@ -53,18 +53,30 @@ inline std::size_t expectedSegments(std::size_t support, int min_pix) {
 template <class FT, template <class> class LPT = Vec2>
 class LsdBase : public LdBase<FT, LPT> {
  public:
-  typedef FT float_type;       ///< Floating-point type for coordinates
-  typedef LPT<FT> line_point;  ///< Line point type
+  /// @brief Floating-point type for coordinates
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Line point template alias
+  ///
+  /// @tparam A Coordinate type
   template <class A>
-  using line_point_template = LPT<A>;  ///< Line point template alias
+  using line_point_template = LPT<A>;
 
-  typedef typename LdBase<FT, LPT>::Line Line;              ///< Line type (from base class)
-  typedef typename LdBase<FT, LPT>::LineVector LineVector;  ///< Vector of lines
-  typedef lsfm::LineSegment<FT, LPT> LineSegment;           ///< Line segment type with endpoints
-  typedef std::vector<LineSegment> LineSegmentVector;       ///< Vector of line segments
-  typedef Vec4<FT> EndPoint;                                ///< Endpoint vector: (x1, y1, x2, y2)
-  typedef std::vector<EndPoint> EndPointVector;             ///< Vector of endpoint pairs
-  typedef typename LdBase<FT, LPT>::ImageData ImageData;    ///< Auxiliary image data
+  /// @brief Line type (from base class)
+  typedef typename LdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Line segment type with endpoints
+  typedef lsfm::LineSegment<FT, LPT> LineSegment;
+  /// @brief Vector of line segments
+  typedef std::vector<LineSegment> LineSegmentVector;
+  /// @brief Endpoint vector: (x1, y1, x2, y2)
+  typedef Vec4<FT> EndPoint;
+  /// @brief Vector of endpoint pairs
+  typedef std::vector<EndPoint> EndPointVector;
+  /// @brief Auxiliary image data
+  typedef typename LdBase<FT, LPT>::ImageData ImageData;
 
   /// @brief Virtual destructor for proper cleanup.
   virtual ~LsdBase() {}
@@ -149,8 +161,8 @@ class LsdBase : public LdBase<FT, LPT> {
   LsdBase() {}
 
   using LdBase<FT, LPT>::lines_;
-  mutable LineSegmentVector lineSegments_{};  ///< Storage for line segments
-  mutable EndPointVector endPoints_{};        ///< Storage for endpoint vectors (lazy computed)
+  mutable LineSegmentVector lineSegments_{};  ///< @brief Storage for line segments
+  mutable EndPointVector endPoints_{};        ///< @brief Storage for endpoint vectors (lazy computed)
 
   /// @brief Clear all internal detection data.
   virtual void clearData() override {
@@ -169,16 +181,25 @@ class LsdBase : public LdBase<FT, LPT> {
 template <class FT, template <class> class LPT = Vec2, class PT = Vec2i>
 class LsdExt : public LsdBase<FT, LPT> {
  public:
-  typedef FT float_type;       ///< Floating-point type
-  typedef LPT<FT> line_point;  ///< Line point type
-  typedef PT point_type;       ///< Support point type
+  /// @brief Floating-point type
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Support point type
+  typedef PT point_type;
 
-  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;              ///< Line segment type
-  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of line segments
-  typedef typename LsdBase<FT, LPT>::EndPoint EndPoint;                    ///< Endpoint vector
-  typedef typename LsdBase<FT, LPT>::EndPointVector EndPointVector;        ///< Vector of endpoints
-  typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
-  typedef std::vector<PT> PointVector;                                     ///< Vector of support points
+  /// @brief Line segment type
+  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;
+  /// @brief Vector of line segments
+  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;
+  /// @brief Endpoint vector
+  typedef typename LsdBase<FT, LPT>::EndPoint EndPoint;
+  /// @brief Vector of endpoints
+  typedef typename LsdBase<FT, LPT>::EndPointVector EndPointVector;
+  /// @brief Image data type
+  typedef typename LsdBase<FT, LPT>::ImageData ImageData;
+  /// @brief Vector of support points
+  typedef std::vector<PT> PointVector;
 
   /// @brief Virtual destructor for proper cleanup.
   virtual ~LsdExt() {};

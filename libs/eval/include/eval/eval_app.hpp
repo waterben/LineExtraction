@@ -24,6 +24,9 @@ class EvalApp : public ConsoleApp {
   void defineArgs() override;
 
   /// @brief Run application
+  ///
+  /// Calls initEval(), raises the process priority if requested, then calls runEval() and terminateEval().
+  /// @return Always 0
   int run() final;
 
   /// @brief Initialize evaluation
@@ -36,13 +39,13 @@ class EvalApp : public ConsoleApp {
   virtual void terminateEval() {};
 
   // Flags and options
-  std::string input_{};        ///< Input path (file or directory)
-  std::string output_{};       ///< Output path for results
-  bool recursive_{false};      ///< Scan input directories recursively
-  bool run_high_prio_{false};  ///< Run with elevated process priority
-  bool no_results_{false};     ///< Suppress result output
-  bool write_visuals_{false};  ///< Write visual results to disk
-  bool show_visuals_{false};   ///< Display visual results interactively
+  std::string input_{};        ///< @brief Input path (file or directory)
+  std::string output_{};       ///< @brief Output path for results
+  bool recursive_{false};      ///< @brief Scan input directories recursively
+  bool run_high_prio_{false};  ///< @brief Run with elevated process priority
+  bool no_results_{false};     ///< @brief Suppress result output
+  bool write_visuals_{false};  ///< @brief Write visual results to disk
+  bool show_visuals_{false};   ///< @brief Display visual results interactively
 };
 
 }  // namespace lsfm

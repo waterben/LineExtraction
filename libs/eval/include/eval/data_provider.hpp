@@ -26,7 +26,8 @@ struct DataProvider {
   DataProvider(const std::string& data_name) : name(data_name) {}
   virtual ~DataProvider() {}
 
-  using DataType = DataT;  ///< Type alias for provided data
+  /// @brief Type alias for provided data
+  using DataType = DataT;
 
   /// @brief Get next data item.
   /// @param data Output reference to store the next data item
@@ -40,10 +41,12 @@ struct DataProvider {
   /// @brief Clear all data.
   virtual void clear() = 0;
 
-  const std::string name{};  ///< Name of this data provider
+  const std::string name{};  ///< @brief Name of this data provider
 
-  using Ptr = std::shared_ptr<DataProvider>;  ///< Smart pointer type
-  using PtrList = std::vector<Ptr>;           ///< Vector of smart pointers
+  /// @brief Shared pointer to a data provider
+  using Ptr = std::shared_ptr<DataProvider>;
+  /// @brief List of shared data provider pointers
+  using PtrList = std::vector<Ptr>;
 };
 
 }  // namespace lsfm

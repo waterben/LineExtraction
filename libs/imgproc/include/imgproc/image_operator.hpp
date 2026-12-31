@@ -31,7 +31,7 @@ namespace lsfm {
 /// can be applied in-place or with separate input/output images. Operators
 /// can be composed into pipelines using PipelineOperator.
 class ImageOperator {
-  std::string name_;                    ///< Operator name for identification.
+  std::string name_;                    ///< @brief Operator name for identification.
   ImageOperator(const ImageOperator&);  ///< Deleted copy constructor.
 
  public:
@@ -53,10 +53,13 @@ class ImageOperator {
     apply(out);
   }
 
-  /// @brief Function call operator for in-place application.
+  /// @brief Apply the operator to an image in-place, same as apply().
+  /// @param[in,out] img Image to transform.
   inline void operator()(cv::Mat& img) { this->apply(img); }
 
-  /// @brief Function call operator with separate input/output.
+  /// @brief Copy the input into the output and apply the operator to the output.
+  /// @param[in] in Input image.
+  /// @param[out] out Output image.
   inline void operator()(const cv::Mat& in, cv::Mat& out) {
     in.copyTo(out);
     apply(out);
@@ -68,8 +71,10 @@ class ImageOperator {
   ImageOperator(const std::string& n) : name_(n) {}
 };
 
-typedef std::shared_ptr<ImageOperator> ImageOperatorPtr;    ///< Shared pointer type.
-typedef std::vector<ImageOperatorPtr> ImageOperatorPtrVec;  ///< Vector of operator pointers.
+/// @brief Shared pointer to an image operator.
+typedef std::shared_ptr<ImageOperator> ImageOperatorPtr;
+/// @brief List of shared image operator pointers.
+typedef std::vector<ImageOperatorPtr> ImageOperatorPtrVec;
 
 
 /// @brief Operator pipeline for chaining multiple image operations.
@@ -78,15 +83,15 @@ typedef std::vector<ImageOperatorPtr> ImageOperatorPtrVec;  ///< Vector of opera
 /// in order to an input image.
 class PipelineOperator : public ImageOperator {
  public:
-  std::vector<ImageOperatorPtr> pipePtr;  ///< Owned operator pointers.
-  std::vector<ImageOperator*> pipe;       ///< Raw pointers for execution.
+  std::vector<ImageOperatorPtr> pipePtr;  ///< @brief Owners parallel to pipe; empty for operators pushed raw.
+  std::vector<ImageOperator*> pipe;       ///< @brief Operators in the order apply() runs them.
 
   /// @brief Construct an empty pipeline.
   PipelineOperator() : ImageOperator("Pipeline"), pipePtr{}, pipe{} {}
   virtual ~PipelineOperator() {}
 
-  /// @brief Add an owned operator to the pipeline.
-  /// @param[in] op Shared pointer to operator (takes ownership).
+  /// @brief Add an operator the pipeline keeps alive.
+  /// @param[in] op Shared pointer to operator (the pipeline shares ownership).
   void push(const ImageOperatorPtr& op) {
     pipePtr.push_back(op);
     pipe.push_back(op.get());
@@ -120,7 +125,8 @@ class PipelineOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
-  /// @brief Factory method to create a pipeline operator.
+  /// @brief Create an empty pipeline behind a shared pointer.
+  /// @return Shared pointer to the new pipeline.
   static ImageOperatorPtr create() { return ImageOperatorPtr(new PipelineOperator()); }
 };
 
@@ -128,9 +134,9 @@ class PipelineOperator : public ImageOperator {
 /// @tparam T Numeric type for angle and coordinates (e.g., float, double).
 template <class T>
 class RotateOperator : public ImageOperator {
-  T angle_;              ///< Rotation angle in radians.
-  cv::Point_<T> pivot_;  ///< Center of rotation.
-  int interp_;           ///< Interpolation method.
+  T angle_;              ///< @brief Rotation angle in radians.
+  cv::Point_<T> pivot_;  ///< @brief Center of rotation.
+  int interp_;           ///< @brief Interpolation method.
 
  public:
   /// @brief Construct a rotation operator.
@@ -141,6 +147,11 @@ class RotateOperator : public ImageOperator {
       : ImageOperator("Rotate"), angle_(a), pivot_(p), interp_(i) {}
   virtual ~RotateOperator() {}
 
+  /// @brief Rotate the image by the angle around the pivot, keeping its size.
+  ///
+  /// A positive angle turns the image counter-clockwise on screen. Pixels that map from outside the source
+  /// repeat the nearest border pixel.
+  /// @param[in,out] img Image to rotate.
   virtual void apply(cv::Mat& img) {
     T a = cos(angle_), b = sin(angle_), _1 = 1;
     cv::Mat tmp;
@@ -153,6 +164,11 @@ class RotateOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param a Rotation angle in radians.
+  /// @param p Pivot point in pixels (default: origin).
+  /// @param i OpenCV interpolation flag (default: cv::INTER_LINEAR).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(T a, const cv::Point_<T>& p = cv::Point_<T>(0, 0), int i = cv::INTER_LINEAR) {
     return ImageOperatorPtr(new RotateOperator(a, p, i));
   }
@@ -162,9 +178,9 @@ class RotateOperator : public ImageOperator {
 /// @tparam T Numeric type for scale factors and coordinates.
 template <class T>
 class ScaleOperator : public ImageOperator {
-  cv::Point_<T> scale_;  ///< Scale factors (x, y).
-  cv::Point_<T> pivot_;  ///< Center of scaling.
-  int interp_;           ///< Interpolation method.
+  cv::Point_<T> scale_;  ///< @brief Scale factors (x, y).
+  cv::Point_<T> pivot_;  ///< @brief Center of scaling.
+  int interp_;           ///< @brief Interpolation method.
 
  public:
   /// @brief Construct with separate X/Y scale factors.
@@ -182,6 +198,10 @@ class ScaleOperator : public ImageOperator {
       : ImageOperator("Scale"), scale_(s, s), pivot_(p), interp_(i) {}
   virtual ~ScaleOperator() {}
 
+  /// @brief Scale the image around the pivot, keeping its size.
+  ///
+  /// Pixels that map from outside the source are set to zero.
+  /// @param[in,out] img Image to scale.
   virtual void apply(cv::Mat& img) {
     cv::Mat tmp;
     // scale image
@@ -193,12 +213,22 @@ class ScaleOperator : public ImageOperator {
 
   using ImageOperator::apply;
   using ImageOperator::name;
+  /// @brief Create the operator behind a shared pointer.
+  /// @param s Scale factors as (sx, sy).
+  /// @param p Pivot point in pixels (default: origin).
+  /// @param i OpenCV interpolation flag (default: cv::INTER_LINEAR).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(const cv::Point_<T>& s,
                                  const cv::Point_<T>& p = cv::Point_<T>(0, 0),
                                  int i = cv::INTER_LINEAR) {
     return ImageOperatorPtr(new ScaleOperator(s, p, i));
   }
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param s Scale factor for both axes.
+  /// @param p Pivot point in pixels (default: origin).
+  /// @param i OpenCV interpolation flag (default: cv::INTER_LINEAR).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(T s, const cv::Point_<T>& p = cv::Point_<T>(0, 0), int i = cv::INTER_LINEAR) {
     return ImageOperatorPtr(new ScaleOperator(s, p, i));
   }
@@ -208,8 +238,8 @@ class ScaleOperator : public ImageOperator {
 /// @tparam T Numeric type for translation coordinates.
 template <class T>
 class TranslateOperator : public ImageOperator {
-  cv::Point_<T> trans_;  ///< Translation offset (dx, dy).
-  int interp_;           ///< Interpolation method.
+  cv::Point_<T> trans_;  ///< @brief Translation offset (dx, dy).
+  int interp_;           ///< @brief Interpolation method.
 
  public:
   /// @brief Construct a translation operator.
@@ -219,6 +249,10 @@ class TranslateOperator : public ImageOperator {
       : ImageOperator("Translate"), trans_(t), interp_(i) {}
   virtual ~TranslateOperator() {}
 
+  /// @brief Shift the image by the offset, keeping its size.
+  ///
+  /// Pixels that map from outside the source are set to zero.
+  /// @param[in,out] img Image to shift.
   virtual void apply(cv::Mat& img) {
     cv::Mat tmp;
     // translate image
@@ -230,6 +264,10 @@ class TranslateOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param t Translation offset as (dx, dy) in pixels.
+  /// @param i OpenCV interpolation flag (default: cv::INTER_LINEAR).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(const cv::Point_<T>& t, int i = cv::INTER_LINEAR) {
     return ImageOperatorPtr(new TranslateOperator(t, i));
   }
@@ -239,8 +277,8 @@ class TranslateOperator : public ImageOperator {
 /// @tparam T Numeric type for transformation matrix elements.
 template <class T>
 class AffineOperator : public ImageOperator {
-  cv::Matx<T, 2, 3> map_;  ///< 2x3 affine transformation matrix.
-  int interp_;             ///< Interpolation method.
+  cv::Matx<T, 2, 3> map_;  ///< @brief 2x3 affine transformation matrix.
+  int interp_;             ///< @brief Interpolation method.
 
  public:
   /// @brief Construct an affine transformation operator.
@@ -249,6 +287,8 @@ class AffineOperator : public ImageOperator {
   AffineOperator(const cv::Matx<T, 2, 3>& m, int i = cv::INTER_LINEAR) : ImageOperator("Affine"), map_(m), interp_(i) {}
   virtual ~AffineOperator() {}
 
+  /// @brief Warp the image with the affine matrix, keeping its size.
+  /// @param[in,out] img Image to warp.
   virtual void apply(cv::Mat& img) {
     cv::Mat tmp;
     // warpAffine image
@@ -259,6 +299,10 @@ class AffineOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param m 2x3 matrix mapping source to destination coordinates.
+  /// @param i OpenCV interpolation flag (default: cv::INTER_LINEAR).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(const cv::Matx<T, 2, 3>& m, int i = cv::INTER_LINEAR) {
     return ImageOperatorPtr(new AffineOperator(m, i));
   }
@@ -268,8 +312,8 @@ class AffineOperator : public ImageOperator {
 /// @tparam T Numeric type for transformation matrix elements.
 template <class T>
 class PerspectiveOperator : public ImageOperator {
-  cv::Matx<T, 3, 3> map_;  ///< 3x3 perspective transformation matrix.
-  int interp_;             ///< Interpolation method.
+  cv::Matx<T, 3, 3> map_;  ///< @brief 3x3 perspective transformation matrix.
+  int interp_;             ///< @brief Interpolation method.
 
  public:
   /// @brief Construct a perspective transformation operator.
@@ -279,6 +323,8 @@ class PerspectiveOperator : public ImageOperator {
       : ImageOperator("Perspective"), map_(m), interp_(i) {}
   virtual ~PerspectiveOperator() {}
 
+  /// @brief Warp the image with the homography, keeping its size.
+  /// @param[in,out] img Image to warp.
   virtual void apply(cv::Mat& img) {
     cv::Mat tmp;
     // warpPerspective image
@@ -289,6 +335,10 @@ class PerspectiveOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param m 3x3 homography mapping source to destination coordinates.
+  /// @param i OpenCV interpolation flag (default: cv::INTER_LINEAR).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(const cv::Matx<T, 3, 3>& m, int i = cv::INTER_LINEAR) {
     return ImageOperatorPtr(new PerspectiveOperator(m, i));
   }
@@ -309,15 +359,16 @@ class NoOp : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
-  /// @brief Factory method.
+  /// @brief Create a no-op operator behind a shared pointer.
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create() { return ImageOperatorPtr(new NoOp); }
 };
 
 /// @brief Resize an image to specified dimensions.
 class ResizeOperator : public ImageOperator {
-  int width_;   ///< Target width.
-  int height_;  ///< Target height.
-  int interp_;  ///< Interpolation method.
+  int width_;   ///< @brief Target width.
+  int height_;  ///< @brief Target height.
+  int interp_;  ///< @brief Interpolation method.
 
  public:
   /// @brief Construct a resize operator.
@@ -327,6 +378,8 @@ class ResizeOperator : public ImageOperator {
   ResizeOperator(int w, int h, int i = cv::INTER_LINEAR) : ImageOperator("Resize"), width_(w), height_(h), interp_(i) {}
   virtual ~ResizeOperator() {}
 
+  /// @brief Resize the image to the target width and height.
+  /// @param[in,out] img Image to resize.
   virtual void apply(cv::Mat& img) {
     cv::Mat tmp;
     // resize image
@@ -337,6 +390,11 @@ class ResizeOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param w Target width in pixels.
+  /// @param h Target height in pixels.
+  /// @param i OpenCV interpolation flag (default: cv::INTER_LINEAR).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(int w, int h, int i = cv::INTER_LINEAR) {
     return ImageOperatorPtr(new ResizeOperator(w, h, i));
   }
@@ -344,7 +402,7 @@ class ResizeOperator : public ImageOperator {
 
 /// @brief Apply box blur (uniform averaging) filter.
 class BlurOperator : public ImageOperator {
-  int blur_;  ///< Kernel size for blur.
+  int blur_;  ///< @brief Kernel size for blur.
 
  public:
   /// @brief Construct a blur operator.
@@ -352,6 +410,8 @@ class BlurOperator : public ImageOperator {
   BlurOperator(int b) : ImageOperator("Blur"), blur_(b) {}
   virtual ~BlurOperator() {}
 
+  /// @brief Smooth the image with a normalized box filter.
+  /// @param[in,out] img Image to blur.
   virtual void apply(cv::Mat& img) {
     // blur image
     cv::blur(img, img, cv::Size(blur_, blur_));
@@ -360,13 +420,16 @@ class BlurOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param b Side length of the square kernel in pixels.
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(int b) { return ImageOperatorPtr(new BlurOperator(b)); }
 };
 
 /// @brief Apply Gaussian blur filter.
 class GaussianBlurOperator : public ImageOperator {
-  double sigma_;    ///< Gaussian sigma (standard deviation).
-  cv::Size ksize_;  ///< Kernel size (computed from sigma if zero).
+  double sigma_;    ///< @brief Gaussian sigma (standard deviation).
+  cv::Size ksize_;  ///< @brief Kernel size (computed from sigma if zero).
 
  public:
   /// @brief Construct with sigma and optional kernel size.
@@ -380,6 +443,8 @@ class GaussianBlurOperator : public ImageOperator {
   GaussianBlurOperator(int b) : ImageOperator("GaussionBlur"), sigma_(0), ksize_(b, b) {}
   virtual ~GaussianBlurOperator() {}
 
+  /// @brief Smooth the image with a Gaussian filter.
+  /// @param[in,out] img Image to blur.
   virtual void apply(cv::Mat& img) {
     // gaussian blur image
     cv::GaussianBlur(img, img, ksize_, sigma_);
@@ -388,9 +453,16 @@ class GaussianBlurOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param s Gaussian sigma.
+  /// @param ks Kernel size; if (0, 0), OpenCV derives it from sigma.
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(double s, const cv::Size& ks = cv::Size(0, 0)) {
     return ImageOperatorPtr(new GaussianBlurOperator(s, ks));
   }
+  /// @brief Create the operator behind a shared pointer.
+  /// @param b Side length of the square kernel, odd; OpenCV derives sigma from it.
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(int b) { return ImageOperatorPtr(new GaussianBlurOperator(b)); }
 };
 
@@ -399,7 +471,7 @@ class GaussianBlurOperator : public ImageOperator {
 /// Median filtering is effective for salt-and-pepper noise removal
 /// while preserving edges.
 class MedianBlurOperator : public ImageOperator {
-  int ksize_;  ///< Kernel size (must be odd).
+  int ksize_;  ///< @brief Kernel size (must be odd).
 
  public:
   /// @brief Construct a median blur operator.
@@ -407,14 +479,19 @@ class MedianBlurOperator : public ImageOperator {
   MedianBlurOperator(int ks = 3) : ImageOperator("MedianBlur"), ksize_(ks) {}
   virtual ~MedianBlurOperator() {}
 
+  /// @brief Replace every pixel with the median of its neighborhood.
+  /// @param[in,out] img Image to filter.
   virtual void apply(cv::Mat& img) {
-    // gaussian blur image
+    // median blur image
     cv::medianBlur(img, img, ksize_);
   }
 
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param ks Side length of the square neighborhood, odd (default: 3).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(int ks = 3) { return ImageOperatorPtr(new MedianBlurOperator(ks)); }
 };
 
@@ -423,9 +500,9 @@ class MedianBlurOperator : public ImageOperator {
 /// Bilateral filtering smooths images while keeping edges sharp by considering
 /// both spatial distance and color similarity.
 class BilateralOperator : public ImageOperator {
-  double sCol_;    ///< Filter sigma in color space.
-  double sSpace_;  ///< Filter sigma in coordinate space.
-  int d_;          ///< Diameter of pixel neighborhood.
+  double sCol_;    ///< @brief Filter sigma in color space.
+  double sSpace_;  ///< @brief Filter sigma in coordinate space.
+  int d_;          ///< @brief Diameter of pixel neighborhood.
 
  public:
   /// @brief Construct a bilateral filter operator.
@@ -436,6 +513,8 @@ class BilateralOperator : public ImageOperator {
       : ImageOperator("BilateralFilter"), sCol_(sigmaColor), sSpace_(sigmaSpace), d_(d) {}
   virtual ~BilateralOperator() {}
 
+  /// @brief Apply the bilateral filter to the image.
+  /// @param[in,out] img Image to filter.
   virtual void apply(cv::Mat& img) {
     cv::Mat tmp;
     // Bilateral filter -> not inplace
@@ -446,6 +525,11 @@ class BilateralOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param d Diameter of the pixel neighborhood; if <= 0, computed from sigmaSpace (default: 5).
+  /// @param sigmaColor Filter sigma in color space (default: 50).
+  /// @param sigmaSpace Filter sigma in coordinate space (default: 50).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(int d = 5, double sigmaColor = 50, double sigmaSpace = 50) {
     return ImageOperatorPtr(new BilateralOperator(d, sigmaColor, sigmaSpace));
   }
@@ -459,9 +543,9 @@ class BilateralOperator : public ImageOperator {
 /// texture and detail.
 /// @note Requires OpenCV photo module (opencv_photo).
 class FastNlMeansOperator : public ImageOperator {
-  float h_;            ///< Filter strength (higher h removes more noise).
-  int tmpWinSize_;     ///< Template window size (should be odd).
-  int searchWinSize_;  ///< Search window size (should be odd).
+  float h_;            ///< @brief Filter strength (higher h removes more noise).
+  int tmpWinSize_;     ///< @brief Template window size (should be odd).
+  int searchWinSize_;  ///< @brief Search window size (should be odd).
 
  public:
   /// @brief Construct a Fast NL Means denoising operator.
@@ -472,6 +556,8 @@ class FastNlMeansOperator : public ImageOperator {
       : ImageOperator("FastNlMeansFilter"), h_(h), tmpWinSize_(templateWindowSize), searchWinSize_(searchWindowSize) {}
   virtual ~FastNlMeansOperator() {}
 
+  /// @brief Denoise the image with non-local means.
+  /// @param[in,out] img Image to denoise.
   virtual void apply(cv::Mat& img) {
     if (img.depth() == 3)
       cv::fastNlMeansDenoisingColored(img, img, h_, h_, tmpWinSize_, searchWinSize_);
@@ -482,6 +568,11 @@ class FastNlMeansOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator behind a shared pointer.
+  /// @param h Filter strength (default: 3).
+  /// @param templateWindowSize Side length of the template patch in pixels (default: 7).
+  /// @param searchWindowSize Side length of the search window in pixels (default: 21).
+  /// @return Shared pointer to the new operator.
   static ImageOperatorPtr create(float h = 3, int templateWindowSize = 7, int searchWindowSize = 21) {
     return ImageOperatorPtr(new FastNlMeansOperator(h, templateWindowSize, searchWindowSize));
   }
@@ -493,8 +584,8 @@ class FastNlMeansOperator : public ImageOperator {
 ///
 /// Adds noise sampled from a uniform distribution U[lower, upper] to each pixel.
 class UniformNoiseOperator : public ImageOperator {
-  double lower_;  ///< Lower bound of uniform distribution.
-  double upper_;  ///< Upper bound of uniform distribution.
+  double lower_;  ///< @brief Lower bound of uniform distribution.
+  double upper_;  ///< @brief Upper bound of uniform distribution.
 
  public:
   /// @brief Construct a uniform noise operator.
@@ -503,6 +594,10 @@ class UniformNoiseOperator : public ImageOperator {
   UniformNoiseOperator(double l, double u) : ImageOperator("UniformNoise"), lower_(l), upper_(u) {}
   virtual ~UniformNoiseOperator() {}
 
+  /// @brief Add uniform noise to every pixel and channel.
+  ///
+  /// The sum is computed in double and converted back to the input depth, which saturates integer types.
+  /// @param[in,out] img Image to add noise to.
   virtual void apply(cv::Mat& img) {
     cv::Mat noise(img.size(), CV_64F, cv::Scalar(0));
     int type = img.type();

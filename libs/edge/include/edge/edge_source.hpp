@@ -128,11 +128,9 @@ class EdgeSourceT : public EdgeSourceI {
   EPE epe_;
 
  public:
-  /// @typedef EdgeResponseFilter
   /// @brief Type alias for the edge response filter
   typedef ERF EdgeResponseFilter;
 
-  /// @typedef EdgePixelExtractor
   /// @brief Type alias for the edge pixel extractor
   typedef EPE EdgePixelExtractor;
 
@@ -231,7 +229,7 @@ class EdgeSourceZC : public EdgeSourceNMS_ZC<ERF, ZC> {
  protected:
   using EdgeSourceT<ERF, ZC>::erf_;
   using EdgeSourceT<ERF, ZC>::epe_;
-  mutable double magMax_;  ///< Cached maximum magnitude (-1 = not yet computed)
+  mutable double magMax_;  ///< @brief Cached maximum magnitude (-1 = not yet computed)
 
   EdgeSourceZC() : magMax_(-1) {}
   EdgeSourceZC(const ValueManager::NameValueVector& options) : EdgeSourceNMS_ZC<ERF, ZC>(options), magMax_(-1) {}
@@ -268,16 +266,29 @@ class EdgeSourceGRAD : public EdgeSourceNMS<GRAD, NMS> {
   }
 
  public:
+  /// @brief Construct a gradient based edge source.
+  ///
+  /// @param useDir Whether the suppression reads the direction map instead of gx and gy
   EdgeSourceGRAD(bool useDir = false) : useDir_(useDir) { init(); }
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourceGRAD(const ValueManager::NameValueVector& options) : useDir_(false) {
     init();
     this->value(options);
   }
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourceGRAD(ValueManager::InitializerList& options) : useDir_(false) {
     init();
     this->value(options);
   }
 
+  /// @brief Get or set whether the direction map is used, via value interface.
+  ///
+  /// @param v Value object holding a bool or an integer, where non-zero means true; Value::NAV() only reads
+  /// @return The setting, after the change if one was made
   Value valueUseDir(const Value& v = Value::NAV()) {
     if (v.type()) useDir_ = v.type() == Value::BOOL ? v.getBool() : v.getInt() != 0;
     return useDir_;
@@ -318,9 +329,9 @@ class EdgeSourceGRAD : public EdgeSourceNMS<GRAD, NMS> {
 
 /// @brief Direction options for edge sources supporting multiple direction modes.
 enum ESDirectionOptions {
-  ESDO_NONE = 0,  ///< No direction enrichment
-  ESDO_GXGY,      ///< Use gradient components (gx, gy) for direction
-  ESDO_DIR        ///< Use pre-computed direction map
+  ESDO_NONE = 0,  ///< @brief No direction enrichment
+  ESDO_GXGY,      ///< @brief Use gradient components (gx, gy) for direction
+  ESDO_DIR        ///< @brief Use pre-computed direction map
 };
 
 /// @brief Laplace-based edge source using zero-crossing for edgel extraction.
@@ -348,16 +359,31 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
   ESDirectionOptions dirOps_;
 
  public:
+  /// @brief Construct a Laplacian based edge source.
+  ///
+  /// @param dirOp Which direction information of the gradient filter the zero-crossing search uses
+  /// @note Unlike the constructors that take options, this one does not register the parameters of the Laplacian
+  /// filter or es_dir_ops.
   EdgeSourceLAPLACE(ESDirectionOptions dirOp = ESDO_NONE) : dirOps_(dirOp) {}
+  /// @brief Construct with default settings, register the parameters and apply named values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourceLAPLACE(const ValueManager::NameValueVector& options) : dirOps_(ESDO_NONE) {
     init();
     this->value(options);
   }
+  /// @brief Construct with default settings, register the parameters and apply named values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourceLAPLACE(ValueManager::InitializerList& options) : dirOps_(ESDO_NONE) {
     init();
     this->value(options);
   }
 
+  /// @brief Get or set the direction option via value interface.
+  ///
+  /// @param v Value object holding an ESDirectionOptions value as integer; Value::NAV() only reads
+  /// @return The option as integer, after the change if one was made
   Value valueDirOps(const Value& v = Value::NAV()) {
     if (v.type()) dirOps_ = static_cast<ESDirectionOptions>(v.getInt());
     return static_cast<int>(dirOps_);
@@ -378,7 +404,7 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
   }
 
   /// @brief Process edge source from input image.
-  /// Computes quadrature filter and Laplace response, then extracts edges.
+  /// Computes the gradient and the Laplacian, then searches the zero crossings as the direction option says.
   /// @param img Input grayscale image
   virtual void process(const cv::Mat& img) override {
     fresults_.clear();
@@ -420,9 +446,9 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
 
 /// @brief Quadrature magnitude options for quadrature-based edge sources.
 enum ESQuadratureOptions {
-  ESQO_MAG = 0,  ///< Use odd response magnitude
-  ESQO_ENERGY,   ///< Use energy response
-  ESQO_PC,       ///< Use phase congruency
+  ESQO_MAG = 0,  ///< @brief Use odd response magnitude
+  ESQO_ENERGY,   ///< @brief Use energy response
+  ESQO_PC,       ///< @brief Use phase congruency
 };
 
 /// @brief Quadrature-based edge source using odd response and NMS.
@@ -449,22 +475,41 @@ class EdgeSourceQUAD : public EdgeSourceNMS<QUAD, NMS> {
   ESQuadratureOptions quadOps_;
 
  public:
+  /// @brief Construct a quadrature based edge source.
+  ///
+  /// @param quadOps Which response serves as magnitude; this class has no phase congruency, so only ESQO_ENERGY differs
+  /// from the odd response
+  /// @param useDir Whether the suppression reads the direction angles instead of the odd responses in x and y
   EdgeSourceQUAD(ESQuadratureOptions quadOps = ESQO_MAG, bool useDir = false) : useDir_(useDir), quadOps_(quadOps) {
     init();
   }
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourceQUAD(const ValueManager::NameValueVector& options) : useDir_(false), quadOps_(ESQO_MAG) {
     init();
     this->value(options);
   }
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourceQUAD(ValueManager::InitializerList& options) : useDir_(false), quadOps_(ESQO_MAG) {
     init();
     this->value(options);
   }
 
+  /// @brief Get or set whether the direction angles are used, via value interface.
+  ///
+  /// @param v Value object holding a bool or an integer, where non-zero means true; Value::NAV() only reads
+  /// @return The setting, after the change if one was made
   Value valueUseDir(const Value& v = Value::NAV()) {
     if (v.type()) useDir_ = v.type() == Value::BOOL ? v.getBool() : v.getInt() != 0;
     return useDir_;
   }
+  /// @brief Get or set the magnitude option via value interface.
+  ///
+  /// @param v Value object holding an ESQuadratureOptions value as integer; Value::NAV() only reads
+  /// @return The option as integer, after the change if one was made
   Value valueQuadOps(const Value& v = Value::NAV()) {
     if (v.type()) quadOps_ = static_cast<ESQuadratureOptions>(v.getInt());
     return static_cast<int>(quadOps_);
@@ -535,11 +580,21 @@ class EdgeSourcePC : public EdgeSourceQUAD<PC, NMS> {
   using EdgeSourceQUAD<PC, NMS>::quadOps_;
 
  public:
+  /// @brief Construct a phase congruency edge source using non-maximum suppression.
+  ///
+  /// @param quadOps Which response serves as magnitude
+  /// @param useDir Whether the suppression reads the direction angles instead of the odd responses in x and y
   EdgeSourcePC(ESQuadratureOptions quadOps = ESQO_PC, bool useDir = false) : EdgeSourceQUAD<PC, NMS>(quadOps, useDir) {}
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourcePC(const ValueManager::NameValueVector& options) {
     quadOps_ = ESQO_PC;
     this->value(options);
   }
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourcePC(ValueManager::InitializerList& options) {
     quadOps_ = ESQO_PC;
     this->value(options);
@@ -605,23 +660,41 @@ class EdgeSourceQUADZC : public EdgeSourceZC<QUAD, ZC> {
   ESQuadratureOptions quadOps_;
 
  public:
+  /// @brief Construct a quadrature based edge source using zero crossings.
+  ///
+  /// @param quadOps Which response magnitude() returns; the zero crossings are searched in the even response
+  /// @param dirOps Which direction information the zero-crossing search uses
   EdgeSourceQUADZC(ESQuadratureOptions quadOps = ESQO_MAG, ESDirectionOptions dirOps = ESDO_NONE)
       : dirOps_(dirOps), quadOps_(quadOps) {
     init();
   }
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourceQUADZC(const ValueManager::NameValueVector& options) : dirOps_(ESDO_NONE), quadOps_(ESQO_MAG) {
     init();
     this->value(options);
   }
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourceQUADZC(ValueManager::InitializerList& options) : dirOps_(ESDO_NONE), quadOps_(ESQO_MAG) {
     init();
     this->value(options);
   }
 
+  /// @brief Get or set the direction option via value interface.
+  ///
+  /// @param v Value object holding an ESDirectionOptions value as integer; Value::NAV() only reads
+  /// @return The option as integer, after the change if one was made
   Value valueDirOps(const Value& v = Value::NAV()) {
     if (v.type()) dirOps_ = static_cast<ESDirectionOptions>(v.getInt());
     return static_cast<int>(dirOps_);
   }
+  /// @brief Get or set the magnitude option via value interface.
+  ///
+  /// @param v Value object holding an ESQuadratureOptions value as integer; Value::NAV() only reads
+  /// @return The option as integer, after the change if one was made
   Value valueQuadOps(const Value& v = Value::NAV()) {
     if (v.type()) quadOps_ = static_cast<ESQuadratureOptions>(v.getInt());
     return static_cast<int>(quadOps_);
@@ -689,9 +762,19 @@ class EdgeSourcePCZC : public EdgeSourceQUADZC<PC, ZC> {
   using EdgeSourceQUADZC<PC, ZC>::quadOps_;
 
  public:
+  /// @brief Construct a phase congruency edge source using zero crossings.
+  ///
+  /// @param quadOps Which response magnitude() returns
+  /// @param dirOps Which direction information the zero-crossing search uses
   EdgeSourcePCZC(ESQuadratureOptions quadOps = ESQO_MAG, ESDirectionOptions dirOps = ESDO_NONE)
       : EdgeSourceQUADZC<PC, ZC>(quadOps, dirOps) {}
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourcePCZC(const ValueManager::NameValueVector& options) : EdgeSourceQUADZC<PC, ZC>(options) {}
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   EdgeSourcePCZC(ValueManager::InitializerList& options) : EdgeSourceQUADZC<PC, ZC>(options) {}
 
   using EdgeSourceT<PC, ZC>::responseFilter;
@@ -749,10 +832,22 @@ class EdgeSourcePCLZC : public EdgeSourceQUADZC<PCL, ZC> {
   IndexVector seeds_;
 
  public:
+  /// @brief Element type of the direction angles.
   typedef typename PCL::dir_type dir_type;
 
+  /// @brief Construct an edge source using the zero crossings of a phase congruency Laplacian.
+  ///
+  /// @param quadOps Which response magnitude() returns
+  /// @param dirOps Which direction information the zero-crossing search uses
   EdgeSourcePCLZC(ESQuadratureOptions quadOps = ESQO_MAG, ESDirectionOptions dirOps = ESDO_NONE)
       : EdgeSourceQUADZC<PCL, ZC>(quadOps, dirOps), dirMap_(), seeds_() {}
+  /// @brief Construct with named parameter values.
+  ///
+  /// quadOps and dirOps are set after the values, so they replace es_quad_ops and es_dir_ops of options.
+  ///
+  /// @param options Parameter names and values to set
+  /// @param quadOps Which response magnitude() returns
+  /// @param dirOps Which direction information the zero-crossing search uses
   EdgeSourcePCLZC(const ValueManager::NameValueVector& options,
                   ESQuadratureOptions quadOps = ESQO_MAG,
                   ESDirectionOptions dirOps = ESDO_NONE)
@@ -760,6 +855,13 @@ class EdgeSourcePCLZC : public EdgeSourceQUADZC<PCL, ZC> {
     this->quadOps_ = quadOps;
     this->dirOps_ = dirOps;
   }
+  /// @brief Construct with named parameter values.
+  ///
+  /// quadOps and dirOps are set after the values, so they replace es_quad_ops and es_dir_ops of options.
+  ///
+  /// @param options Parameter names and values to set
+  /// @param quadOps Which response magnitude() returns
+  /// @param dirOps Which direction information the zero-crossing search uses
   EdgeSourcePCLZC(ValueManager::InitializerList& options,
                   ESQuadratureOptions quadOps = ESQO_MAG,
                   ESDirectionOptions dirOps = ESDO_NONE)
@@ -773,6 +875,16 @@ class EdgeSourcePCLZC : public EdgeSourceQUADZC<PCL, ZC> {
   using EdgeSourceI::hysteresis;
   using EdgeSourceI::hysteresis_edgels;
 
+  /// @brief Keep the indices whose direction belongs to the x derivative.
+  ///
+  /// For angles centered on 0, those within a quarter of the upper bound of the x axis pass. For angles counting
+  /// from 0, the limits are a quarter of that size, so they do not select the same directions.
+  ///
+  /// @tparam FT Element type of the direction map
+  /// @param in Indices to filter
+  /// @param dir Direction angle per pixel
+  /// @param dirRange Range of the angles; a negative lower bound means they are centered on 0
+  /// @param out Indices that pass are appended
   template <class FT>
   static inline void filterDirX(const IndexVector& in,
                                 const cv::Mat& dir,
@@ -795,6 +907,15 @@ class EdgeSourcePCLZC : public EdgeSourceQUADZC<PCL, ZC> {
     }
   }
 
+  /// @brief Append the indices that belong to the y derivative.
+  ///
+  /// The condition is true for every angle, so all of in is appended.
+  ///
+  /// @tparam FT Element type of the direction map
+  /// @param in Indices to filter
+  /// @param dir Direction angle per pixel
+  /// @param dirRange Range of the angles; a negative lower bound means they are centered on 0
+  /// @param out Indices that pass are appended
   template <class FT>
   static inline void filterDirY(const IndexVector& in,
                                 const cv::Mat& dir,
@@ -817,6 +938,17 @@ class EdgeSourcePCLZC : public EdgeSourceQUADZC<PCL, ZC> {
     }
   }
 
+  /// @brief Copy the y derivative's map entries into the x derivative's map where the direction is steep.
+  ///
+  /// For angles centered on 0, an entry is copied if the absolute angle lies between a quarter and three quarters of
+  /// the upper bound. For angles counting from 0, the condition is true for every angle, so all entries are copied.
+  ///
+  /// @tparam FT Element type of the direction map
+  /// @param inY Entries of the map found for the y derivative
+  /// @param dir Direction angles
+  /// @param dirRange Range of the angles; a negative lower bound means they are centered on 0
+  /// @param inXOut Map found for the x derivative, updated in place
+  /// @param size Number of elements in each array
   template <class FT>
   static inline void filterDirCheckY(
       const char* inY, const FT* dir, const typename PCL::DirectionRange& dirRange, char* inXOut, int size) {
@@ -837,6 +969,15 @@ class EdgeSourcePCLZC : public EdgeSourceQUADZC<PCL, ZC> {
     }
   }
 
+  /// @brief filterDirCheckY() for whole matrices.
+  ///
+  /// Continuous matrices are processed in one run, others row by row.
+  ///
+  /// @tparam FT Element type of the direction map
+  /// @param inY Map (CV_8S) found for the y derivative
+  /// @param dir Direction angles of type FT
+  /// @param dirRange Range of the angles; a negative lower bound means they are centered on 0
+  /// @param inXOut Map (CV_8S) found for the x derivative, updated in place
   template <class FT>
   static inline void filterDirCheckY(const cv::Mat& inY,
                                      const cv::Mat& dir,

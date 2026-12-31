@@ -79,32 +79,32 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
   }
 
  protected:
-  int rows_;      ///< Original image rows.
-  int cols_;      ///< Original image columns.
-  int rows_ext_;  ///< Extended rows for optimal DFT size.
-  int cols_ext_;  ///< Extended columns for optimal DFT size.
-  FT waveL_;      ///< Filter wavelength.
-  FT sigmaOnf_;   ///< Bandwidth parameter.
+  int rows_;      ///< @brief Original image rows.
+  int cols_;      ///< @brief Original image columns.
+  int rows_ext_;  ///< @brief Extended rows for optimal DFT size.
+  int cols_ext_;  ///< @brief Extended columns for optimal DFT size.
+  FT waveL_;      ///< @brief Filter wavelength.
+  FT sigmaOnf_;   ///< @brief Bandwidth parameter.
 
-  mutable cv::Mat_<FT> dir_;     ///< Cached direction image.
-  mutable cv::Mat_<FT> phase_;   ///< Cached phase image.
-  mutable cv::Mat_<FT> energy_;  ///< Cached energy image.
-  mutable cv::Mat_<FT> o_;       ///< Cached odd magnitude image.
-  mutable cv::Mat_<FT> ox_;      ///< Cached odd X component.
-  mutable cv::Mat_<FT> oy_;      ///< Cached odd Y component.
-  mutable cv::Mat_<FT> e_;       ///< Cached even response.
+  mutable cv::Mat_<FT> dir_;     ///< @brief Cached direction image.
+  mutable cv::Mat_<FT> phase_;   ///< @brief Cached phase image.
+  mutable cv::Mat_<FT> energy_;  ///< @brief Cached energy image.
+  mutable cv::Mat_<FT> o_;       ///< @brief Cached odd magnitude image.
+  mutable cv::Mat_<FT> ox_;      ///< @brief Cached odd X component.
+  mutable cv::Mat_<FT> oy_;      ///< @brief Cached odd Y component.
+  mutable cv::Mat_<FT> e_;       ///< @brief Cached even response.
 
-  mutable bool dir_done_;     ///< Flag: direction computed.
-  mutable bool phase_done_;   ///< Flag: phase computed.
-  mutable bool odd_done_;     ///< Flag: odd magnitude computed.
-  mutable bool energy_done_;  ///< Flag: energy computed.
+  mutable bool dir_done_;     ///< @brief Flag: direction computed.
+  mutable bool phase_done_;   ///< @brief Flag: phase computed.
+  mutable bool odd_done_;     ///< @brief Flag: odd magnitude computed.
+  mutable bool energy_done_;  ///< @brief Flag: energy computed.
 
-  Range<FT> energyRange_;  ///< Range of energy values.
-  Range<FT> oddRange_;     ///< Range of odd filter values.
-  Range<FT> evenRange_;    ///< Range of even filter values.
+  Range<FT> energyRange_;  ///< @brief Range of energy values.
+  Range<FT> oddRange_;     ///< @brief Range of odd filter values.
+  Range<FT> evenRange_;    ///< @brief Range of even filter values.
 
-  cv::Mat_<std::complex<FT>> H_;  ///< Hilbert transform filter (odd).
-  cv::Mat_<FT> lgf_;              ///< Log-Gabor filter (even).
+  cv::Mat_<std::complex<FT>> H_;  ///< @brief Hilbert transform filter (odd).
+  cv::Mat_<FT> lgf_;              ///< @brief Log-Gabor filter (even).
 
   /// @brief Compute maximum filter response ranges.
   ///
@@ -155,19 +155,31 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
 
 
  public:
-  typedef IT img_type;     ///< Input image element type.
-  typedef FT grad_type;    ///< Gradient element type.
-  typedef FT mag_type;     ///< Magnitude element type.
-  typedef FT energy_type;  ///< Energy element type.
-  typedef FT dir_type;     ///< Direction element type.
-  typedef FT phase_type;   ///< Phase element type.
+  /// @brief Input image element type.
+  typedef IT img_type;
+  /// @brief Gradient element type.
+  typedef FT grad_type;
+  /// @brief Magnitude element type.
+  typedef FT mag_type;
+  /// @brief Energy element type.
+  typedef FT energy_type;
+  /// @brief Direction element type.
+  typedef FT dir_type;
+  /// @brief Phase element type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range type.
-  typedef Range<FT> GradientRange;   ///< Gradient value range type.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range type.
-  typedef Range<FT> EnergyRange;     ///< Energy value range type.
-  typedef Range<FT> DirectionRange;  ///< Direction value range type.
-  typedef Range<FT> PhaseRange;      ///< Phase value range type.
+  /// @brief Intensity value range type.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range type.
+  typedef Range<FT> GradientRange;
+  /// @brief Magnitude value range type.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range type.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range type.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range type.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct a Log-Gabor quadrature filter.
   /// @param waveLength Filter wavelength (default: 5).

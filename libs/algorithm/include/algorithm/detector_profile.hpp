@@ -38,7 +38,7 @@ enum class DetectorId : int {
   LSD_EL,
   LSD_EP,
   LSD_HOUGHP,
-  COUNT  ///< Sentinel: number of detector types.
+  COUNT  ///< @brief Sentinel: number of detector types.
 };
 
 /// @brief Convert DetectorId to human-readable name string.
@@ -107,41 +107,65 @@ class DetectorProfile {
   // ----- Knob accessors -----
 
   /// @brief Get the detail knob value [0, 100].
+  ///
+  /// @return Current value.
   double detail() const { return detail_; }
 
   /// @brief Set the detail knob value [0, 100].
+  ///
+  /// @param v New value, clamped to [0, 100].
   void set_detail(double v) { detail_ = std::clamp(v, 0.0, 100.0); }
 
   /// @brief Get the gap tolerance knob value [0, 100].
+  ///
+  /// @return Current value.
   double gap_tolerance() const { return gap_tolerance_; }
 
   /// @brief Set the gap tolerance knob value [0, 100].
+  ///
+  /// @param v New value, clamped to [0, 100].
   void set_gap_tolerance(double v) { gap_tolerance_ = std::clamp(v, 0.0, 100.0); }
 
   /// @brief Get the minimum length knob value [0, 100].
+  ///
+  /// @return Current value.
   double min_length() const { return min_length_; }
 
   /// @brief Set the minimum length knob value [0, 100].
+  ///
+  /// @param v New value, clamped to [0, 100].
   void set_min_length(double v) { min_length_ = std::clamp(v, 0.0, 100.0); }
 
   /// @brief Get the precision knob value [0, 100].
+  ///
+  /// @return Current value.
   double precision() const { return precision_; }
 
   /// @brief Set the precision knob value [0, 100].
+  ///
+  /// @param v New value, clamped to [0, 100].
   void set_precision(double v) { precision_ = std::clamp(v, 0.0, 100.0); }
 
   // ----- Adaptive factor accessors -----
 
   /// @brief Get the contrast scaling factor [0.1, 2.0].
+  ///
+  /// @return Current factor.
   double contrast_factor() const { return contrast_factor_; }
 
   /// @brief Set the contrast scaling factor [0.1, 2.0].
+  ///
+  /// @param v New factor, clamped to [0.1, 2.0].
   void set_contrast_factor(double v) { contrast_factor_ = std::clamp(v, 0.1, 2.0); }
 
   /// @brief Get the noise scaling factor [0.5, 2.0].
+  ///
+  /// @return Current factor.
   double noise_factor() const { return noise_factor_; }
 
   /// @brief Set the noise scaling factor [0.5, 2.0].
+  ///
+  /// @param v New factor, clamped to [0.5, 2.0].
   void set_noise_factor(double v) { noise_factor_ = std::clamp(v, 0.5, 2.0); }
 
   // ----- Parameter generation -----
@@ -180,40 +204,58 @@ class DetectorProfile {
   static std::vector<std::string> supported_detectors();
 
  private:
-  double detail_ = 50;            ///< Detail knob [0, 100].
-  double gap_tolerance_ = 50;     ///< Gap tolerance knob [0, 100].
-  double min_length_ = 50;        ///< Minimum length knob [0, 100].
-  double precision_ = 50;         ///< Precision knob [0, 100].
-  double contrast_factor_ = 1.0;  ///< Adaptive contrast factor [0.1, 2.0].
-  double noise_factor_ = 1.0;     ///< Adaptive noise factor [0.5, 2.0].
+  double detail_ = 50;            ///< @brief Detail knob [0, 100].
+  double gap_tolerance_ = 50;     ///< @brief Gap tolerance knob [0, 100].
+  double min_length_ = 50;        ///< @brief Minimum length knob [0, 100].
+  double precision_ = 50;         ///< @brief Precision knob [0, 100].
+  double contrast_factor_ = 1.0;  ///< @brief Adaptive contrast factor [0.1, 2.0].
+  double noise_factor_ = 1.0;     ///< @brief Adaptive noise factor [0.5, 2.0].
 
   // ----- Per-detector mapping functions -----
 
   /// @brief Map knobs to LsdCC parameters.
+  ///
+  /// @return Name-value pairs for LsdCC.
   ParamConfig map_lsd_cc() const;
 
   /// @brief Map knobs to LsdCP parameters.
+  ///
+  /// @return Name-value pairs for LsdCP.
   ParamConfig map_lsd_cp() const;
 
   /// @brief Map knobs to LsdBurns parameters.
+  ///
+  /// @return Name-value pairs for LsdBurns.
   ParamConfig map_lsd_burns() const;
 
   /// @brief Map knobs to LsdFBW parameters.
+  ///
+  /// @return Name-value pairs for LsdFBW.
   ParamConfig map_lsd_fbw() const;
 
   /// @brief Map knobs to LsdFGioi parameters.
+  ///
+  /// @return Name-value pairs for LsdFGioi.
   ParamConfig map_lsd_fgioi() const;
 
   /// @brief Map knobs to LsdEDLZ parameters.
+  ///
+  /// @return Name-value pairs for LsdEDLZ.
   ParamConfig map_lsd_edlz() const;
 
   /// @brief Map knobs to LsdEL parameters.
+  ///
+  /// @return Name-value pairs for LsdEL.
   ParamConfig map_lsd_el() const;
 
   /// @brief Map knobs to LsdEP parameters.
+  ///
+  /// @return Name-value pairs for LsdEP.
   ParamConfig map_lsd_ep() const;
 
   /// @brief Map knobs to LsdHoughP parameters.
+  ///
+  /// @return Name-value pairs for LsdHoughP.
   ParamConfig map_lsd_houghp() const;
 };
 

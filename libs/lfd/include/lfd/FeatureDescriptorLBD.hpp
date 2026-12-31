@@ -57,12 +57,13 @@ namespace lsfm {
 /// @tparam FT Float type for descriptor elements
 template <class FT>
 struct FdLBD {
+  /// @brief Construct with an empty descriptor.
   FdLBD() : data() {}
   /// @brief Construct from descriptor matrix.
   /// @param d The descriptor matrix
   FdLBD(const cv::Mat& d) : data(d) {}
 
-  cv::Mat data;  ///< Descriptor data matrix
+  cv::Mat data;  ///< @brief Descriptor data matrix
 
   /// @brief Compute L2 distance to another descriptor.
   /// @param rhs The other descriptor

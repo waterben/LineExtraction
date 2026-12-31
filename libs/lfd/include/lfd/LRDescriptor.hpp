@@ -21,13 +21,14 @@ namespace lsfm {
 /// @tparam cn Number of channels per side (total size = cn * 2)
 template <class FT, int cn>
 struct LRDescritpor {
+  /// @brief Construct with all descriptor values 0.
   LRDescritpor() {}
 
   /// @brief Construct from raw data pointer.
   /// @param d Pointer to source data (must contain cn * 2 elements)
   LRDescritpor(const FT* d) : data() { std::copy_n(d, cn * 2, data); }
 
-  FT data[static_cast<size_t>(cn * 2)]{};  ///< Raw descriptor data (left and right halves)
+  FT data[static_cast<size_t>(cn * 2)]{};  ///< @brief Raw descriptor data (left and right halves)
 
   /// @brief Get pointer to the left descriptor half.
   /// @return Pointer to the first cn elements

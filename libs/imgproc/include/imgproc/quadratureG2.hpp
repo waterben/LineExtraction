@@ -86,7 +86,7 @@ class QuadratureG2 : public Quadrature<IT, FT, FT, FT, FT> {
   /// @return Function value: 0.9780 * (-0.7515 + x²) * exp(-x²).
   static FT H24(FT x) { return static_cast<FT>(static_cast<FT>(0.9780 * (-0.7515 + x * x)) * exp(-x * x)); }
 
-  /// Function pointer type for kernel generation.
+  /// @brief Function pointer type for kernel generation.
   typedef FT (*KernelType)(FT x);
 
   /// @brief Create a 1D filter kernel from a basis function.
@@ -103,48 +103,48 @@ class QuadratureG2 : public Quadrature<IT, FT, FT, FT, FT> {
   }
 
  private:
-  /// X-derivative kernel (unused in current implementation).
+  /// @brief X-derivative kernel (unused in current implementation).
   cv::Mat_<FT> m_dx;
-  /// Y-derivative kernel (unused in current implementation).
+  /// @brief Y-derivative kernel (unused in current implementation).
   cv::Mat_<FT> m_dy;
 
-  /// G2 basis filter 1 (second derivative).
+  /// @brief G2 basis filter 1 (second derivative).
   cv::Mat_<FT> m_g1;
-  /// G2 basis filter 2 (Gaussian envelope).
+  /// @brief G2 basis filter 2 (Gaussian envelope).
   cv::Mat_<FT> m_g2;
-  /// G2 basis filter 3 (first derivative scaled).
+  /// @brief G2 basis filter 3 (first derivative scaled).
   cv::Mat_<FT> m_g3;
-  /// H2 basis filter 1.
+  /// @brief H2 basis filter 1.
   cv::Mat_<FT> m_h1;
-  /// H2 basis filter 2.
+  /// @brief H2 basis filter 2.
   cv::Mat_<FT> m_h2;
-  /// H2 basis filter 3.
+  /// @brief H2 basis filter 3.
   cv::Mat_<FT> m_h3;
-  /// H2 basis filter 4.
+  /// @brief H2 basis filter 4.
   cv::Mat_<FT> m_h4;
 
-  /// G2 filter response a (g1 * g2^T).
+  /// @brief G2 filter response a (g1 * g2^T).
   cv::Mat_<FT> m_g2a;
-  /// G2 filter response b (g3 * g3^T).
+  /// @brief G2 filter response b (g3 * g3^T).
   cv::Mat_<FT> m_g2b;
-  /// G2 filter response c (g2 * g1^T).
+  /// @brief G2 filter response c (g2 * g1^T).
   cv::Mat_<FT> m_g2c;
-  /// H2 filter response a.
+  /// @brief H2 filter response a.
   cv::Mat_<FT> m_h2a;
-  /// H2 filter response b.
+  /// @brief H2 filter response b.
   cv::Mat_<FT> m_h2b;
-  /// H2 filter response c.
+  /// @brief H2 filter response c.
   cv::Mat_<FT> m_h2c;
-  /// H2 filter response d.
+  /// @brief H2 filter response d.
   cv::Mat_<FT> m_h2d;
 
-  /// Steering coefficient 1 for full steering mode.
+  /// @brief Steering coefficient 1 for full steering mode.
   cv::Mat_<FT> m_c1;
-  /// Steering coefficient 2 for orientation computation.
+  /// @brief Steering coefficient 2 for orientation computation.
   cv::Mat_<FT> m_c2;
-  /// Steering coefficient 3 for orientation computation.
+  /// @brief Steering coefficient 3 for orientation computation.
   cv::Mat_<FT> m_c3;
-  /// Dominant orientation (theta).
+  /// @brief Dominant orientation (theta).
   cv::Mat_<FT> m_theta;
 
 #ifdef ENABLE_G2_FULL_STEER
@@ -152,42 +152,42 @@ class QuadratureG2 : public Quadrature<IT, FT, FT, FT, FT> {
   cv::Mat_<FT> m_s;
 #endif
 
-  /// Cached energy image.
+  /// @brief Cached energy image.
   mutable cv::Mat energy_;
-  /// Cached phase image.
+  /// @brief Cached phase image.
   mutable cv::Mat phase_;
-  /// Cached odd response X component.
+  /// @brief Cached odd response X component.
   mutable cv::Mat ox_;
-  /// Cached odd response Y component.
+  /// @brief Cached odd response Y component.
   mutable cv::Mat oy_;
-  /// Cached even filter response.
+  /// @brief Cached even filter response.
   mutable cv::Mat e_;
-  /// Cached odd filter response.
+  /// @brief Cached odd filter response.
   mutable cv::Mat o_;
 
-  /// Range of odd filter responses.
+  /// @brief Range of odd filter responses.
   Range<FT> oddRange_;
-  /// Range of even filter responses.
+  /// @brief Range of even filter responses.
   Range<FT> evenRange_;
-  /// Range of energy values.
+  /// @brief Range of energy values.
   Range<FT> energyRange_;
 
   using Quadrature<IT, FT, FT, FT, FT>::intRange_;
 
-  /// Kernel size.
+  /// @brief Kernel size.
   int ksize_;
-  /// Kernel spacing.
+  /// @brief Kernel spacing.
   FT kspacing_;
-  /// Filter anchor point.
+  /// @brief Filter anchor point.
   cv::Point anchor;
 
-  /// Flag indicating energy has been computed.
+  /// @brief Flag indicating energy has been computed.
   mutable bool energy_done_;
-  /// Flag indicating phase has been computed.
+  /// @brief Flag indicating phase has been computed.
   mutable bool phase_done_;
-  /// Flag indicating odd X/Y have been computed.
+  /// @brief Flag indicating odd X/Y have been computed.
   mutable bool oxy_done_;
-  /// Flag indicating even/odd have been computed.
+  /// @brief Flag indicating even/odd have been computed.
   mutable bool eo_done_;
 
   /// @brief Create all filter kernels.
@@ -247,19 +247,31 @@ class QuadratureG2 : public Quadrature<IT, FT, FT, FT, FT> {
   }
 
  public:
-  typedef IT img_type;     ///< Input image element type.
-  typedef FT grad_type;    ///< Gradient element type.
-  typedef FT mag_type;     ///< Magnitude element type.
-  typedef FT energy_type;  ///< Energy element type.
-  typedef FT dir_type;     ///< Direction element type.
-  typedef FT phase_type;   ///< Phase element type.
+  /// @brief Input image element type.
+  typedef IT img_type;
+  /// @brief Gradient element type.
+  typedef FT grad_type;
+  /// @brief Magnitude element type.
+  typedef FT mag_type;
+  /// @brief Energy element type.
+  typedef FT energy_type;
+  /// @brief Direction element type.
+  typedef FT dir_type;
+  /// @brief Phase element type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range type.
-  typedef Range<FT> GradientRange;   ///< Gradient value range type.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range type.
-  typedef Range<FT> EnergyRange;     ///< Energy value range type.
-  typedef Range<FT> DirectionRange;  ///< Direction value range type.
-  typedef Range<FT> PhaseRange;      ///< Phase value range type.
+  /// @brief Intensity value range type.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range type.
+  typedef Range<FT> GradientRange;
+  /// @brief Magnitude value range type.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range type.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range type.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range type.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct a G2 quadrature filter with specified parameters.
   /// @param kernel_size Kernel size (default: 9, must be odd, range 3-99).

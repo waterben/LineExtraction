@@ -45,24 +45,24 @@ namespace lsfm {
 /// @see PhaseCongruencyI Phase congruency interface
 template <class IT = uchar, class FT = float, template <typename, typename> class P = Polar>
 class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
-  std::vector<cv::Mat_<std::complex<FT>>> fo_;  ///< Odd filters per scale.
-  std::vector<cv::Mat_<FT>> fe_;                ///< Even filters per scale.
+  std::vector<cv::Mat_<std::complex<FT>>> fo_;  ///< @brief Odd filters per scale.
+  std::vector<cv::Mat_<FT>> fe_;                ///< @brief Even filters per scale.
 
-  cv::Mat_<FT> weight;  ///< Frequency spread weighting.
-  cv::Mat_<FT> sumAn;   ///< Sum of amplitudes across scales.
-  cv::Mat_<FT> zeros;   ///< Zero matrix for max operations.
+  cv::Mat_<FT> weight;  ///< @brief Frequency spread weighting.
+  cv::Mat_<FT> sumAn;   ///< @brief Sum of amplitudes across scales.
+  cv::Mat_<FT> zeros;   ///< @brief Zero matrix for max operations.
 
-  mutable bool pc_done_;     ///< Phase congruency computed flag.
-  mutable cv::Mat_<FT> pc_;  ///< Cached phase congruency.
+  mutable bool pc_done_;     ///< @brief Phase congruency computed flag.
+  mutable cv::Mat_<FT> pc_;  ///< @brief Cached phase congruency.
 
-  FT k_;        ///< Noise threshold multiplier.
-  FT g_;        ///< Frequency spread weighting gain.
-  FT cutOff_;   ///< Frequency spread weighting cutoff.
-  FT dGain_;    ///< Frequency deviation penalty.
-  FT nMethod_;  ///< Noise estimation method.
-  FT eps_;      ///< Small value to avoid division by zero.
-  FT T_;        ///< Estimated noise threshold.
-  int nscale_;  ///< Number of filter scales.
+  FT k_;        ///< @brief Noise threshold multiplier.
+  FT g_;        ///< @brief Frequency spread weighting gain.
+  FT cutOff_;   ///< @brief Frequency spread weighting cutoff.
+  FT dGain_;    ///< @brief Frequency deviation penalty.
+  FT nMethod_;  ///< @brief Noise estimation method.
+  FT eps_;      ///< @brief Small value to avoid division by zero.
+  FT T_;        ///< @brief Estimated noise threshold.
+  int nscale_;  ///< @brief Number of filter scales.
 
   /// @brief Refuse a number of scales outside 1 to 16.
   ///
@@ -143,19 +143,31 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
 
 
  public:
-  typedef IT img_type;     ///< Input image type.
-  typedef FT grad_type;    ///< Gradient type.
-  typedef FT mag_type;     ///< Magnitude type.
-  typedef FT energy_type;  ///< Energy type.
-  typedef FT dir_type;     ///< Direction type.
-  typedef FT phase_type;   ///< Phase type.
+  /// @brief Input image type.
+  typedef IT img_type;
+  /// @brief Gradient type.
+  typedef FT grad_type;
+  /// @brief Magnitude type.
+  typedef FT mag_type;
+  /// @brief Energy type.
+  typedef FT energy_type;
+  /// @brief Direction type.
+  typedef FT dir_type;
+  /// @brief Phase type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range.
-  typedef Range<FT> GradientRange;   ///< Gradient value range.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range.
-  typedef Range<FT> EnergyRange;     ///< Energy value range.
-  typedef Range<FT> DirectionRange;  ///< Direction value range.
-  typedef Range<FT> PhaseRange;      ///< Phase value range.
+  /// @brief Intensity value range.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range.
+  typedef Range<FT> GradientRange;
+  /// @brief Magnitude value range.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct Phase Congruency detector with SQF.
   /// @param scale Base filter scale (default: 1).

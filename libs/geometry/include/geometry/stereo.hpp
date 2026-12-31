@@ -175,10 +175,11 @@ inline Plane<FT> planeFromLine(
 template <class FT>
 class Stereo {
  protected:
-  Camera<FT> camL_, camR_;  ///< Left and right cameras.
-  Matx33<FT> rotL_, rotR_;  ///< Cached rotation matrices.
+  Camera<FT> camL_, camR_;  ///< @brief Left and right cameras.
+  Matx33<FT> rotL_, rotR_;  ///< @brief Cached rotation matrices.
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from projection matrices.
@@ -379,6 +380,7 @@ class StereoPlane : public Stereo<FT> {
   using Stereo<FT>::rotR_;
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from projection matrices.

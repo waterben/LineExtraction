@@ -35,13 +35,16 @@ namespace lsfm {
 /// @tparam PT Point type template (default Vec2).
 template <class FT, template <class> class PT = Vec2>
 class Polygon {
-  PT<FT> piviot_;                  ///< Pivot point (local origin).
-  std::vector<PT<FT>> verticies_;  ///< Vertices in local coordinates.
+  PT<FT> piviot_;                  ///< @brief Pivot point (local origin).
+  std::vector<PT<FT>> verticies_;  ///< @brief Vertices in local coordinates.
 
  public:
-  typedef FT float_type;                         ///< Floating-point type alias.
-  typedef PT<FT> point_type;                     ///< Point type alias.
-  typedef std::vector<point_type> VertexVector;  ///< Vertex container type.
+  /// @brief Scalar type of the coordinates.
+  typedef FT float_type;
+  /// @brief Point type.
+  typedef PT<FT> point_type;
+  /// @brief Vertex container type.
+  typedef std::vector<point_type> VertexVector;
 
   /// @brief Construct empty polygon with given pivot.
   /// @param piviot Pivot point (default origin).

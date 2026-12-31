@@ -32,23 +32,23 @@ namespace lsfm {
 /// runs BFGS and CG; the default LBFGS++ solver runs L-BFGS-B for every value.
 /// The values match LineOptimizerMethod.
 enum class PrecisionSearchStrategy : int {
-  BFGS = 0,   ///< BFGS quasi-Newton method.
-  LBFGS = 1,  ///< Box-constrained L-BFGS-B.
-  CG = 2      ///< Conjugate gradient.
+  BFGS = 0,   ///< @brief BFGS quasi-Newton method.
+  LBFGS = 1,  ///< @brief Box-constrained L-BFGS-B.
+  CG = 2      ///< @brief Conjugate gradient.
 };
 
 /// @brief Stop strategy enumeration for precision optimization.
 enum class PrecisionStopStrategy : int {
-  DELTA = 0,     ///< Stop when objective delta < threshold.
-  GRAD_NORM = 1  ///< Stop when gradient norm < threshold.
+  DELTA = 0,     ///< @brief Stop when objective delta < threshold.
+  GRAD_NORM = 1  ///< @brief Stop when gradient norm < threshold.
 };
 
 /// @brief Interpolation mode for gradient sampling.
 enum class InterpolationMode : int {
-  NEAREST = 0,        ///< Nearest neighbor.
-  NEAREST_ROUND = 1,  ///< Fast rounded nearest neighbor.
-  BILINEAR = 2,       ///< Bilinear interpolation.
-  BICUBIC = 3         ///< Bicubic interpolation.
+  NEAREST = 0,        ///< @brief Nearest neighbor.
+  NEAREST_ROUND = 1,  ///< @brief Fast rounded nearest neighbor.
+  BILINEAR = 2,       ///< @brief Bilinear interpolation.
+  BICUBIC = 3         ///< @brief Bicubic interpolation.
 };
 
 /// @brief Headless precision optimizer for line segments.
@@ -67,8 +67,11 @@ enum class InterpolationMode : int {
 /// @endcode
 class PrecisionOptimize : public ValueManager {
  public:
+  /// @brief Line segment type that is optimized.
   using LineSegmentType = LineSegment<double>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
+  /// @brief Function that computes the mean magnitude along a line.
   using MeanFunc = MeanHelper<double, Vec2>::func_type;
 
   /// @brief The mean magnitude of a line over a grid of shifts and rotations, see surface().

@@ -31,8 +31,8 @@ class ValueManager {
 
   /// @brief Internal entry storing a parameter's functor and description.
   struct ValueEntry {
-    std::string description{};  ///< Human-readable parameter description.
-    Functor func{};             ///< Functor for get (NAV input) or set operations.
+    std::string description{};  ///< @brief Human-readable parameter description.
+    Functor func{};             ///< @brief Functor for get (NAV input) or set operations.
 
     ValueEntry() = default;
 
@@ -43,13 +43,14 @@ class ValueManager {
   };
 
   typedef std::map<std::string, ValueEntry> ValueMap;
-  ValueMap values_{};  ///< Map of registered parameter names to entries.
+  ValueMap values_{};  ///< @brief Map of registered parameter names to entries.
 
   /// @brief Default constructor.
   ValueManager() {}
 
   /// @brief Copy constructor.
   /// @param om ValueManager to copy parameters from.
+  /// @note The functors are copied as they are, so they still act on the object they were registered for.
   ValueManager(const ValueManager& om) : values_(om.values_) {}
 
   /// @brief Move constructor.
@@ -103,20 +104,26 @@ class ValueManager {
 
   /// @brief Container for parameter name, value, and description.
   struct NameValuePair {
-    std::string name{};         ///< Parameter name.
-    std::string description{};  ///< Parameter description.
-    Value value{};              ///< Current parameter value.
+    std::string name{};         ///< @brief Parameter name.
+    std::string description{};  ///< @brief Parameter description.
+    Value value{};              ///< @brief Current parameter value.
 
     NameValuePair() = default;
 
     /// @brief Construct with name, value, and optional description.
+    ///
+    /// @param n Parameter name.
+    /// @param v Parameter value.
+    /// @param d Parameter description.
     NameValuePair(std::string n, const Value& v, std::string d = std::string())
         : name(std::move(n)), description(std::move(d)), value(v) {}
   };
 
 
-  typedef std::vector<NameValuePair> NameValueVector;            ///< Vector of name-value pairs.
-  typedef std::initializer_list<NameValuePair> InitializerList;  ///< Initializer list type.
+  /// @brief Vector of name-value pairs.
+  typedef std::vector<NameValuePair> NameValueVector;
+  /// @brief Initializer list type.
+  typedef std::initializer_list<NameValuePair> InitializerList;
 
   /// @brief Get all registered parameters.
   /// @return Vector of all name-value pairs.
@@ -207,12 +214,18 @@ class ValueManager {
 };
 
 /// @brief Specialization to merge all parameters from another ValueManager.
+///
+/// A parameter of @p vm replaces one of the same name. Its functor is copied as it is, so it still acts on the
+/// object it was registered for, which has to outlive the use of the parameter here.
+/// @param vm Manager whose parameters to add.
 template <>
 inline void ValueManager::addManager<ValueManager>(const ValueManager& vm) {
   for_each(vm.values_.begin(), vm.values_.end(),
            [this](const std::pair<std::string, ValueEntry>& e) { this->values_[e.first] = e.second; });
 }
 
-typedef ValueManager::NameValuePair NV;    ///< Shorthand for NameValuePair.
-typedef ValueManager::InitializerList IL;  ///< Shorthand for InitializerList.
+/// @brief Shorthand for NameValuePair.
+typedef ValueManager::NameValuePair NV;
+/// @brief Shorthand for InitializerList.
+typedef ValueManager::InitializerList IL;
 }  // namespace lsfm

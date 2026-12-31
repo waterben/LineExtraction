@@ -21,8 +21,8 @@ namespace lsfm {
 
 /// @brief Merge strategy enumeration.
 enum class MergeType : int {
-  STANDARD = 0,  ///< Merge using furthest endpoints of the pair.
-  AVG = 1        ///< Merge by averaging the endpoint positions.
+  STANDARD = 0,  ///< @brief Merge using furthest endpoints of the pair.
+  AVG = 1        ///< @brief Merge by averaging the endpoint positions.
 };
 
 /// @brief Merges collinear or near-collinear line segments into longer ones.
@@ -37,7 +37,9 @@ enum class MergeType : int {
 template <class FT>
 class LineMerge : public ValueManager {
  public:
+  /// @brief Line segment type merged by this class.
   using LineSegmentType = LineSegment<FT>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
 
   /// @brief Construct with default parameters.
@@ -122,11 +124,11 @@ class LineMerge : public ValueManager {
   }
 
  private:
-  FT max_dist_;           ///< Maximum endpoint distance for merge candidates.
-  FT angle_error_;        ///< Maximum angle difference in degrees.
-  FT distance_error_;     ///< Maximum perpendicular distance.
-  FT parallel_error_;     ///< Maximum parallel gap.
-  MergeType merge_type_;  ///< Merge strategy.
+  FT max_dist_;           ///< @brief Maximum endpoint distance for merge candidates.
+  FT angle_error_;        ///< @brief Maximum angle difference in degrees.
+  FT distance_error_;     ///< @brief Maximum perpendicular distance.
+  FT parallel_error_;     ///< @brief Maximum parallel gap.
+  MergeType merge_type_;  ///< @brief Merge strategy.
 
   /// @brief Register parameters with ValueManager.
   void init() {

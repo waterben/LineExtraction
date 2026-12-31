@@ -38,8 +38,8 @@ struct CVPerformanceData : public GenericInputData {
     }
   }
 
-  cv::Mat src{};       ///< Source image (BGR)
-  cv::Mat src_gray{};  ///< Grayscale version of source image
+  cv::Mat src{};       ///< @brief Source image (BGR)
+  cv::Mat src_gray{};  ///< @brief Grayscale version of source image
 };
 
 /// @brief Data provider for CV performance data
@@ -193,7 +193,9 @@ constexpr int TASK_NO_5 = 8;
 /// The default implementation of run() calls prepareImpl() once, then runImpl() in a loop with timing.
 class CVPerformanceTaskBase : public PerformanceTask<CVPerformanceData> {
  public:
+  /// @brief Performance task base class
   using Base = PerformanceTask<CVPerformanceData>;
+  /// @brief Type of the input data
   using InputData = CVPerformanceData;
 
   /// @brief Construct a CV performance task.
@@ -207,12 +209,19 @@ class CVPerformanceTaskBase : public PerformanceTask<CVPerformanceData> {
   using Base::name;
 
   /// @brief Check if task requires RGB input
+  ///
+  /// @return True if TASK_RGB is set
   bool rgb() const { return (flags_ & TASK_RGB) != 0; }
 
   /// @brief Check if task uses squared magnitude
+  ///
+  /// @return True if TASK_SQR is set
   bool sqr() const { return (flags_ & TASK_SQR) != 0; }
 
   /// @brief Get border size for task
+  ///
+  /// @return -2 with TASK_NO_3, else -3 with TASK_NO_5, else 0. A negative value is the width of the frame that
+  ///         applyBorder() paints over the outer pixels of a result.
   virtual int border() const {
     if (flags_ & TASK_NO_3) return -2;
     if (flags_ & TASK_NO_5) return -3;
@@ -220,7 +229,12 @@ class CVPerformanceTaskBase : public PerformanceTask<CVPerformanceData> {
   }
 
   /// @brief Access current measure for legacy compatibility
+  ///
+  /// @return Measure of the input prepared last
   CVPerformanceMeasure& measure_ref() { return current_measure_; }
+  /// @brief Read the current measure for legacy compatibility
+  ///
+  /// @return Measure of the input prepared last
   const CVPerformanceMeasure& measure_ref() const { return current_measure_; }
 
   /// @brief Legacy interface: called for saving visual results
@@ -230,6 +244,8 @@ class CVPerformanceTaskBase : public PerformanceTask<CVPerformanceData> {
   virtual void value(const std::string& /*param_name*/, const lsfm::Value& /*param_value*/) {}
 
   /// @brief Access current data (for subclasses that need it in runImpl)
+  ///
+  /// @return The input prepared last
   const InputData& currentData() const { return current_data_; }
 
   // Bring base class prepare overloads into scope to avoid hiding
@@ -327,11 +343,14 @@ class CVPerformanceTaskBase : public PerformanceTask<CVPerformanceData> {
   int flags_{0};
 };
 
+/// @brief Shared pointer to a CV performance task.
 using CVPerformanceTaskPtr = std::shared_ptr<CVPerformanceTaskBase>;
+/// @brief List of CV performance tasks.
 using CVPerformanceTaskList = std::vector<CVPerformanceTaskPtr>;
 
 /// @brief CV Performance test runner
 using CVPerformanceTest = PerformanceTest<CVPerformanceTaskBase>;
+/// @brief Shared pointer to a CV performance test runner.
 using CVPerformanceTestPtr = std::shared_ptr<CVPerformanceTest>;
 
 // ============================================================================
@@ -353,6 +372,10 @@ using PerformanceTaskList = CVPerformanceTaskList;
 /// @brief File data provider for performance tests
 class FileDataProvider : public FileCVPerformanceDataProvider {
  public:
+  /// @brief Construct and parse a directory and its subdirectories for images.
+  ///
+  /// @param folder Path to the directory to scan
+  /// @param provider_name Name identifying this data provider
   FileDataProvider(const std::string& folder, const std::string& provider_name)
       : FileCVPerformanceDataProvider(std::filesystem::path(folder), provider_name) {}
   virtual ~FileDataProvider() = default;

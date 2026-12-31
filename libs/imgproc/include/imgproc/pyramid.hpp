@@ -24,7 +24,7 @@ namespace lsfm {
 /// @tparam MT Matrix element type (uchar, float, double, etc.)
 template <class MT>
 class Pyramid {
-  std::vector<cv::Mat> scales_;  ///< Vector of pyramid levels
+  std::vector<cv::Mat> scales_;  ///< @brief Vector of pyramid levels
 
   /// @brief Create pyramid levels from base image.
   /// @param data Base image (level 0)

@@ -30,8 +30,8 @@ struct DataDescriptorEntry {
   DataDescriptorEntry(const std::string& n = std::string(), const std::string& d = std::string())
       : name(n), description(d) {}
 
-  std::string name{};         ///< Name of the data layer
-  std::string description{};  ///< Description of the data layer
+  std::string name{};         ///< @brief Name of the data layer
+  std::string description{};  ///< @brief Description of the data layer
 };
 
 /// @brief Collection of image data layer descriptors.
@@ -45,14 +45,22 @@ typedef std::vector<DataDescriptorEntry> DataDescriptor;
 template <class FT, template <class> class LPT = Vec2>
 class LdBase : public ValueManager {
  public:
-  typedef FT float_type;       ///< Floating-point type for coordinates
-  typedef LPT<FT> line_point;  ///< Line point type
+  /// @brief Floating-point type for coordinates
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Line point template alias
+  ///
+  /// @tparam A Coordinate type
   template <class A>
-  using line_point_template = LPT<A>;  ///< Line point template alias
+  using line_point_template = LPT<A>;
 
-  typedef lsfm::Line<FT, LPT> Line;        ///< Line type
-  typedef std::vector<Line> LineVector;    ///< Vector of detected lines
-  typedef std::vector<cv::Mat> ImageData;  ///< Additional image data layers (gradients, edges, etc.)
+  /// @brief Line type
+  typedef lsfm::Line<FT, LPT> Line;
+  /// @brief Vector of detected lines
+  typedef std::vector<Line> LineVector;
+  /// @brief Additional image data layers (gradients, edges, etc.)
+  typedef std::vector<cv::Mat> ImageData;
 
   /// @brief Virtual destructor for proper cleanup of derived classes.
   virtual ~LdBase() {}
@@ -130,7 +138,7 @@ class LdBase : public ValueManager {
   /// @brief Protected constructor for derived classes.
   LdBase() {}
 
-  mutable LineVector lines_{};  ///< Storage for detected lines
+  mutable LineVector lines_{};  ///< @brief Storage for detected lines
 
   /// @brief Clear all internal detection data.
   /// Called before each detection to reset state. Derived classes should override

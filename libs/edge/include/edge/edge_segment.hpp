@@ -18,11 +18,15 @@ namespace lsfm {
 
 /// @brief Flags for edge segment properties.
 enum {
-  ES_NONE = 0,     ///< No special flags
-  ES_REVERSE = 1,  ///< Segment points are in reverse order
-  ES_CLOSED = 2    ///< Segment forms a closed loop
+  ES_NONE = 0,     ///< @brief No special flags
+  ES_REVERSE = 1,  ///< @brief Segment points are in reverse order
+  ES_CLOSED = 2    ///< @brief Segment forms a closed loop
 };
 
+/// @brief A run of consecutive entries in a point vector that makes up one edge segment.
+///
+/// The points themselves are stored elsewhere. The segment holds the range [begin(), end()), flags for the order
+/// and closedness of the run, and an identifier.
 class EdgeSegment {
   size_t beg_, end_;
   int flags_, id_;
@@ -178,7 +182,6 @@ inline std::vector<PT> ordered_points(const EdgeSegment& seg, const std::vector<
                        : std::vector<PT>(begin(seg, points), end(seg, points));
 }
 
-/// @typedef EdgeSegmentVector
 /// @brief Vector of edge segments.
 typedef std::vector<EdgeSegment> EdgeSegmentVector;
 
@@ -192,15 +195,12 @@ class EsdBase : public ValueManager {
   EsdBase(const EsdBase&);
 
  public:
-  /// @typedef mag_type
   /// @brief Magnitude data type
   typedef MT mag_type;
 
-  /// @typedef point_type
   /// @brief Point/index type for detected edge points
   typedef PT point_type;
 
-  /// @typedef PointVector
   /// @brief Vector of detected edge points
   typedef std::vector<PT> PointVector;
 
@@ -260,15 +260,12 @@ class EsdBasePattern : public EsdBase<MT, PT> {
   EsdBasePattern(const EsdBasePattern&);
 
  public:
-  /// @typedef mag_type
   /// @brief Magnitude data type
   typedef MT mag_type;
 
-  /// @typedef point_type
   /// @brief Point/index type
   typedef PT point_type;
 
-  /// @typedef PointVector
   /// @brief Vector of detected points
   typedef std::vector<PT> PointVector;
 
@@ -407,11 +404,15 @@ inline char fixDir8(char dir) {
   return pdirs[static_cast<unsigned char>(dir) & 7];
 }
 
-/// @brief Fix a direction index to valid range for NUM_DIR directions.
-/// Template dispatch to fixDir4() or fixDir8() based on NUM_DIR.
+/// @{
+
+/// @brief Wrap a direction index into the valid range for NUM_DIR directions.
+///
+/// Specialized for 4 directions, with results in [0, 3], and for 8 directions, with results in [0, 7].
+///
 /// @tparam NUM_DIR Number of directions (4 or 8)
-/// @param dir Input direction index
-/// @return Direction index in valid range
+/// @param dir Direction index, possibly outside of the valid range
+/// @return The wrapped direction index
 template <int NUM_DIR>
 char fixDir(char dir);
 
@@ -424,6 +425,7 @@ template <>
 inline char fixDir<4>(char dir) {
   return fixDir4(dir);
 }
+/// @}
 
 /// @brief Compute absolute direction difference for 8-direction encoding.
 /// Returns the minimum angular difference between two direction indices
@@ -448,11 +450,16 @@ inline char absDiff4(char dir) {
   return pdiff[directionIndex(dir)];
 }
 
-/// @brief Compute absolute direction difference for NUM_DIR directions.
-/// Template dispatch to absDiff4() or absDiff8() based on NUM_DIR.
+/// @{
+
+/// @brief Number of direction steps between two of NUM_DIR directions, the shorter way around the circle.
+///
+/// Specialized for 4 directions, with dir in [-3, 3] and results in [0, 2], and for 8 directions, with dir in
+/// [-7, 7] and results in [0, 4]. A difference outside of that range reads past the lookup table.
+///
 /// @tparam NUM_DIR Number of directions (4 or 8)
-/// @param dir Signed difference between two direction indices
-/// @return Absolute direction difference
+/// @param dir Signed difference of two direction indices
+/// @return Number of steps between the two directions
 template <int NUM_DIR>
 char absDiff(char dir);
 
@@ -465,9 +472,14 @@ template <>
 inline char absDiff<4>(char dir) {
   return absDiff4(dir);
 }
+/// @}
 
-/// @brief Map normalized gradient components to a quantized direction index.
-/// Template dispatch to mapDir<4> or mapDir<8> based on NUM_DIR.
+/// @{
+
+/// @brief Map normalized gradient components to a quantized direction along the edge.
+///
+/// Specialized for 4 and for 8 directions.
+///
 /// @tparam NUM_DIR Number of direction bins (4 or 8)
 /// @param dx Normalized gradient X component
 /// @param dy Normalized gradient Y component
@@ -476,7 +488,9 @@ template <int NUM_DIR>
 char mapDir(float dx, float dy);
 
 /// @brief Map normalized gradient components to an 8-direction index.
-/// Quantizes gradient direction vector into one of 8 discrete directions.
+///
+/// The index names the direction along the edge, the gradient turned by +90 degrees in image coordinates:
+/// 0 is +x, 2 is +y, 4 is -x and 6 is -y, with the diagonals between them.
 /// @param xs Normalized X gradient component
 /// @param ys Normalized Y gradient component
 /// @return Direction index in [0, 7]
@@ -499,7 +513,9 @@ inline char mapDir<8>(float xs, float ys) {
 }
 
 /// @brief Map normalized gradient components to a 4-direction index.
-/// Quantizes gradient direction vector into one of 4 discrete directions.
+///
+/// The index names the line along the edge, without a sign, in image coordinates: 0 is horizontal, 1 the
+/// diagonal to (1, 1), 2 vertical and 3 the diagonal to (-1, 1).
 /// @param xs Normalized X gradient component
 /// @param ys Normalized Y gradient component
 /// @return Direction index in [0, 3]
@@ -517,5 +533,6 @@ inline char mapDir<4>(float xs, float ys) {
   }
   return dmap;
 }
+/// @}
 
 }  // namespace lsfm

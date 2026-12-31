@@ -32,8 +32,10 @@ typedef std::map<std::string, cv::Mat> MatMap;
 template <class FT, class GT>
 class FdcMatI {
  public:
-  typedef FT float_type;      ///< Float type alias
-  typedef GT geometric_type;  ///< Geometric type alias
+  /// @brief Float type alias
+  typedef FT float_type;
+  /// @brief Geometric type alias
+  typedef GT geometric_type;
   virtual ~FdcMatI() {}
 
   /// @brief Create descriptors from geometric object vector.
@@ -82,9 +84,12 @@ class FdcMatI {
 template <class FT, class GT, class DT>
 class FdcObjI {
  public:
-  typedef FT float_type;       ///< Float type alias
-  typedef GT geometric_type;   ///< Geometric type alias
-  typedef DT descriptor_type;  ///< Descriptor type alias
+  /// @brief Float type alias
+  typedef FT float_type;
+  /// @brief Geometric type alias
+  typedef GT geometric_type;
+  /// @brief Descriptor type alias
+  typedef DT descriptor_type;
   virtual ~FdcObjI() {}
 
   /// @brief Create descriptors from geometric object vector.
@@ -174,7 +179,8 @@ class FdcObjI {
 template <class FT, class GT>
 class FdcMat : public FdcMatI<FT, GT>, public OptionManager {
  public:
-  typedef cv::Ptr<FdcMat<FT, GT>> Ptr;  ///< Smart pointer type
+  /// @brief Smart pointer type
+  typedef cv::Ptr<FdcMat<FT, GT>> Ptr;
 
   virtual ~FdcMat() {}
 
@@ -194,10 +200,14 @@ class FdcMat : public FdcMatI<FT, GT>, public OptionManager {
 template <class FT, class GT, class DT>
 class FdcObj : public FdcObjI<FT, GT, DT>, public OptionManager {
  public:
-  typedef FT float_type;                    ///< Float type alias
-  typedef GT geometric_type;                ///< Geometric type alias
-  typedef DT descriptor_type;               ///< Descriptor type alias
-  typedef cv::Ptr<FdcObj<FT, GT, DT>> Ptr;  ///< Smart pointer type
+  /// @brief Float type alias
+  typedef FT float_type;
+  /// @brief Geometric type alias
+  typedef GT geometric_type;
+  /// @brief Descriptor type alias
+  typedef DT descriptor_type;
+  /// @brief Smart pointer type
+  typedef cv::Ptr<FdcObj<FT, GT, DT>> Ptr;
 
   virtual ~FdcObj() {}
 
@@ -216,10 +226,14 @@ class FdcObj : public FdcObjI<FT, GT, DT>, public OptionManager {
 template <class FT, class GT, class DT>
 class Fdc : public FdcObjI<FT, GT, DT>, public FdcMatI<FT, GT>, public OptionManager {
  public:
-  typedef FT float_type;                 ///< Float type alias
-  typedef GT geometric_type;             ///< Geometric type alias
-  typedef DT descriptor_type;            ///< Descriptor type alias
-  typedef cv::Ptr<Fdc<FT, GT, DT>> Ptr;  ///< Smart pointer type
+  /// @brief Float type alias
+  typedef FT float_type;
+  /// @brief Geometric type alias
+  typedef GT geometric_type;
+  /// @brief Descriptor type alias
+  typedef DT descriptor_type;
+  /// @brief Smart pointer type
+  typedef cv::Ptr<Fdc<FT, GT, DT>> Ptr;
 
   virtual ~Fdc() {}
 
@@ -240,11 +254,15 @@ class Fdc : public FdcObjI<FT, GT, DT>, public FdcMatI<FT, GT>, public OptionMan
 template <class FT, class GT>
 class FdcCombinedMat : public FdcMat<FT, GT> {
  public:
-  typedef FT float_type;                     ///< Float type alias
-  typedef GT geometric_type;                 ///< Geometric type alias
-  typedef typename FdcMat<FT, GT>::Ptr Ptr;  ///< Smart pointer type
+  /// @brief Float type alias
+  typedef FT float_type;
+  /// @brief Geometric type alias
+  typedef GT geometric_type;
+  /// @brief Smart pointer type
+  typedef typename FdcMat<FT, GT>::Ptr Ptr;
 
   virtual ~FdcCombinedMat() {}
+  /// @brief Construct without any creator; the descriptor size is 0.
   FdcCombinedMat() : size_(0) {}
 
   /// @brief Add a descriptor creator to combine.
@@ -284,8 +302,8 @@ class FdcCombinedMat : public FdcMat<FT, GT> {
   using FdcMatI<FT, GT>::create;
 
  private:
-  std::vector<Ptr> creators_;  ///< Vector of descriptor creators
-  size_t size_;                ///< Total descriptor size
+  std::vector<Ptr> creators_;  ///< @brief Vector of descriptor creators
+  size_t size_;                ///< @brief Total descriptor size
 };
 
 /// @brief Feature descriptor wrapper for simple Mat-based descriptors.
@@ -293,14 +311,16 @@ class FdcCombinedMat : public FdcMat<FT, GT> {
 /// @tparam FT Float type for descriptor elements and distances
 template <class FT>
 struct FdMat {
-  typedef FT float_type;  ///< Float type alias
+  /// @brief Float type alias
+  typedef FT float_type;
 
+  /// @brief Construct with an empty descriptor.
   FdMat() {}
   /// @brief Construct from a cv::Mat.
   /// @param d The descriptor matrix
   FdMat(const cv::Mat& d) : data(d) {}
 
-  cv::Mat data;  ///< Descriptor data
+  cv::Mat data;  ///< @brief Descriptor data
 
   /// @brief Compute L2 distance to another descriptor.
   /// @param rhs The other descriptor
@@ -334,7 +354,8 @@ struct FdMat {
 /// @tparam FT Float type for distance calculations
 template <class FT>
 struct FdDynamicI {
-  typedef FT float_type;  ///< Float type alias
+  /// @brief Float type alias
+  typedef FT float_type;
   virtual ~FdDynamicI() {}
 
   /// @brief Compute distance to another descriptor.
@@ -354,11 +375,12 @@ struct FdDynamicI {
 /// @tparam DT Descriptor type with distance() and name() methods
 template <class DT>
 struct FdDynamic : public FdDynamicI<typename DT::float_type> {
-  typedef typename DT::float_type float_type;  ///< Float type alias
+  /// @brief Float type alias
+  typedef typename DT::float_type float_type;
 
   virtual ~FdDynamic() {}
 
-  DT data;  ///< The wrapped descriptor
+  DT data;  ///< @brief The wrapped descriptor
 
   /// @brief Compute distance to another dynamic descriptor.
   /// @param rhs The other descriptor (must be same type)
