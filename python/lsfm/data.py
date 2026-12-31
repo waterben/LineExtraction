@@ -129,6 +129,46 @@ def _is_image(path: Path) -> bool:
     return path.suffix.lower() in _IMAGE_EXTENSIONS
 
 
+def parse_middlebury_calibration(text: str) -> dict[str, object]:
+    """Read the content of a Middlebury ``calib.txt``.
+
+    :param text: The content of the file.
+    :type text: str
+    :return: Its values by name: ``cam0`` and ``cam1`` as 3x3 lists, the others
+        as numbers, and ``focal_x``, ``focal_y``, ``offset_x`` and
+        ``offset_y`` of ``cam0``.
+    :rtype: dict[str, object]
+    """
+    result: dict[str, object] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+
+        if key in ("cam0", "cam1"):
+            # Parse matrix: [fx 0 cx; 0 fy cy; 0 0 1]
+            result[key] = [
+                [float(x) for x in row.split()] for row in value.strip("[]").split(";")
+            ]
+        else:
+            try:
+                result[key] = float(value)
+            except ValueError:
+                result[key] = value
+
+    # Extract convenient intrinsic fields from cam0
+    if "cam0" in result:
+        cam0 = result["cam0"]
+        result["focal_x"] = cam0[0][0]  # type: ignore[index]
+        result["focal_y"] = cam0[1][1]  # type: ignore[index]
+        result["offset_x"] = cam0[0][2]  # type: ignore[index]
+        result["offset_y"] = cam0[1][2]  # type: ignore[index]
+
+    return result
+
+
 class TestImages:
     """Resolve test image paths across Bazel runfiles and standalone layouts.
 
@@ -158,6 +198,8 @@ class TestImages:
     def __init__(self, argv0: str | None = None) -> None:
         self._argv0: str = argv0 or ""
         self._search_paths: list[Path] = []
+        # The BSDS500 repository's image folders: its files lie in ``BSDS500/``
+        self._bsds500_paths: list[Path] = []
         self._detect_search_paths()
 
     # ------------------------------------------------------------------
@@ -408,39 +450,7 @@ class TestImages:
         res_dir = f"MDB/MiddEval3-{resolution}"
         calib_path = self._resolve_any(f"{res_dir}/{scene}/calib.txt")
 
-        result: dict[str, object] = {}
-        with open(calib_path, encoding="utf-8") as f:
-            for raw_line in f:
-                raw_line = raw_line.strip()
-                if not raw_line or raw_line.startswith("#"):
-                    continue
-                key, _, value = raw_line.partition("=")
-                key = key.strip()
-                value = value.strip()
-
-                if key in ("cam0", "cam1"):
-                    # Parse matrix: [fx 0 cx; 0 fy cy; 0 0 1]
-                    mat_str = value.strip("[]")
-                    rows = mat_str.split(";")
-                    matrix = []
-                    for row in rows:
-                        matrix.append([float(x) for x in row.split()])
-                    result[key] = matrix
-                else:
-                    try:
-                        result[key] = float(value)
-                    except ValueError:
-                        result[key] = value
-
-        # Extract convenient intrinsic fields from cam0
-        if "cam0" in result:
-            cam0 = result["cam0"]
-            result["focal_x"] = cam0[0][0]
-            result["focal_y"] = cam0[1][1]
-            result["offset_x"] = cam0[0][2]
-            result["offset_y"] = cam0[1][2]
-
-        return result
+        return parse_middlebury_calibration(calib_path.read_text(encoding="utf-8"))
 
     def stereo_camera_pair(
         self, scene: str, resolution: str = "H"
@@ -600,8 +610,7 @@ class TestImages:
         :rtype: Path
         :raises FileNotFoundError: If the file cannot be found in any search path.
         """
-        for base in self._search_paths:
-            candidate = base / relative_path
+        for candidate in self._candidates(relative_path):
             if candidate.exists():
                 return candidate.resolve()
 
@@ -638,16 +647,21 @@ class TestImages:
     def _detect_search_paths(self) -> None:
         """Populate ``_search_paths`` from runfiles and filesystem probing."""
         self._search_paths.clear()
+        self._bsds500_paths.clear()
 
         # 1. Bazel runfiles
         if self.is_bazel_run():
             runfiles_dir = os.environ.get("RUNFILES_DIR", "")
             if runfiles_dir:
                 rd = Path(runfiles_dir)
-                # External BSDS500 repository images
-                self._add_if_exists(rd / "bsds500" / "BSDS500" / "data" / "images")
+                # The BSDS500 repository, whose directory name is the
+                # canonical one Bazel gives it
+                for repository in sorted(rd.iterdir()) if rd.is_dir() else []:
+                    images = (repository / "BSDS500" / "data" / "images").resolve()
+                    if images.is_dir():
+                        self._bsds500_paths.append(images)
                 # Try both the WORKSPACE repo name and the Bzlmod canonical
-                # name (_main) so this works under both build systems.
+                # name (_main) so this works with either.
                 for repo in ("line_extraction", "_main"):
                     # Local resources (windmill.jpg, etc.)
                     self._add_if_exists(rd / repo / "resources")
@@ -685,11 +699,11 @@ class TestImages:
         The manifest is a plain-text file where each line maps a runfiles-
         relative path to an absolute filesystem path, separated by a space::
 
-            line_extraction/resources/windmill.jpg /abs/path/to/windmill.jpg
-            bsds500/BSDS500/data/images/test/100007.jpg /abs/...
+            _main/resources/windmill.jpg /abs/path/to/windmill.jpg
+            +_repo_rules+bsds500/BSDS500/data/images/test/100007.jpg /abs/...
 
-        We scan for known directory prefixes and add the corresponding
-        filesystem directories to :pyattr:`_search_paths`.
+        The directory of each known prefix is added to the search paths, that
+        of the BSDS500 images to those for names under ``BSDS500/``.
 
         :meta private:
         """
@@ -697,35 +711,28 @@ class TestImages:
         if not manifest or not Path(manifest).is_file():
             return
 
-        # Runfile prefixes we care about → number of segments to strip from
-        # the filesystem path to get the directory root.
-        _PREFIXES: list[tuple[str, int]] = [
-            ("bsds500/BSDS500/data/images/", 0),
-            ("line_extraction/resources/datasets/", 0),
-            ("line_extraction/resources/", 0),
-        ]
-
-        found: set[Path] = set()
         try:
             with open(manifest, encoding="utf-8") as fp:
                 for raw_line in fp:
-                    parts = raw_line.rstrip("\n").split(" ", 1)
-                    if len(parts) != 2:
+                    runpath, _, fspath = raw_line.rstrip("\n").partition(" ")
+                    repository, _, inside = runpath.partition("/")
+                    if not fspath:
                         continue
-                    runpath, fspath = parts
-                    for prefix, _ in _PREFIXES:
-                        if runpath.startswith(prefix):
-                            # Compute the filesystem directory that corresponds
-                            # to `prefix` by stripping the suffix from fspath.
-                            suffix = runpath[len(prefix) :]
-                            if suffix:
-                                base = Path(fspath[: -len(suffix)]).resolve()
-                            else:
-                                base = Path(fspath).resolve()
-                            if base.is_dir() and base not in found:
-                                found.add(base)
-                                self._search_paths.append(base)
-                            break  # first matching prefix wins
+                    if inside.startswith("BSDS500/data/images/"):
+                        prefix, found = "BSDS500/data/images/", self._bsds500_paths
+                    elif repository not in ("_main", "line_extraction"):
+                        continue
+                    elif inside.startswith("resources/datasets/"):
+                        prefix, found = "resources/datasets/", self._search_paths
+                    elif inside.startswith("resources/"):
+                        prefix, found = "resources/", self._search_paths
+                    else:
+                        continue
+                    # The directory of the prefix: fspath without what follows it
+                    suffix = inside[len(prefix) :]
+                    base = Path(fspath[: -len(suffix)] if suffix else fspath).resolve()
+                    if base.is_dir() and base not in found:
+                        found.append(base)
         except OSError:
             pass
 
@@ -739,6 +746,21 @@ class TestImages:
         if resolved.is_dir() and resolved not in self._search_paths:
             self._search_paths.append(resolved)
 
+    def _candidates(self, relative_path: str) -> Iterator[Path]:
+        """Yield the paths *relative_path* may have, in the order of the search.
+
+        :param relative_path: Path relative to a dataset root.
+        :type relative_path: str
+        :return: Candidates, which need not exist.
+        :rtype: Iterator[Path]
+        """
+        for base in self._search_paths:
+            yield base / relative_path
+        parts = Path(relative_path).parts
+        if parts[:1] == ("BSDS500",):
+            for images in self._bsds500_paths:
+                yield images.joinpath(*parts[1:])
+
     def _iter_images(self, subdir: str) -> Iterator[Path]:
         """Yield all image files under *subdir* in the first matching search path.
 
@@ -747,8 +769,7 @@ class TestImages:
         :return: Iterator of resolved image paths, sorted alphabetically.
         :rtype: Iterator[Path]
         """
-        for base in self._search_paths:
-            d = base / subdir
+        for d in self._candidates(subdir):
             if d.is_dir():
                 yield from sorted(
                     p for p in d.iterdir() if p.is_file() and _is_image(p)

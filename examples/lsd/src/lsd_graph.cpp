@@ -18,6 +18,7 @@
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <array>
@@ -97,7 +98,7 @@ int main(int argc, char** argv) {
     cv::circle(canvas, toPoint(constraints.positions[j]), 3, color, 1, cv::LINE_AA);
     cv::ellipse(canvas, ellipseOf(constraints.positions[j], constraints.covariances[j]), color, 1, cv::LINE_AA);
   }
-  cv::imshow("line graph", canvas);
-  cv::waitKey();
+  lsfm::showImage("line graph", canvas);
+  lsfm::waitForKey();
   return 0;
 }

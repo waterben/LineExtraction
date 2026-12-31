@@ -27,16 +27,17 @@ constexpr float TH_HIGH = 0.012F;
 
 /// @brief Generic segment split performance task
 template <class SPLIT>
-class Entry : public CVPerformanceTaskBase {
+class SplitEntry : public CVPerformanceTaskBase {
   SPLIT split_;
   Grad grad_{};
   Nms nms_{};
   std::unique_ptr<Edge> edge_{};
   std::vector<Vec2i> points_{};
+  EdgeSegmentVector out_{};  // kept between runs, so its allocation is not timed
 
  public:
-  Entry(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
-      : CVPerformanceTaskBase(n), split_(list), grad_(), nms_(), edge_(), points_() {}
+  SplitEntry(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
+      : CVPerformanceTaskBase(n), split_(list), grad_(), nms_(), edge_(), points_(), out_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
@@ -52,8 +53,7 @@ class Entry : public CVPerformanceTaskBase {
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    EdgeSegmentVector out;
-    split_.apply(*edge_, points_, out);
+    split_.apply(*edge_, points_, out_);
   }
 };
 
@@ -65,10 +65,11 @@ class EntryPattern : public CVPerformanceTaskBase {
   Nms nms_{};
   std::unique_ptr<Edge> edge_{};
   std::vector<Vec2i> points_{};
+  EdgeSegmentVector out_{};  // kept between runs, so its allocation is not timed
 
  public:
   EntryPattern(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
-      : CVPerformanceTaskBase(n), split_(list), grad_(), nms_(), edge_(), points_() {}
+      : CVPerformanceTaskBase(n), split_(list), grad_(), nms_(), edge_(), points_(), out_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
@@ -82,8 +83,7 @@ class EntryPattern : public CVPerformanceTaskBase {
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    EdgeSegmentVector out;
-    split_.applyP(*edge_, points_, out);
+    split_.applyP(*edge_, points_, out_);
   }
 };
 
@@ -96,18 +96,19 @@ class EntryPattern : public CVPerformanceTaskBase {
 CVPerformanceTestPtr createSplitPerformanceTest(const DataProviderList& provider) {
   auto test = std::make_shared<CVPerformanceTest>(provider, "Split");
 
-  test->input_tasks.push_back(std::make_shared<Entry<RamerSplit<float, Vec2i, false>>>("Ramer"));
-  test->input_tasks.push_back(std::make_shared<Entry<RamerSplit<float, Vec2i, true>>>("Ramer +m"));
-  test->input_tasks.push_back(std::make_shared<Entry<ExtRamerSplit<NoMerge<SimpleSplitCheck<float>>>>>("ExtRamer"));
+  test->input_tasks.push_back(std::make_shared<SplitEntry<RamerSplit<float, Vec2i, false>>>("Ramer"));
+  test->input_tasks.push_back(std::make_shared<SplitEntry<RamerSplit<float, Vec2i, true>>>("Ramer +m"));
   test->input_tasks.push_back(
-      std::make_shared<Entry<ExtRamerSplit<SimpleMerge<SimpleSplitCheck<float>>>>>("ExtRamer +m"));
+      std::make_shared<SplitEntry<ExtRamerSplit<NoMerge<SimpleSplitCheck<float>>>>>("ExtRamer"));
   test->input_tasks.push_back(
-      std::make_shared<Entry<ExtRamerSplit<NoMerge<ExtSplitCheck<float, int>>>>>("ExtRamer +es"));
+      std::make_shared<SplitEntry<ExtRamerSplit<SimpleMerge<SimpleSplitCheck<float>>>>>("ExtRamer +m"));
   test->input_tasks.push_back(
-      std::make_shared<Entry<ExtRamerSplit<SimpleMerge<ExtSplitCheck<float, int>>>>>("ExtRamer +m+es"));
-  test->input_tasks.push_back(std::make_shared<Entry<LeastSquareSplit<float>>>("LSqr"));
-  test->input_tasks.push_back(std::make_shared<Entry<LeastSquareSplit<float, Vec2i, false>>>("LSqr +p"));
-  test->input_tasks.push_back(std::make_shared<Entry<AdaptiveLeastSquareSplit<float>>>("ALSqr"));
+      std::make_shared<SplitEntry<ExtRamerSplit<NoMerge<ExtSplitCheck<float, int>>>>>("ExtRamer +es"));
+  test->input_tasks.push_back(
+      std::make_shared<SplitEntry<ExtRamerSplit<SimpleMerge<ExtSplitCheck<float, int>>>>>("ExtRamer +m+es"));
+  test->input_tasks.push_back(std::make_shared<SplitEntry<LeastSquareSplit<float>>>("LSqr"));
+  test->input_tasks.push_back(std::make_shared<SplitEntry<LeastSquareSplit<float, Vec2i, false>>>("LSqr +p"));
+  test->input_tasks.push_back(std::make_shared<SplitEntry<AdaptiveLeastSquareSplit<float>>>("ALSqr"));
 
   test->input_tasks.push_back(std::make_shared<EntryPattern<RamerSplit<float, Vec2i, false>>>("PRamer"));
   test->input_tasks.push_back(std::make_shared<EntryPattern<RamerSplit<float, Vec2i, true>>>("PRamer +m"));

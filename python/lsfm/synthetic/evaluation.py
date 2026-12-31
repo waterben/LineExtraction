@@ -571,14 +571,17 @@ def evaluate_reconstruction(
 ) -> ReconstructionMetrics:
     """Evaluate 3D reconstruction quality.
 
-    For each reconstructed segment, finds the nearest GT segment using
-    combined endpoint distance and angular error.
+    Each reconstructed segment is paired with the GT segment whose midpoint is
+    nearest. The pair counts if the midpoints are at most
+    ``distance_threshold`` apart and no earlier segment took that GT segment.
+    The angle and the length ratio are stated for the pairs and do not decide
+    them.
 
     :param segments_3d: Reconstructed 3D line segments.
     :type segments_3d: list[le_geometry.LineSegment3_f64]
     :param gt_lines_3d: Ground truth 3D line segments.
     :type gt_lines_3d: list[le_geometry.LineSegment3_f64]
-    :param distance_threshold: Maximum distance for a valid match.
+    :param distance_threshold: Largest distance of the midpoints of a pair.
     :type distance_threshold: float
     :return: Reconstruction metrics.
     :rtype: ReconstructionMetrics

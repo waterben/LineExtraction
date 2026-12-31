@@ -18,12 +18,16 @@
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
+#include <string>
+
 namespace lsfm {
 
 /// @brief Flag to enable NFA-based validation in EL detector.
 static const int EL_USE_NFA = 1;
 
 /// @brief Flag to use precise sub-pixel estimation with direction map.
+/// It changes nothing with the default estimator of the support points (PixelEstimator), which gives whole pixels:
+/// the detector needs a SubPixelEstimator as SPE and floating-point support points.
 static const int EL_USE_PRECISE_SPE = 2;
 
 /// @brief Advanced line segment detector combining edge linking with NFA validation.
@@ -96,6 +100,23 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
   virtual void clearData() final {
     LsdBase<FT, LPT>::clearData();
     imageData_.clear();
+  }
+
+  static DataDescriptor describeData() {
+    DataDescriptor dsc{
+        {"gx", "Gradient in x direction"},
+        {"gy", "Gradient in y direction"},
+        {"dir", "Gradient direction"},
+        {"mag", "Gradient magnitude"},
+        {"edge_map", "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"},
+    };
+    if constexpr (requires(const ESOURCE& source) { source.responseFilter().phase(); }) {
+      dsc.push_back({"even", "Even response of the quadrature filter"});
+      dsc.push_back({"odd", "Magnitude of the odd response of the quadrature filter"});
+      dsc.push_back({"energy", "Local energy, from the even and the odd response"});
+      dsc.push_back({"phase", "Local phase in radians, atan2(even, odd)"});
+    }
+    return dsc;
   }
 
   using LsdBase<FT, LPT>::endPoints_;
@@ -217,25 +238,33 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
   }
 
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
-      dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
-      dsc.push_back(DataDescriptorEntry("dir", "Gradient direction"));
-      dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
-      dsc.push_back(DataDescriptorEntry("edge_map",
-                                        "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"));
-    }
+    static const DataDescriptor dsc = describeData();
     return dsc;
+  }
+
+  /// @brief Get a single auxiliary image data layer by name.
+  /// Computes only that layer, so asking for another one than "dir" leaves the direction uncomputed.
+  /// @param name Name of the data layer, as in imageDataDescriptor()
+  /// @return The layer, or an empty Mat for a name the descriptor does not have
+  virtual const cv::Mat imageData(const std::string& name) const final {
+    if (name == "gx") return esource_.gx();
+    if (name == "gy") return esource_.gy();
+    if (name == "dir") return esource_.direction();
+    if (name == "mag") return esource_.magnitude();
+    if (name == "edge_map") return esource_.directionMap();
+    // the responses of a quadrature filter
+    if constexpr (requires { esource_.responseFilter().phase(); }) {
+      if (name == "even") return esource_.responseFilter().even();
+      if (name == "odd") return esource_.responseFilter().odd();
+      if (name == "energy") return esource_.responseFilter().energy();
+      if (name == "phase") return esource_.responseFilter().phase();
+    }
+    return cv::Mat();
   }
 
   virtual const ImageData& imageData() const final {
     if (imageData_.empty()) {
-      imageData_.push_back(esource_.gx());
-      imageData_.push_back(esource_.gy());
-      imageData_.push_back(esource_.direction());
-      imageData_.push_back(esource_.magnitude());
-      imageData_.push_back(esource_.directionMap());
+      for (const DataDescriptorEntry& entry : imageDataDescriptor()) imageData_.push_back(imageData(entry.name));
     }
     return imageData_;
   }

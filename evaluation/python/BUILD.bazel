@@ -1,25 +1,58 @@
 """Python evaluation tools — preset optimization and ground truth conversion."""
 
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("//tools/bazel:pybind.bzl", "project_pybind_module")
 
 package(default_visibility = ["//visibility:public"])
+
+# The analyzer's LsdEL variants, for tuning their presets
+project_pybind_module(
+    name = "el_variants",
+    srcs = ["src/module_el_variants.cpp"],
+    py_deps = ["//libs/lsd/python:le_lsd_py"],
+    stub_deps = [
+        "//libs/edge/python:le_edge.so",
+        "//libs/geometry/python:le_geometry.so",
+        "//libs/imgproc/python:le_imgproc.so",
+        "//libs/lsd/python:le_lsd.so",
+    ],
+    tags = ["contrib"],
+    deps = [
+        "//libs/lsd:lib_lsd_susan",
+        "@cvnp",
+    ],
+)
+
+# The generic and the left-right line descriptors, for descriptor_report
+project_pybind_module(
+    name = "line_descriptors",
+    srcs = ["src/module_line_descriptors.cpp"],
+    py_deps = ["//libs/geometry/python:le_geometry_py"],
+    stub_deps = ["//libs/geometry/python:le_geometry.so"],
+    deps = [
+        "//libs/lfd:lib_lfd",
+        "@cvnp",
+    ],
+)
 
 # Parameter preset optimization script
 # Usage:
 #   bazel run -c opt //evaluation/python:optimize_presets -- \
-#       --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+#       --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
 #       --image-dir $PWD/resources/datasets/YorkUrban/images \
-#       --samples 300 --jobs 4
+#       --measure coverage --max-lines 400 --samples 500 --jobs 4
 py_binary(
     name = "optimize_presets",
     srcs = ["tools/optimize_presets.py"],
     data = [
+        "//resources:search_spaces",
         "//resources/datasets:ground_truth",
         "//resources/datasets:wireframe",
         "//resources/datasets:york_urban",
     ],
     main = "tools/optimize_presets.py",
     deps = [
+        ":el_variants_py",
         "//libs/algorithm/python:le_algorithm_py",
         "//libs/geometry/python:le_geometry_py",
         "//libs/lsd/python:le_lsd_contrib_py",
@@ -35,6 +68,10 @@ py_test(
         "tests/test_optimize_presets.py",
         "tools/optimize_presets.py",
     ],
+    data = [
+        "//resources:presets",
+        "//resources:search_spaces",
+    ],
     main = "tests/test_optimize_presets.py",
     deps = [
         "//libs/algorithm/python:le_algorithm_py",
@@ -43,6 +80,95 @@ py_test(
         "@pip//numpy",
         "@pip//pillow",
         "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_el_variants",
+    srcs = [
+        "tests/test_el_variants.py",
+        "tools/optimize_presets.py",
+    ],
+    data = ["//resources:search_spaces"],
+    main = "tests/test_el_variants.py",
+    tags = ["contrib"],
+    deps = [
+        ":el_variants_py",
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+# Joining lines and filtering them by NFA, the tables of docs/results/line-joining.md
+py_binary(
+    name = "line_joining_report",
+    srcs = ["tools/line_joining_report.py"],
+    data = [
+        "//resources/datasets:ground_truth",
+        "//resources/datasets:york_urban",
+    ],
+    main = "tools/line_joining_report.py",
+    deps = [
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/imgproc/python:le_imgproc_py",
+        "//python/lsfm_analyzer",
+        "@pip//numpy",
+    ],
+)
+
+# 3D lines of several views on the synthetic scene, the tables of docs/results/multiview-lines.md
+py_binary(
+    name = "multiview_report",
+    srcs = ["tools/multiview_report.py"],
+    main = "tools/multiview_report.py",
+    deps = [
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lsd/python:le_lsd_py",
+        "//python/lsfm",
+        "//python/lsfm/synthetic",
+        "@pip//numpy",
+    ],
+)
+
+# What PrecisionOptimize gains on detected lines, the table of docs/results/line-refinement.md
+py_binary(
+    name = "refinement_report",
+    srcs = ["tools/refinement_report.py"],
+    main = "tools/refinement_report.py",
+    deps = [
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/imgproc/python:le_imgproc_py",
+        "//python/lsfm/synthetic",
+        "//python/lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
+    ],
+)
+
+# The left-right and the generic descriptors on photos, a table of docs/results/line-descriptors.md
+py_binary(
+    name = "descriptor_report",
+    srcs = ["tools/descriptor_report.py"],
+    data = [
+        "//resources/datasets:hpatches",
+    ],
+    main = "tools/descriptor_report.py",
+    deps = [
+        ":line_descriptors_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/imgproc/python:le_imgproc_py",
+        "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
+        "//python/lsfm",
+        "//python/lsfm/synthetic",
+        "@pip//numpy",
+        "@pip//pillow",
     ],
 )
 
@@ -137,6 +263,25 @@ py_binary(
     ],
 )
 
+py_test(
+    name = "test_line_graph_points",
+    srcs = [
+        "tests/test_line_graph_points.py",
+        "tools/line_graph_benchmark.py",
+    ],
+    main = "tests/test_line_graph_points.py",
+    deps = [
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
+        "//python/lsfm",
+        "//python/lsfm/synthetic",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
 # Detector statistics — accuracy evaluation across datasets
 # Usage:
 #   bazel run //evaluation/python:detector_statistics -- \
@@ -160,6 +305,95 @@ py_binary(
         "@pip//numpy",
         "@pip//pillow",
     ],
+)
+
+# Scores of the line analyzer's parameter search and detector comparison
+# Usage:
+#   bazel run -c opt //evaluation/python:parameter_search_report -- --jobs 4 \
+#       --image-dir $PWD/resources/datasets/YorkUrban/images --train ... --test ...
+py_binary(
+    name = "parameter_search_report",
+    srcs = ["tools/parameter_search_report.py"],
+    data = [
+        "//resources/datasets:ground_truth",
+        "//resources/datasets:york_urban",
+    ],
+    main = "tools/parameter_search_report.py",
+    deps = [
+        "//libs/algorithm/python:le_algorithm_py",
+        "//python/lsfm_analyzer",
+        "@pip//numpy",
+    ],
+)
+
+# Line matching and 3D lines of the line analyzer's stereo pair on Middlebury
+# Usage:
+#   bazel run -c opt //evaluation/python:stereo_lines_report -- \
+#       --data $PWD/resources/datasets/MDB/MiddEval3-Q
+py_binary(
+    name = "stereo_lines_report",
+    srcs = ["tools/stereo_lines_report.py"],
+    main = "tools/stereo_lines_report.py",
+    deps = [
+        "//python/lsfm",
+        "//python/lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
+    ],
+)
+
+py_test(
+    name = "test_stereo_lines_report",
+    srcs = [
+        "tests/test_stereo_lines_report.py",
+        "tools/stereo_lines_report.py",
+    ],
+    main = "tests/test_stereo_lines_report.py",
+    deps = [
+        "//python/lsfm",
+        "//python/lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+# Averages of eval_performance's CSV files, for docs/results/thesis-runtime.md
+py_binary(
+    name = "runtime_summary",
+    srcs = ["tools/runtime_summary.py"],
+    main = "tools/runtime_summary.py",
+)
+
+py_test(
+    name = "test_runtime_summary",
+    srcs = [
+        "tests/test_runtime_summary.py",
+        "tools/runtime_summary.py",
+    ],
+    data = [
+        "//:docs/results/thesis-runtime.md",
+        "//evaluation/performance:tables",
+    ],
+    main = "tests/test_runtime_summary.py",
+    deps = ["@pip//pytest"],
+)
+
+# Differences between two tables of evaluation/thesis, for docs/results/thesis-tables.md
+py_binary(
+    name = "table_diff",
+    srcs = ["tools/table_diff.py"],
+    main = "tools/table_diff.py",
+)
+
+py_test(
+    name = "test_table_diff",
+    srcs = [
+        "tests/test_table_diff.py",
+        "tools/table_diff.py",
+    ],
+    main = "tests/test_table_diff.py",
+    deps = ["@pip//pytest"],
 )
 
 # 3D line reconstruction benchmark — stereo triangulation evaluation on MDB

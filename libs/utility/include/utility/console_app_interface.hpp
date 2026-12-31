@@ -36,12 +36,18 @@ class ConsoleAppInterface {
   int run(int argc, char** argv);
 
   /// @brief Get application name.
+  ///
+  /// @return Reference to the name held by this object.
   const std::string& name() const { return name_; }
 
   /// @brief Get application description.
+  ///
+  /// @return Reference to the description held by this object.
   const std::string& description() const { return description_; }
 
   /// @brief Get application version.
+  ///
+  /// @return Reference to the version string held by this object.
   const std::string& version() const { return version_; }
 
  protected:
@@ -58,9 +64,9 @@ class ConsoleAppInterface {
   virtual int run() = 0;
 
  private:
-  std::string name_{};            ///< Application name.
-  std::string description_{};     ///< Application description.
-  std::string version_{"1.0.0"};  ///< Application version.
+  std::string name_{};            ///< @brief Application name.
+  std::string description_{};     ///< @brief Application description.
+  std::string version_{"1.0.0"};  ///< @brief Application version.
 };
 
 }  // namespace lsfm

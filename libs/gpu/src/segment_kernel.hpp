@@ -39,7 +39,7 @@ namespace detail {
 /// @param chains The chains or their pieces, in device memory: by ascending begin, together covering every point once.
 /// @param chain_count Their number.
 /// @param min_pixels The fewest pixels of a range, above 1.
-/// @param error_distance The distance above which a range is split, above 0.
+/// @param error_distance The distance above which a range is split, 0 or more.
 /// @param memory Device memory for scratch.
 /// @param ranges Receives the ranges by ascending begin; room for `point_count`.
 /// @return The number of ranges.

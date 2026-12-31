@@ -130,7 +130,7 @@ void expect_equals_cpu(const SwitchedEdgeSource<CPU>& switched, const cv::Mat& i
   EXPECT_TRUE(equal(switched.hysteresis_binary(), cpu.hysteresis_binary()));
   EXPECT_EQ(switched.hysteresis_edgels(), cpu.hysteresis_edgels());
 
-  // Over the image's own range, as a caller estimates a threshold; over one that leaves pixels out; and with more
+  // Over the image's own range, as a caller estimates a threshold; over ones that leave values outside; and with more
   // bins than the device takes.
   const int max = static_cast<int>(cpu.magnitudeMax());
   const int range = max < std::numeric_limits<int>::max() ? max + 1 : max;
@@ -139,6 +139,8 @@ void expect_equals_cpu(const SwitchedEdgeSource<CPU>& switched, const cv::Mat& i
   expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, double>(range));
   expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 4096, float>(range));
   expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 8192, float>(range));
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, float>(range, range / 4));
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, double>(range / 2 + 1, range / 8));
 
   const lsfm::FilterResults results = switched.results();
   const lsfm::FilterResults expected = cpu.results();
@@ -543,9 +545,10 @@ TEST(SwitchedEdgeSource, AStageWithoutADeviceLeavesTheWorkToTheCpu) {
   const lsfm::detail::EdgeStage stage;
   cv::Mat linked;
   std::vector<std::size_t> bins(256);
+  std::vector<int> tops;
   EXPECT_FALSE(stage.hysteresis(linked));
   EXPECT_FALSE(stage.hysteresis_binary(linked));
-  EXPECT_FALSE(stage.histogram(1.0, true, bins));
+  EXPECT_FALSE(stage.histogram(0.0, 1.0, true, bins, tops));
 }
 
 /// An image with lines a detector finds, large enough for the vote thresholds of the Hough transforms.
@@ -956,19 +959,20 @@ TEST_F(SwitchedEdgeSourceOnDevice, LinksAndCountsOnTheDevice) {
   EXPECT_TRUE(stage.hysteresis_binary(linked));
   EXPECT_EQ(linked.type(), CV_8UC1);
   std::vector<std::size_t> bins(4096);
-  EXPECT_TRUE(stage.histogram(0.5, true, bins));
-  EXPECT_TRUE(stage.histogram(0.5, false, bins));
+  std::vector<int> tops;
+  EXPECT_TRUE(stage.histogram(0.0, 0.5, true, bins, tops));
+  EXPECT_TRUE(stage.histogram(0.0, 0.5, false, bins, tops));
   EXPECT_GT(stage.magnitude_max(), 0.0);
 
   // What the device does not take, and what is left once another policy dropped it.
   bins.resize(4097);
-  EXPECT_FALSE(stage.histogram(0.5, true, bins));
+  EXPECT_FALSE(stage.histogram(0.0, 0.5, true, bins, tops));
   bins.resize(256);
-  EXPECT_FALSE(stage.histogram(std::numeric_limits<double>::infinity(), true, bins));
+  EXPECT_FALSE(stage.histogram(0.0, std::numeric_limits<double>::infinity(), true, bins, tops));
   const double max = stage.magnitude_max();
   stage.policy(policy_of(BackendMode::kCpu), context());
   EXPECT_FALSE(stage.hysteresis(linked));
-  EXPECT_FALSE(stage.histogram(0.5, true, bins));
+  EXPECT_FALSE(stage.histogram(0.0, 0.5, true, bins, tops));
   EXPECT_EQ(stage.magnitude_max(), max);
 }
 

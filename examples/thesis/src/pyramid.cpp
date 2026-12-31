@@ -6,7 +6,8 @@
 /// - DoG = difference between consecutive blur levels
 /// - Writes results to ./results/chapter_02/
 ///
-/// @usage ./pyramid
+/// @usage bazel run //examples/thesis:pyramid -- [image_path]
+/// @param image_path Optional path to input image (default: windmill.jpg)
 /// @author Benjamin Wassermann
 
 // C by Benjamin Wassermann
@@ -14,6 +15,7 @@
 #include <imgproc/image_operator.hpp>
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#include <utility/test_images.hpp>
 
 #include <filesystem>
 #include <iostream>
@@ -40,10 +42,11 @@ cv::Mat showOp(const cv::Mat& src) {
   return mag;
 }
 
-int main() {
+int main(int argc, char** argv) {
+  TestImages::init(argv[0]);
   GaussianBlurOperator gaussian5(5);
   GaussianBlurOperator gaussian11(11);
-  std::string file("../../images/windmill.jpg");
+  const std::string file = argc >= 2 ? argv[1] : TestImages::windmill();
 
   cout << "Generate gaussian pyramid differences output from: " << file << endl;
   cv::Mat src = cv::imread(file.c_str(), cv::IMREAD_GRAYSCALE);
@@ -58,8 +61,7 @@ int main() {
   cv::Mat res_gaussian2 = src.clone();
   gaussian11.apply(res_gaussian2);
 
-  fs::create_directory("./results");
-  fs::create_directory("./results/chapter_02");
+  fs::create_directories("./results/chapter_02");
 
   cv::imwrite("./results/chapter_02/windmill_gaussian_once.png", res_gaussian);
   cv::imwrite("./results/chapter_02/windmill_gaussian_twice.png", res_gaussian2);

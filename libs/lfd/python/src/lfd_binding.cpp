@@ -23,6 +23,7 @@
 #include <lfd/GenericDescriptor.hpp>
 #include <lfd/GlobalRotationFilter.hpp>
 #include <lfd/LRDescriptor.hpp>
+#include <lfd/PairwiseLineMatcher.hpp>
 #include <lfd/StereoLineFilter.hpp>
 #include <lfd/StereoLineMatcher.hpp>
 #include <pybind11/numpy.h>
@@ -31,6 +32,7 @@
 
 #include <limits>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -108,6 +110,10 @@ using BFMatcherOCVLBD = FmBruteForce<FT, OCVLBD<FT>>;
 template <class FT>
 using DMatch = DescriptorMatch<FT>;
 
+/// @brief PairwiseLineMatcher for LBD descriptors.
+template <class FT>
+using PLMatcherLBD = PairwiseLineMatcher<FT, LBD<FT>>;
+
 /// @brief DescriptorMatch vector.
 template <class FT>
 using DMatchVec = std::vector<DMatch<FT>>;
@@ -131,6 +137,34 @@ using SLFilter = StereoLineFilter<FT, LSVec<FT>>;
 /// @brief StereoLineMatcher for LineSegment vectors with default helpers.
 template <class FT>
 using SLMatcher = StereoLineMatcher<FT, LSVec<FT>, GradImgHelper<FT>>;
+
+// ============================================================================
+// Arrays the descriptor creators read
+// ============================================================================
+
+/// @brief Give an array the element type a descriptor creator reads.
+/// The creators read their images without looking at the type, so an array of another one gives a wrong descriptor.
+/// @tparam FT Element type of the creator
+/// @param name Name of the array, for the error message
+/// @param mat The array
+/// @return The array itself if it has that type, or else a converted copy with the same values
+template <class FT>
+cv::Mat as_type(const std::string& name, const cv::Mat& mat) {
+  if (mat.channels() != 1)
+    throw std::invalid_argument("'" + name + "' must have one channel, not " + std::to_string(mat.channels()));
+  if (mat.depth() == cv::DataType<FT>::depth) return mat;
+  cv::Mat ret;
+  mat.convertTo(ret, cv::DataType<FT>::type);
+  return ret;
+}
+
+/// @brief as_type() for every array of a dict.
+template <class FT>
+MatMap as_mat_map(const std::map<std::string, cv::Mat>& data) {
+  MatMap ret;
+  for (const auto& [name, mat] : data) ret[name] = as_type<FT>(name, mat);
+  return ret;
+}
 
 // ============================================================================
 // Core type bindings (non-templated, called once)
@@ -272,12 +306,14 @@ void bind_lfd_descriptor_creators(py::module_& m, const std::string& suffix) {
                                 "    'num_band': Number of bands (default 9)\n"
                                 "    'width_band': Width of each band (default 7)")
                                    .c_str())
-        .def(py::init<const cv::Mat&, const cv::Mat&, unsigned short, unsigned short>(), py::arg("dx"), py::arg("dy"),
-             py::arg("num_band") = static_cast<unsigned short>(9),
-             py::arg("width_band") = static_cast<unsigned short>(7), "Construct from gradient images.")
+        .def(py::init([](const cv::Mat& dx, const cv::Mat& dy, unsigned short nb, unsigned short wb) {
+               return std::make_unique<LBDCreator<FT>>(as_type<FT>("dx", dx), as_type<FT>("dy", dy), nb, wb);
+             }),
+             py::arg("dx"), py::arg("dy"), py::arg("num_band") = static_cast<unsigned short>(9),
+             py::arg("width_band") = static_cast<unsigned short>(7),
+             "Construct from gradient images. Arrays of another type are converted.")
         .def(py::init([](const std::map<std::string, cv::Mat>& data, unsigned short nb, unsigned short wb) {
-               MatMap mm(data.begin(), data.end());
-               return std::make_unique<LBDCreator<FT>>(mm, nb, wb);
+               return std::make_unique<LBDCreator<FT>>(as_mat_map<FT>(data), nb, wb);
              }),
              py::arg("data"), py::arg("num_band") = static_cast<unsigned short>(9),
              py::arg("width_band") = static_cast<unsigned short>(7),
@@ -318,8 +354,7 @@ void bind_lfd_descriptor_creators(py::module_& m, const std::string& suffix) {
         .def(
             "set_data",
             [](LBDCreator<FT>& self, const std::map<std::string, cv::Mat>& data) {
-              MatMap mm(data.begin(), data.end());
-              self.setData(mm);
+              self.setData(as_mat_map<FT>(data));
             },
             py::arg("data"), "Update gradient data (keys: 'dx'/'gx', 'dy'/'gy').");
   }
@@ -338,11 +373,12 @@ void bind_lfd_descriptor_creators(py::module_& m, const std::string& suffix) {
                  if (data.find(key) == data.end())
                    throw std::invalid_argument(std::string("FdcGenericLR: missing required key '") + key + "'");
                }
-               MatMap mm(data.begin(), data.end());
-               return std::make_unique<LRCreator<FT>>(mm, pos, step_dir, lstep);
+               return std::make_unique<LRCreator<FT>>(as_mat_map<FT>(data), pos, step_dir, lstep);
              }),
-             py::arg("data"), py::arg("pos") = static_cast<FT>(-1), py::arg("step_dir") = static_cast<FT>(1),
-             py::arg("lstep") = static_cast<FT>(1), "Construct from dict of matrices (keys: 'gx', 'gy', 'img').")
+             py::arg("data"), py::arg("pos") = static_cast<FT>(2), py::arg("step_dir") = static_cast<FT>(1),
+             py::arg("lstep") = static_cast<FT>(1),
+             "Construct from dict of matrices (keys: 'gx', 'gy', 'img'). Arrays of another type are converted.\n"
+             "pos is the offset of the first band from the line, on either side.")
         .def(
             "create_list",
             [](LRCreator<FT>& self, const LSVec<FT>& lines) {
@@ -370,10 +406,7 @@ void bind_lfd_descriptor_creators(py::module_& m, const std::string& suffix) {
         .def("size", &LRCreator<FT>::size, "Get descriptor dimension.")
         .def(
             "set_data",
-            [](LRCreator<FT>& self, const std::map<std::string, cv::Mat>& data) {
-              MatMap mm(data.begin(), data.end());
-              self.setData(mm);
-            },
+            [](LRCreator<FT>& self, const std::map<std::string, cv::Mat>& data) { self.setData(as_mat_map<FT>(data)); },
             py::arg("data"), "Update input data (keys: 'gx', 'gy', 'img').");
   }
 
@@ -583,7 +616,8 @@ void bind_lfd_matchers(py::module_& m, const std::string& suffix) {
               self.best(result);
               return result;
             },
-            "Get the single best match per query descriptor.")
+            "Get the best match of every query descriptor that has a candidate. Queries without one are left out, "
+            "so take the query index from query_idx and not from the position in the result.")
         // knn
         .def(
             "knn",
@@ -637,7 +671,8 @@ void bind_lfd_matchers(py::module_& m, const std::string& suffix) {
               self.best(result);
               return result;
             },
-            "Get the single best match per query descriptor.")
+            "Get the best match of every query descriptor that has a candidate. Queries without one are left out, "
+            "so take the query index from query_idx and not from the position in the result.")
         .def(
             "knn",
             [](BFMatcherLR<FT>& self, int k) {
@@ -683,7 +718,8 @@ void bind_lfd_matchers(py::module_& m, const std::string& suffix) {
               self.best(result);
               return result;
             },
-            "Get the single best match per query descriptor.")
+            "Get the best match of every query descriptor that has a candidate. Queries without one are left out, "
+            "so take the query index from query_idx and not from the position in the result.")
         .def(
             "knn",
             [](BFMatcherOCVLBD<FT>& self, int k) {
@@ -708,6 +744,32 @@ void bind_lfd_matchers(py::module_& m, const std::string& suffix) {
               return result;
             },
             py::arg("query"), py::arg("match"), "Find single best match per query (static, no graph stored).");
+  }
+
+  // --- PairwiseLineMatcher ---
+  {
+    const std::string cls = "PairwiseLineMatcher" + suffix;
+    py::class_<PLMatcherLBD<FT>>(m, cls.c_str(),
+                                 ("Matcher that keeps the candidates whose lines are arranged alike" + suffix +
+                                  ".\n\n"
+                                  "The graph matching of Zhang and Koch (2013). Candidates with a descriptor\n"
+                                  "distance above 0.35 are dropped, each line is matched at most once, and a\n"
+                                  "single candidate never becomes a match. Time and memory grow with the\n"
+                                  "square of the number of candidates.")
+                                     .c_str())
+        .def(py::init<>(), "Construct the matcher.")
+        .def(
+            "match",
+            [](const PLMatcherLBD<FT>& self, const LSVec<FT>& left, const LSVec<FT>& right, const LBDVec<FT>& dsc_left,
+               const LBDVec<FT>& dsc_right, DMatchVec<FT> candidates) {
+              DMatchVec<FT> result;
+              self.match1D(left, right, dsc_left, dsc_right, candidates, result);
+              return result;
+            },
+            py::arg("left"), py::arg("right"), py::arg("dsc_left"), py::arg("dsc_right"), py::arg("candidates"),
+            py::call_guard<py::gil_scoped_release>(),
+            "Choose matches from the candidate pairs, the most consistent one first.\n\n"
+            "Raises IndexError for a candidate that names a line or descriptor that does not exist.");
   }
 }
 

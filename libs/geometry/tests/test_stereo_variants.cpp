@@ -70,3 +70,22 @@ TEST(StereoVariantsTest, TriangulatePointsAgree) {
     EXPECT_NEAR(tP[i].z(), t2P[i].z(), 2e-1f);
   }
 }
+
+// A level line leaves the depth open only for cameras beside each other: with
+// one camera below the other its two planes cut in one line.
+TEST(StereoVariantsTest, PlaneTriangulatesLevelSegmentsOfAVerticalBaseline) {
+  const lsfm::Camera<FT> upper(500, 500, 320, 240, 640, 480);
+  const lsfm::Camera<FT> lower(500, 500, 320, 240, 640, 480, 0, 1, 0);
+  const lsfm::StereoPlane<FT> stereo(upper, lower);
+
+  // the line from (-1, 0.5, 10) to (1, 0.5, 10)
+  const auto seg = stereo.triangulate(lsfm::LineSegment<FT>(Vec2<FT>(270, 265), Vec2<FT>(370, 265)),
+                                      lsfm::LineSegment<FT>(Vec2<FT>(270, 215), Vec2<FT>(370, 215)));
+
+  ASSERT_FALSE(seg.empty());
+  for (const Vec3<FT>& end : {seg.startPoint(), seg.endPoint()}) {
+    EXPECT_NEAR(std::abs(end.x()), 1, 1e-3f);
+    EXPECT_NEAR(end.y(), 0.5f, 1e-3f);
+    EXPECT_NEAR(end.z(), 10, 1e-2f);
+  }
+}

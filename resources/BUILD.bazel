@@ -2,10 +2,22 @@
 
 package(default_visibility = ["//visibility:public"])
 
+# The help texts both Line Analyzers show
+filegroup(
+    name = "help",
+    srcs = glob(["help/*.md"]),
+)
+
 # Single test image - windmill
 filegroup(
     name = "windmill",
     srcs = ["windmill.jpg"],
+)
+
+# Bright disk on a dark background, for noise and edge examples
+filegroup(
+    name = "circle",
+    srcs = ["circle.png"],
 )
 
 # Office photo for demos and pipeline visualization
@@ -31,8 +43,25 @@ filegroup(
     srcs = ["synthetic_challenge.png"],
 )
 
+# The line segments the two synthetic images hold, as GroundTruthLoader reads
+filegroup(
+    name = "synthetic_simple_gt",
+    srcs = ["synthetic_simple_gt.csv"],
+)
+
+filegroup(
+    name = "synthetic_challenge_gt",
+    srcs = ["synthetic_challenge_gt.csv"],
+)
+
 # Optimized detector parameter presets (fast / balanced / accurate)
 filegroup(
     name = "presets",
     srcs = ["presets/lsd_presets.json"],
+)
+
+# The parameters and ranges a parameter search of each detector tries
+filegroup(
+    name = "search_spaces",
+    srcs = ["presets/lsd_search_spaces.json"],
 )

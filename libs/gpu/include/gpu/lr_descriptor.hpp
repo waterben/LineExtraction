@@ -26,7 +26,7 @@ namespace lsfm {
 /// Each side of a line has two rows, two pixels apart. The right side's rows are those of the left side with `pos` and
 /// `step_dir` negated.
 struct LrSpec {
-  float pos = -1.0F;      ///< @brief The offset of the left side's first row from the line, along its normal
+  float pos = 2.0F;       ///< @brief The offset of the left side's first row from the line, along its normal
   float step_dir = 1.0F;  ///< @brief The direction from the left side's first row to its second, 1 along the normal
   float lstep = 1.0F;     ///< @brief The distance of two samples along the line in pixels, more than 0
 };

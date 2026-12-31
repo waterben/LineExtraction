@@ -151,8 +151,10 @@ class MeanSamplesTest : public ::testing::Test {
     const FT mean = values.empty() ? 0 : sum / static_cast<FT>(values.size());
     const FT given = M::process(image, l, param);
     const FT with_variance = M::process(variance, image, l, param);
-    ASSERT_EQ(given, mean);
-    ASSERT_EQ(with_variance, mean);
+    // fast-math sums in another order, which moves the last digits
+    const FT tolerance = 16 * std::numeric_limits<FT>::epsilon() * std::abs(mean);
+    ASSERT_NEAR(given, mean, tolerance);
+    ASSERT_NEAR(with_variance, mean, tolerance);
     ASSERT_GE(variance, 0);
   }
 
@@ -306,4 +308,19 @@ TYPED_TEST(MeanSamplesTest, SampledTakesTheNumberOfSamples) {
   F::process(values, this->image, this->segment(0, 2, 8, 2), 1);
   ASSERT_EQ(values.size(), 1u);
   EXPECT_NEAR(values[0], 14 + 3 * 4, 1e-3);
+}
+
+TEST_F(MeanTest, SegmentWithoutADirectionHasNoSamples) {
+  // the pixel at (0, 0) must not answer for it
+  const Mat img(10, 10, CV_32F, Scalar(7));
+  const LineSegment<float> none;
+  ASSERT_TRUE(none.empty());
+  float variance = -1;
+  std::vector<float> samples(3, 1.0F);
+  EXPECT_EQ((Mean<float, float>::process(img, none, 1.0F)), 0);
+  EXPECT_EQ((Mean<float, float>::process(variance, img, none, 1.0F)), 0);
+  EXPECT_EQ(variance, 0);
+  Mean<float, float>::process(samples, img, none, 1.0F);
+  EXPECT_TRUE(samples.empty());
+  EXPECT_EQ((MeanSampled<float, float>::process(img, none, 5)), 0);
 }

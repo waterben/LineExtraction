@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -117,6 +118,26 @@ void PresetStore::apply(ValueManager& vm, DetectorId detector, const std::string
 
 void PresetStore::apply(ValueManager& vm, const std::string& detector_name, const std::string& preset_name) const {
   vm.value(get(detector_name, preset_name));
+}
+
+ParamConfig PresetStore::carry_over(ParamConfig params, const std::string& from, const std::string& to) const {
+  if (from == to || !has(from, BALANCED) || !has(to, BALANCED)) return params;
+
+  const auto number = [](const ParamConfig& preset, const std::string& name) {
+    const auto it = std::find_if(preset.begin(), preset.end(), [&](const auto& p) { return p.name == name; });
+    const bool is_number = it != preset.end() && (it->value.type() == Value::INT || it->value.type() == Value::FLOAT);
+    return is_number ? static_cast<double>(it->value) : 0.0;
+  };
+  const ParamConfig& source = lookup(from, BALANCED).params;
+  const ParamConfig& target = lookup(to, BALANCED).params;
+  for (auto& param : params) {
+    const double a = number(source, param.name);
+    const double b = number(target, param.name);
+    if (a <= 0.0 || b <= 0.0) continue;
+    const double value = static_cast<double>(param.value) * (b / a);
+    param.value = param.value.type() == Value::INT ? Value(static_cast<int>(std::lround(value))) : Value(value);
+  }
+  return params;
 }
 
 // ============================================================================

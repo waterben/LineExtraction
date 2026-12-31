@@ -925,6 +925,135 @@ TEST(LineGraphMatcher, RejectsInputsThatDoNotFit) {
   EXPECT_THROW((void)match(broken, rows, scene, rows), std::invalid_argument);
 }
 
+/// The midpoints of the segments of both views, as points both images show.
+lsfm::LineGraphMatcher<double>::PointMatchVector midpoints(const std::vector<Directed>& first, const SecondView& view) {
+  lsfm::LineGraphMatcher<double>::PointMatchVector ret;
+  ret.reserve(first.size());
+  for (std::size_t i = 0; i != first.size(); ++i) {
+    const Directed& a = first[i];
+    const Directed& b = view.segments[view.to[i]];
+    ret.push_back({{(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2}, {(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2}});
+  }
+  return ret;
+}
+
+/// The same group of segments twice, far apart, so that neither looks nor neighbors tell the two apart.
+std::vector<Directed> twice(std::size_t count, unsigned int seed) {
+  std::vector<Directed> ret = randomSegments(count, seed, 16);
+  for (const Directed& d : randomSegments(count, seed, 16)) ret.push_back({d.x1 + 600, d.y1, d.x2 + 600, d.y2});
+  return ret;
+}
+
+TEST(LineGraphMatcher, TellsRepeatedSurroundingsApartByMatchedPoints) {
+  const std::vector<Directed> segments = twice(30, 61);
+  const SecondView view = secondView(segments, turned(25, 35, -12), 0.3);
+  const Scene<double> a = makeScene(segments), b = makeScene(view.segments);
+  const cv::Mat rows = equalRows(segments.size());
+  const lsfm::LineGraphMatcher<double> matcher;
+
+  const auto without = matcher.match(a.segments, a.graph, rows, b.segments, b.graph, rows);
+  EXPECT_LT(countRight(without.lines, view.to), 45U);
+
+  const auto points = midpoints(segments, view);
+  const auto with = matcher.match(a.segments, a.graph, rows, b.segments, b.graph, rows, points);
+  expectRanked(with.lines);
+  EXPECT_GE(countRight(with.lines, view.to), 58U);
+  EXPECT_EQ(countRight(with.lines, view.to), with.lines.size());
+
+  // Half of the points being wrong changes little.
+  auto mixed = points;
+  for (std::size_t i = 0; i < points.size(); i += 2) mixed.push_back({points[i].first, points[(i + 7) % 60].second});
+  const auto noisy = matcher.match(a.segments, a.graph, rows, b.segments, b.graph, rows, mixed);
+  EXPECT_GE(countRight(noisy.lines, view.to), 55U);
+}
+
+TEST(LineGraphMatcher, TakesCandidatesThatMatchedPointsSpeakFor) {
+  const std::vector<Directed> segments = randomSegments(60, 67, 16);
+  const SecondView view = secondView(segments, turned(10, 5, 8), 0.3);
+  const Scene<double> a = makeScene(segments), b = makeScene(view.segments);
+  // Rows that say nothing about which segment is which.
+  const cv::Mat rows_a = randomRows(segments.size(), 68), rows_b = randomRows(segments.size(), 69);
+  const auto points = midpoints(segments, view);
+
+  lsfm::LineGraphMatcherOptions<double> options;
+  options.context_weight = 0;
+  options.candidates = 1;
+  options.point_temperature = 10;
+  options.point_candidates = 0;
+  const lsfm::LineGraphMatcher<double> without(options);
+  const auto few = without.match(a.segments, a.graph, rows_a, b.segments, b.graph, rows_b, points);
+  EXPECT_LT(countRight(few.lines, view.to), 10U);
+
+  options.point_candidates = 3;
+  const lsfm::LineGraphMatcher<double> with(options);
+  const auto found = with.match(a.segments, a.graph, rows_a, b.segments, b.graph, rows_b, points);
+  expectRanked(found.lines);
+  EXPECT_GE(countRight(found.lines, view.to), 55U);
+}
+
+TEST(LineGraphMatcher, WeighsAMatchedPointByItsPlace) {
+  const cv::Mat row = cv::Mat::eye(1, 1, CV_32F);
+  const Scene<double> scene = makeScene({around(0, 0, 0, 30)});
+  const lsfm::LineGraphMatcher<double> matcher;
+  // Weight 4, at most 5 points, beside 25 neighbors.
+  const auto expected = [](double support) { return -std::log((0.05 + 4 * support) / 45.05); };
+  const auto distanceWith = [&](double x, double y) {
+    const auto matches =
+        matcher.match(scene.segments, scene.graph, row, scene.segments, scene.graph, row, {{{10, 5}, {x, y}}});
+    return matches.lines.size() == 1 ? matches.lines.front().distance : std::numeric_limits<double>::quiet_NaN();
+  };
+
+  EXPECT_NEAR(distanceWith(10, 5), expected(1), 1e-9);
+  for (const auto& [dx, dy] : {std::pair{4.0, 0.0}, std::pair{0.0, 3.0}, std::pair{0.0, -10.0}}) {
+    const double reach = 0.5 * (std::hypot(10, 5) + std::hypot(10 + dx, 5 + dy)) + 5;
+    const double error = std::hypot(dx, dy) / reach / 0.35;
+    EXPECT_NEAR(distanceWith(10 + dx, 5 + dy), expected(std::exp(-error * error / 2)), 1e-9) << dx << ", " << dy;
+  }
+  // Too far from its place for a neighbor, so it supports nothing.
+  EXPECT_NEAR(distanceWith(10, -55), expected(0), 1e-9);
+}
+
+TEST(LineGraphMatcher, IgnoresPointsWithoutWeightOrPlace) {
+  const std::vector<Directed> segments = randomSegments(60, 71, 10);
+  const SecondView view = secondView(segments, turned(15, 3, 4), 1);
+  const Scene<double> a = makeScene(segments), b = makeScene(view.segments);
+  const cv::Mat rows_a = randomRows(segments.size(), 72);
+  const cv::Mat rows_b = reordered(rows_a, view.to) + randomRows(segments.size(), 73);
+  const auto plain = match(a, rows_a, b, rows_b);
+
+  lsfm::LineGraphMatcherOptions<double> options;
+  options.point_weight = 0;
+  const lsfm::LineGraphMatcher<double> weightless(options);
+  expectSameMatches(
+      weightless.match(a.segments, a.graph, rows_a, b.segments, b.graph, rows_b, midpoints(segments, view)).lines,
+      plain.lines);
+
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const lsfm::LineGraphMatcher<double> matcher;
+  expectSameMatches(matcher.match(a.segments, a.graph, rows_a, b.segments, b.graph, rows_b, {{{nan, 1}, {2, 3}}}).lines,
+                    plain.lines);
+}
+
+TEST(LineGraphMatcher, GivesTheSameMatchesWithPointsHoweverItRuns) {
+  const std::vector<Directed> segments = randomSegments(90, 81, 16);
+  const SecondView view = secondView(segments, turned(20, 3, 8), 1);
+  const Scene<double> a = makeScene(segments), b = makeScene(view.segments);
+  const cv::Mat rows_a = randomRows(segments.size(), 82);
+  const cv::Mat rows_b = reordered(rows_a, view.to) + randomRows(segments.size(), 83);
+  const auto points = midpoints(segments, view);
+  const lsfm::LineGraphMatcher<double> matcher;
+  const auto matches =
+      withThreads(1, [&] { return matcher.match(a.segments, a.graph, rows_a, b.segments, b.graph, rows_b, points); });
+  EXPECT_GE(matches.lines.size(), 80U);
+  for (const int threads : {2, 4}) {
+    const auto again = withThreads(threads, [&] {
+      return matcher.match(matcher.prepare(a.segments, a.graph, rows_a), matcher.prepare(b.segments, b.graph, rows_b),
+                           points);
+    });
+    expectSameMatches(again.lines, matches.lines);
+  }
+}
+
 TEST(LineGraphMatcher, RejectsBadOptions) {
   using Options = lsfm::LineGraphMatcherOptions<double>;
   const std::vector<void (*)(Options&)> bad = {
@@ -944,6 +1073,10 @@ TEST(LineGraphMatcher, RejectsBadOptions) {
       [](Options& o) { o.iterations = 0; },
       [](Options& o) { o.min_common = 0; },
       [](Options& o) { o.context.radius = 0; },
+      [](Options& o) { o.point_neighbors = 0; },
+      [](Options& o) { o.point_candidates = -1; },
+      [](Options& o) { o.point_weight = -1; },
+      [](Options& o) { o.point_temperature = 0; },
   };
   for (std::size_t i = 0; i != bad.size(); ++i) {
     Options options;

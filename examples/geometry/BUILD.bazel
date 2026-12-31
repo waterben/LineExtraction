@@ -11,6 +11,7 @@ cc_binary(
     copts = LE_COPTS_COMPAT,
     deps = [
         "//libs/geometry:lib_geometry",
+        "//libs/utility:lib_utility_gui",
         "@opencv",
     ],
 )
@@ -21,6 +22,7 @@ cc_binary(
     copts = LE_COPTS_COMPAT,
     deps = [
         "//libs/geometry:lib_geometry",
+        "//libs/utility:lib_utility_gui",
         "@opencv",
     ],
 )
@@ -32,6 +34,7 @@ cc_binary(
     deps = [
         "//libs/geometry:lib_geometry",
         "//libs/imgproc:lib_imgproc",
+        "//libs/utility:lib_utility_gui",
         "@opencv",
     ],
 )
@@ -43,6 +46,7 @@ cc_binary(
     deps = [
         "//libs/geometry:lib_geometry",
         "//libs/imgproc:lib_imgproc",
+        "//libs/utility:lib_utility_gui",
         "@opencv",
     ],
 )

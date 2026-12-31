@@ -4,6 +4,7 @@
 /// Compares multiple gradient filters (Sobel, Laplace, Quadrature, etc.).
 /// Generates filter response visualization and statistics for thesis figures.
 
+#include "image_files.hpp"
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
@@ -111,7 +112,7 @@ void saveDir(cv::Mat& data, const std::string& name, const cv::Mat& mask = cv::M
     }
   }
   if (!mask.empty()) tmp.setTo(cv::Scalar(0, 0, 0), mask < mag_th);
-  cv::imwrite("./grad/" + name + ".png", tmp);
+  cv::imwrite("results/filter_results/" + name + ".png", tmp);
 }
 
 void savePhase(cv::Mat& data, const std::string& name, const cv::Mat& energy) {
@@ -137,7 +138,7 @@ void savePhase(cv::Mat& data, const std::string& name, const cv::Mat& energy) {
       }
     }
   }
-  cv::imwrite("./grad/" + name + ".png", tmp);
+  cv::imwrite("results/filter_results/" + name + ".png", tmp);
 }
 
 void saveNormalized(cv::Mat& data, const std::string& name) {
@@ -148,14 +149,13 @@ void saveNormalized(cv::Mat& data, const std::string& name) {
     cv::Mat tmp = cv::abs(data);
     tmp *= 255.0 / vmax;
     tmp.convertTo(tmp, CV_8U);
-    cv::imwrite("./grad/" + name + "_abs.png", tmp);
+    cv::imwrite("results/filter_results/" + name + "_abs.png", tmp);
     data += vmax;
     data *= 127.5 / vmax;
   } else
     data *= 255.0 / vmax;
   data.convertTo(data, CV_8U);
-  // std::cout << "write: " << "./grad/" + name + ".png" << std::endl;
-  cv::imwrite("./grad/" + name + ".png", data);
+  cv::imwrite("results/filter_results/" + name + ".png", data);
 }
 
 void saveResults(const lsfm::FilterResults& results, const std::string& name, bool sqr = false, int border = 0) {
@@ -196,25 +196,7 @@ void saveResults(const lsfm::FilterResults& results, const std::string& name, bo
   });
 }
 
-void parseFolder(const fs::path& folder, std::vector<fs::path>& files) {
-  fs::directory_iterator end_iter;
-  for_each(fs::directory_iterator(folder), fs::directory_iterator(), [&files](const fs::path& file) {
-    if (fs::is_regular_file(file)) {
-      std::string ext = file.extension().generic_string();
-      std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
-      if (ext == ".jpg" || ext == ".png") {
-        files.push_back(file);
-      }
-    }
-    if (fs::is_directory(file)) parseFolder(file, files);
-  });
-}
-
-void processPath(std::vector<Entry>& entries, const std::pair<fs::path, std::string>& path) {
-  std::cout << "processing " << path.first << std::endl;
-  std::vector<fs::path> files;
-  parseFolder(path.first, files);
-
+void processFiles(std::vector<Entry>& entries, const std::vector<fs::path>& files) {
   std::for_each(files.begin(), files.end(), [&](const fs::path& file) {
     cv::Mat rgb = cv::imread(file.generic_string());
     if (rgb.empty()) {
@@ -226,20 +208,14 @@ void processPath(std::vector<Entry>& entries, const std::pair<fs::path, std::str
     cv::cvtColor(rgb, src, cv::COLOR_BGR2GRAY);
 
     for_each(entries.begin(), entries.end(), [&](Entry& e) {
-      saveResults(e.process(e.rgb() ? rgb : src), path.second + "/" + file.stem().generic_string() + "_" + e.name,
-                  e.sqr(), e.border());
+      saveResults(e.process(e.rgb() ? rgb : src), file.stem().generic_string() + "_" + e.name, e.sqr(), e.border());
     });
   });
 }
 
-int main(int /*argc*/, char** /*argv*/) {
-  std::vector<std::pair<fs::path, std::string>> sets;
-  // sets.push_back(std::pair<fs::path, std::string>("../../images/noise", "noise"));
-  sets.push_back(std::pair<fs::path, std::string>("../../images/Selection", "Selection"));
-  // sets.push_back(std::pair<fs::path, std::string>("../../images/BSDS500", "BSDS500"));
-  // sets.push_back(std::pair<fs::path, std::string>("../../images/MDB/MiddEval3-Q", "MDB-Q"));
-  // sets.push_back(std::pair<fs::path, std::string>("../../images/MDB/MiddEval3-H", "MDB-H"));
-  // sets.push_back(std::pair<fs::path, std::string>("../../images/MDB/MiddEval3-F", "MDB-F"));
+int main(int argc, char** argv) {
+  const std::vector<fs::path> files = imagesToEvaluate(argc, argv, {"windmill.jpg"});
+  if (files.empty()) return 1;
 
   std::vector<Entry> filter;
   filter.push_back(Entry(new DerivativeGradient<uchar, short, FT, FT, RobertsDerivative>, "Roberts_(2x2)"));
@@ -315,11 +291,8 @@ int main(int /*argc*/, char** /*argv*/) {
   filter.push_back(Entry(new PCMatlab<uchar>(4, 3, 2.1, 0.55), "PCF_Ml"));
   filter.push_back(Entry(new PCSqf<uchar, FT>(1, 3, 2.5), "PCF_Po"));
 
-  fs::create_directory("./grad");
-  for_each(sets.begin(), sets.end(), [&](const std::pair<fs::path, std::string>& data) {
-    fs::create_directory("./grad/" + data.second);
-    processPath(filter, data);
-  });
+  fs::create_directories("results/filter_results");
+  processFiles(filter, files);
 
   return 0;
 }

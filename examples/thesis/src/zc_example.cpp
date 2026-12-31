@@ -6,7 +6,7 @@
 /// - Zero-crossing detection with different thresholds
 /// - Color-coded positive/negative regions
 ///
-/// @usage ./zc_example [options]
+/// @usage bazel run //examples/thesis:thesis_zc_examples -- [options]
 /// @see EvalApp for command-line options
 
 #include <edge/threshold.hpp>
@@ -16,6 +16,8 @@
 #include <imgproc/laplace.hpp>
 #include <opencv2/highgui.hpp>
 #include <opencv2/imgcodecs.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <ctime>
 #include <filesystem>
@@ -82,7 +84,7 @@ class ZcApp : public EvalApp {
 
   void defineArgs() override {
     ConsoleApp::defineArgs();
-    opts_.add_string("input", 'i', "Input file", input_, false, "../../images/windmill.jpg");
+    opts_.add_string("input", 'i', "Input file", input_, false, TestImages::windmill());
     opts_.add_string("output", 'o', "Output folder", output_, false, "./results/zc_examples");
     opts_.add_switch("prio", 'p', "Run as high prio process", run_high_prio_);
     opts_.add_switch("no-results", '\0', "Don't write results", no_results_);
@@ -94,7 +96,7 @@ class ZcApp : public EvalApp {
   void visZC(const std::string& name, ZC& zc) {
     // cv::Mat emap = nms.directionMap();
     cv::Mat emap = zc.hysteresis();
-    cv::Mat emap_img(cv::Size(emap.rows, emap.cols), CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::Mat emap_img(emap.size(), CV_8UC3, cv::Scalar(255, 255, 255));
 
     // emap_img.setTo(cv::Vec3b(0, 0, 0));
     emap_img.setTo(cv::Vec3b(200, 130, 230), emap == 7);  // magenta2
@@ -107,7 +109,7 @@ class ZcApp : public EvalApp {
     emap_img.setTo(cv::Vec3b(0, 0, 230), emap == 0);      // red
 
     if (show_visuals_) {
-      imshow("zc_" + name, emap_img);
+      showImage("zc_" + name, emap_img);
     }
 
     if (write_visuals_) {
@@ -118,7 +120,7 @@ class ZcApp : public EvalApp {
 
   void initEval() override {
     if (write_visuals_ || !no_results_) {
-      fs::create_directory(output_.c_str());
+      fs::create_directories(output_);
     }
 
     cout.precision(5);
@@ -160,9 +162,9 @@ class ZcApp : public EvalApp {
     cv::Mat lap_red_blue = visLaplace(lap);
 
     if (show_visuals_) {
-      imshow("zc otsu", zc_result_otsu_th);
-      imshow("Laplace red green", lap_red_green);
-      imshow("Laplace red blue", lap_red_blue);
+      showImage("zc otsu", zc_result_otsu_th);
+      showImage("Laplace red green", lap_red_green);
+      showImage("Laplace red blue", lap_red_blue);
     }
 
     if (write_visuals_) {
@@ -171,7 +173,7 @@ class ZcApp : public EvalApp {
       cv::imwrite(output_ + "/laplace_red_blue.png", lap_red_blue);
     }
 
-    img = cv::imread("../images/circle2.png", IMREAD_GRAYSCALE);
+    img = cv::imread(TestImages::circle(), IMREAD_GRAYSCALE);
 
     DerivativeGradient<uchar, short, int, float, SobelDerivative, QuadraticMagnitude> sobel;
     sobel.process(img);
@@ -184,11 +186,12 @@ class ZcApp : public EvalApp {
 
     zc_fast4.processG(laplace, sobel);
     visZC("fast4_grad", zc_fast4);
-    waitKey();
+    if (show_visuals_) waitForKey();
   }
 };
 
 int main(int argc, char** argv) {
-  ZcApp app("thesis_zero_crossing_examples");
+  TestImages::init(argv[0]);
+  ZcApp app("thesis_zc_examples");
   return app.run(argc, argv);
 }

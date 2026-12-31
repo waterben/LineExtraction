@@ -13,6 +13,11 @@
 
 // External implementation header (third-party code)
 #include <lsd/lsd_base.hpp>
+#include <utility/check.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
 class EDLineDetector;
 
 namespace lsfm {
@@ -55,7 +60,7 @@ namespace lsfm {
 template <class FT, template <class> class LPT = Vec2>
 class LsdEDLZ : public LsdBase<FT, LPT> {
   /// @brief Internal EDLineDetector instance
-  EDLineDetector* edl{nullptr};
+  std::unique_ptr<EDLineDetector> edl{};
   /// @brief Auxiliary image data (gradients, edges)
   typename LsdBase<FT, LPT>::ImageData imageData_{};
 
@@ -68,7 +73,7 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
 
   /// @brief Initialize the detector and register all parameters.
   void init() {
-    edl = new EDLineDetector;
+    edl = std::make_unique<EDLineDetector>();
 
     this->add("grad_th", std::bind(&LsdEDLZ<FT, LPT>::valueGradientThreshold, this, std::placeholders::_1),
               "Gradient threshold.");
@@ -82,6 +87,12 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
               "Line fit error in pixel.");
     this->add("validate", std::bind(&LsdEDLZ<FT, LPT>::valueValidate, this, std::placeholders::_1),
               "Validate line using nfa.");
+  }
+
+  // The line detector allocates memory for that many pixels. It raises values below 1 to 1.
+  static int checkMinLength(int length) {
+    if (length > 1) checkBetween("min_len", length, 1, 1 << 20);
+    return length;
   }
 
   using LsdBase<FT, LPT>::endPoints_;
@@ -128,7 +139,7 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
     p.gradientThreshold = static_cast<float>(gradientThreshold);
     p.anchorThreshold = static_cast<float>(anchorThreshold);
     p.scanIntervals = scanIntervals;
-    p.minLineLen = minLineLen;
+    p.minLineLen = checkMinLength(minLineLen);
     p.lineFitErrThreshold = static_cast<double>(lineFitErrThreshold);
     p.validate = validate;
     edl->setParams(p);
@@ -150,9 +161,6 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
     init();
     this->value(options);
   }
-
-  /// @brief Destructor: Clean up internal EDLineDetector instance.
-  ~LsdEDLZ() { delete edl; }
 
   /// @brief Get/set gradient threshold via ValueManager interface.
   /// @param t New gradient threshold value (optional)
@@ -250,10 +258,11 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
 
   /// @brief Set minimum line segment length threshold.
   /// Segments shorter than this are discarded.
-  /// @param ml Minimum length in pixels
+  /// @param ml Minimum length in pixels, at most 2^20
+  /// @throws cv::Exception If the value is above the limit.
   void minLength(int ml) {
     EDLineParam p = edl->getParams();
-    p.minLineLen = ml;
+    p.minLineLen = checkMinLength(ml);
     edl->setParams(p);
   }
 
@@ -299,6 +308,8 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
     if (edl->EDline(img)) {
       lineSegments_.reserve(edl->lineEndpoints_.size());
       for_each(edl->lineEndpoints_.begin(), edl->lineEndpoints_.end(), [&](const std::array<float, 4>& p) {
+        // The fit of a few pixels without a main direction gives no line.
+        if (!std::all_of(p.begin(), p.end(), [](float v) { return std::isfinite(v); })) return;
         lineSegments_.push_back(LineSegment(LPT<FT>(static_cast<FT>(p[0]), static_cast<FT>(p[1])),
                                             LPT<FT>(static_cast<FT>(p[2]), static_cast<FT>(p[3]))));
       });
@@ -315,15 +326,11 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
   /// @brief Get descriptor information for auxiliary image data.
   /// @return Data descriptor with name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
-      dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
-      dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
-      dsc.push_back(DataDescriptorEntry("th_mag", "Gradient magnitude with threshold"));
-      dsc.push_back(DataDescriptorEntry("dir_map", "Direction map"));
-      dsc.push_back(DataDescriptorEntry("edge_map", "Edge map"));
-    }
+    static const DataDescriptor dsc{
+        {"gx", "Gradient in x direction"}, {"gy", "Gradient in y direction"},
+        {"mag", "Gradient magnitude"},     {"th_mag", "Gradient magnitude with threshold"},
+        {"dir_map", "Direction map"},      {"edge_map", "Edge map"},
+    };
     return dsc;
   }
 

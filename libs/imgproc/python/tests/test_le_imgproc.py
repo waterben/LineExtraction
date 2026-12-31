@@ -5,6 +5,11 @@ and concrete gradient filters work correctly from Python across all
 type presets (uint8, uint16, float32, float64).
 """
 
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -90,6 +95,52 @@ class TestValue:
     def test_value_repr(self) -> None:
         v = le_imgproc.Value(42)
         assert "Value" in repr(v)
+
+    @pytest.mark.parametrize(
+        ("given", "type_name"),
+        [
+            (True, "bool"),
+            (False, "bool"),
+            (42, "int"),
+            (-(2**31), "int"),
+            (2**40, "int"),
+            (3.14, "float"),
+            (2.0, "float"),
+            ("hello", "str"),
+            ("", "str"),
+        ],
+    )
+    def test_type_and_python_value(
+        self, given: bool | int | float | str, type_name: str
+    ) -> None:
+        v = le_imgproc.Value(given)
+        assert v.type_name == type_name
+        assert type(v.value) is type(given)
+        assert v.value == given
+        with pytest.raises(AttributeError):
+            v.value = given
+        with pytest.raises(AttributeError):
+            v.type_name = type_name
+
+    @pytest.mark.parametrize(
+        ("given", "type_name", "expected"),
+        [
+            (np.int64(2**40), "int", 2**40),
+            (np.uint8(7), "int", 7),
+            (np.float32(1.5), "float", 1.5),
+            (np.float64(2.5), "float", 2.5),
+            (np.bool_(True), "bool", True),
+        ],
+    )
+    def test_numpy_scalar_keeps_its_type(
+        self, given: Any, type_name: str, expected: bool | int | float
+    ) -> None:
+        v = le_imgproc.Value(given)
+        assert v.type_name == type_name
+        assert v.value == expected
+
+    def test_large_int_is_not_cut(self) -> None:
+        assert le_imgproc.Value(2**40).get_int() == 2**40
 
 
 class TestFilterData:
@@ -239,6 +290,24 @@ class TestPrewittGradient:
 class TestValueManager:
     """Test ValueManager parameter access via concrete filters."""
 
+    @pytest.mark.parametrize(
+        "getter",
+        ["get_value", "get_int", "get_float", "get_double", "get_bool", "get_string"],
+    )
+    def test_unknown_name_raises(self, getter: str) -> None:
+        grad = le_imgproc.SobelGradient()
+        with pytest.raises(KeyError, match="no_such_name"):
+            getattr(grad, getter)("no_such_name")
+
+    def test_int_beyond_the_parameter_is_refused(self) -> None:
+        grad = le_imgproc.SobelGradient()
+        before = grad.get_int("grad_kernel_size")
+        with pytest.raises(TypeError):
+            grad.set_int("grad_kernel_size", 2**40)
+        with pytest.raises(RuntimeError):
+            grad.set_value("grad_kernel_size", le_imgproc.Value(2**40))
+        assert grad.get_int("grad_kernel_size") == before
+
     def test_get_values(self) -> None:
         grad = le_imgproc.SobelGradient()
         vals = grad.values()
@@ -255,6 +324,13 @@ class TestValueManager:
         grad.set_int("grad_kernel_size", 5)
         v2 = grad.get_value("grad_kernel_size")
         assert v2.get_int() == 5
+
+    def test_descriptions(self) -> None:
+        grad = le_imgproc.SobelGradient()
+        descriptions = grad.descriptions()
+        assert descriptions.keys() == grad.values().keys()
+        assert all(isinstance(text, str) and text for text in descriptions.values())
+        assert "kernel size" in descriptions["grad_kernel_size"].lower()
 
 
 # ============================================================================
@@ -301,6 +377,50 @@ class TestAbstractInterfaces:
     def test_gradient_base_exists(self, cls_name: str) -> None:
         cls = getattr(le_imgproc, cls_name)
         assert cls is not None
+
+
+# ============================================================================
+# Python subclasses of the abstract interfaces
+# ============================================================================
+
+
+class _MyGradient(le_imgproc.GradientI):
+    def magnitude_range(self) -> Any:
+        return le_imgproc.RangeF(0.0, 10.0)
+
+    def intensity_range(self) -> Any:
+        return le_imgproc.RangeUChar(1, 2)
+
+    def direction_range(self) -> Any:
+        return le_imgproc.RangeF(0.0, 1.0)
+
+
+class _MyLaplace(le_imgproc.LaplaceI):
+    def laplace_range(self) -> Any:
+        return le_imgproc.RangeI(-8, 8)
+
+
+class TestPythonSubclasses:
+    """C++ calls a Python subclass by the names the methods have in Python."""
+
+    @pytest.mark.parametrize(
+        "name", ["intensity_range", "magnitude_range", "direction_range"]
+    )
+    def test_base_method_reaches_the_override(self, name: str) -> None:
+        mine = _MyGradient()
+        found = getattr(le_imgproc.GradientI, name)(mine)
+        expected = getattr(mine, name)()
+        assert (found.lower, found.upper) == (expected.lower, expected.upper)
+
+    def test_cpp_default_uses_the_python_magnitude_range(self) -> None:
+        assert _MyGradient().magnitude_threshold(0.5) == pytest.approx(5.0)
+
+    def test_cpp_default_uses_the_python_laplace_range(self) -> None:
+        assert _MyLaplace().laplace_threshold(0.5) == 8
+
+    def test_missing_override_raises(self) -> None:
+        with pytest.raises(RuntimeError, match="intensity_range"):
+            _MyLaplace().intensity_range()
 
 
 # ============================================================================
@@ -759,6 +879,15 @@ class TestGeometricOperators:
         img = np.random.randint(0, 256, (64, 64), dtype=np.uint8)
         result = op.apply_copy(img)
         assert result.shape == (64, 64)
+
+    def test_rotate_turns_the_image(self) -> None:
+        # a quarter turn about the middle of a square moves a bright row to a column
+        op = le_imgproc.RotateOperator(angle=np.pi / 2, pivot_x=4, pivot_y=4)
+        img = np.zeros((9, 9), dtype=np.uint8)
+        img[1, :] = 255
+        result = op.apply_copy(img)
+        assert result[:, 1].mean() > 200
+        assert result[1, 4] < 50
 
     def test_rotate_f64(self) -> None:
         op = le_imgproc.RotateOperator_f64(angle=0.1)
@@ -1422,6 +1551,306 @@ class TestQuadratureSF:
         q = le_imgproc.QuadratureSF_f64(int_lower=0.0, int_upper=1.0)
         q.process(_quad_test_image_f64())
         assert q.energy().shape == (64, 64)
+
+
+# ============================================================================
+# Display mapping
+# ============================================================================
+
+
+class TestToDisplay:
+    """Test to_display, the mapping of an array to 8 bit."""
+
+    @pytest.mark.parametrize(
+        "dtype", ["uint8", "int8", "uint16", "int16", "int32", "float32", "float64"]
+    )
+    def test_lowest_becomes_0_and_highest_255(self, dtype: str) -> None:
+        array = np.array([[10, 11, 15], [15, 10, 12]], dtype=dtype)
+        image, lowest, highest = le_imgproc.to_display(array)
+        assert image.dtype == np.uint8
+        np.testing.assert_array_equal(image, [[0, 51, 255], [255, 0, 102]])
+        assert (lowest, highest) == (10.0, 15.0)
+
+    @pytest.mark.parametrize("rows", [15, 16, 17, 20, 33])
+    def test_rows_of_every_block_are_mapped(self, rows: int) -> None:
+        array = np.arange(rows * 3, dtype=np.float64).reshape(rows, 3)
+        array[-1, 0] = np.nan
+        array[-1, 1] = np.inf
+        expected = np.rint(array * (255.0 / (rows * 3 - 1)))
+        expected[-1, :2] = 0, 255
+        image, _, highest = le_imgproc.to_display(array)
+        assert highest == rows * 3 - 1
+        np.testing.assert_allclose(image.astype(float), expected, atol=1)
+
+    @pytest.mark.parametrize(
+        ("dtype", "low", "high"), [("float32", -3e38, 3e38), ("float64", 0, 1e-40)]
+    )
+    def test_extreme_ranges(self, dtype: str, low: float, high: float) -> None:
+        image, _, _ = le_imgproc.to_display(np.array([[low, high]], dtype=dtype))
+        np.testing.assert_array_equal(image, [[0, 255]])
+
+    def test_a_range_beyond_a_double(self) -> None:
+        image, lowest, highest = le_imgproc.to_display(
+            np.array([[-1.7e308, 0.0, 1.7e308]])
+        )
+        np.testing.assert_array_equal(image, [[0, 128, 255]])
+        assert (lowest, highest) == (-1.7e308, 1.7e308)
+
+    @pytest.mark.parametrize("dtype", ["int8", "int16", "int32", "float32", "float64"])
+    def test_negative_values(self, dtype: str) -> None:
+        image, lowest, highest = le_imgproc.to_display(
+            np.array([[-128, -77, 127]], dtype=dtype)
+        )
+        np.testing.assert_array_equal(image, [[0, 51, 255]])
+        assert (lowest, highest) == (-128.0, 127.0)
+
+    @pytest.mark.parametrize(
+        "dtype, offset", [("int32", 2**31 - 6), ("float32", 1e6), ("float64", 1e12)]
+    )
+    def test_small_range_on_a_large_offset(self, dtype: str, offset: float) -> None:
+        array = np.array([[offset, offset + 1, offset + 5]], dtype=dtype)
+        image, lowest, highest = le_imgproc.to_display(array)
+        np.testing.assert_array_equal(image, [[0, 51, 255]])
+        assert (lowest, highest) == (offset, offset + 5)
+
+    @pytest.mark.parametrize("dtype", ["uint8", "int32", "float64"])
+    def test_constant_array_becomes_0(self, dtype: str) -> None:
+        image, lowest, highest = le_imgproc.to_display(np.full((3, 4), 7, dtype=dtype))
+        np.testing.assert_array_equal(image, np.zeros((3, 4), np.uint8))
+        assert (lowest, highest) == (7.0, 7.0)
+
+    @pytest.mark.parametrize("dtype", ["float32", "float64"])
+    def test_non_finite_values_stay_out_of_the_range(self, dtype: str) -> None:
+        array = np.array([[np.nan, -np.inf, 0, 1], [5, np.inf, np.nan, 1]], dtype=dtype)
+        image, lowest, highest = le_imgproc.to_display(array)
+        np.testing.assert_array_equal(image, [[0, 0, 0, 51], [255, 255, 0, 51]])
+        assert (lowest, highest) == (0.0, 5.0)
+
+    @pytest.mark.parametrize("dtype", ["float32", "float64"])
+    def test_no_finite_value(self, dtype: str) -> None:
+        image, lowest, highest = le_imgproc.to_display(
+            np.array([[np.nan, np.inf, -np.inf]], dtype=dtype)
+        )
+        np.testing.assert_array_equal(image, [[0, 255, 0]])
+        assert (lowest, highest) == (0.0, 0.0)
+
+    def test_result_is_an_array_of_its_own(self) -> None:
+        array = np.array([[0, 255]], dtype=np.uint8)
+        image, _, _ = le_imgproc.to_display(array)
+        array[:] = 9
+        np.testing.assert_array_equal(image, [[0, 255]])
+        image[:] = 1
+        np.testing.assert_array_equal(array, [[9, 9]])
+
+    @pytest.mark.parametrize(
+        "array",
+        [
+            np.zeros((2, 2, 3), np.uint8),
+            np.zeros((0, 3), np.uint8),
+            np.zeros(3, np.uint8),
+            np.zeros((2, 2), np.int64),
+        ],
+        ids=["channels", "empty", "one dimension", "int64"],
+    )
+    def test_refused_arrays(self, array: np.ndarray) -> None:
+        with pytest.raises(ValueError):
+            le_imgproc.to_display(array)
+
+
+class TestDirectionToDisplay:
+    """Test direction_to_display, the gradient direction mapped to 8 bit."""
+
+    def test_gives_what_to_display_gives_of_the_float64_direction(self) -> None:
+        random = np.random.default_rng(1)
+        gx = random.integers(-1020, 1021, (120, 160)).astype(np.int16)
+        gy = random.integers(-1020, 1021, (120, 160)).astype(np.int16)
+        expected = le_imgproc.to_display(np.arctan2(gy.astype(float), gx.astype(float)))
+
+        image, lowest, highest = le_imgproc.direction_to_display(gx, gy)
+
+        np.testing.assert_array_equal(image, expected[0])
+        assert (lowest, highest) == pytest.approx(expected[1:], abs=1e-12)
+
+    @pytest.mark.parametrize(
+        "gx, gy",
+        [
+            (np.zeros((3, 4), np.float32), np.zeros((3, 4), np.int16)),
+            (np.zeros((3, 4), np.int16), np.zeros((4, 3), np.int16)),
+            (np.zeros((0, 4), np.int16), np.zeros((0, 4), np.int16)),
+        ],
+        ids=["type", "size", "empty"],
+    )
+    def test_refused_arrays(self, gx: np.ndarray, gy: np.ndarray) -> None:
+        with pytest.raises(ValueError):
+            le_imgproc.direction_to_display(gx, gy)
+
+
+# ============================================================================
+# Gradient arrows and the interpreter lock
+# ============================================================================
+
+
+def _step_image() -> np.ndarray:
+    """A 20x20 image that is dark on the left and bright from column 10 on."""
+    img = np.zeros((20, 20), dtype=np.uint8)
+    img[:, 10:] = 200
+    return img
+
+
+class TestGradientArrows:
+    """Test gradient_arrows."""
+
+    def test_step_edge_has_horizontal_arrows_to_the_bright_side(self) -> None:
+        grad = le_imgproc.SobelGradient()
+        grad.process(_step_image())
+
+        arrows = le_imgproc.gradient_arrows(
+            grad.gx(), grad.gy(), grad.magnitude(), 1, 10, True
+        )
+
+        assert arrows.dtype == np.float32
+        assert arrows.shape == (40, 4)  # columns 9 and 10, every row
+        x1, y1, x2, y2 = arrows.T
+        assert y1 == pytest.approx(y2)
+        assert (x2 > x1).all()
+        assert set(((x1 + x2) / 2).tolist()) == {9.0, 10.0}
+        assert x2 - x1 == pytest.approx([1.0] * 40)
+
+    @pytest.mark.parametrize("dtype", [np.int16, np.int32, np.float32, np.float64])
+    def test_gradient_types(self, dtype: type) -> None:
+        gx = np.full((4, 6), 3, dtype)
+        gy = np.full((4, 6), 4, dtype)
+        arrows = le_imgproc.gradient_arrows(
+            gx, gy, np.full((4, 6), 5, np.float32), 2, 1.0, False
+        )
+        assert arrows.shape == (6, 4)
+        assert arrows[0] == pytest.approx([-0.1, -0.3, 1.1, 1.3])
+
+    def test_flat_image_has_no_arrow(self) -> None:
+        grad = le_imgproc.SobelGradient()
+        grad.process(np.full((20, 30), 90, np.uint8))
+        arrows = le_imgproc.gradient_arrows(
+            grad.gx(), grad.gy(), grad.magnitude(), 1, 10, True
+        )
+        assert arrows.dtype == np.float32
+        assert arrows.shape == (0, 4)
+
+    def test_images_that_do_not_fit_raise(self) -> None:
+        a = np.zeros((4, 4), np.float32)
+        for gx, gy, mag, cell in [
+            (a, a, a, 0),
+            (a, np.zeros((4, 5), np.float32), a, 1),
+            (np.zeros((4, 4), np.uint8), a, a, 1),
+        ]:
+            with pytest.raises(ValueError, match="gradient_arrows"):
+                le_imgproc.gradient_arrows(gx, gy, mag, cell, 10, True)
+
+    def test_angle_arrows_run_along_the_weighted_angle(self) -> None:
+        angle = np.full((2, 4), np.pi / 2, np.float32)
+        weight = np.zeros((2, 4), np.float32)
+        weight[:, :2] = 6.0
+
+        arrows = le_imgproc.angle_arrows(angle, weight, 2, 1.0, True)
+
+        assert arrows.dtype == np.float32
+        assert arrows.shape == (1, 4)
+        assert arrows[0] == pytest.approx([0.5, -0.5, 0.5, 1.5], abs=1e-6)
+
+    def test_angle_arrows_refuse_images_that_do_not_fit(self) -> None:
+        a = np.zeros((4, 4), np.float32)
+        for angle, weight, cell in [
+            (a, a, 0),
+            (a, np.zeros((4, 5), np.float32), 1),
+            (np.zeros((4, 4), np.int16), a, 1),
+        ]:
+            with pytest.raises(ValueError, match="angle_arrows"):
+                le_imgproc.angle_arrows(angle, weight, cell, 10, True)
+
+    def test_arrows_let_other_threads_run(self) -> None:
+        gx = np.ones((3000, 4000), np.int16)
+        mag = np.ones((3000, 4000), np.float32)
+
+        ticks, seconds = _ticks_during(
+            lambda: le_imgproc.gradient_arrows(gx, gx, mag, 1, 0, True)
+        )
+
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of arrows"
+
+
+def _ticks_during(call: Callable[[], object]) -> tuple[int, float]:
+    """Count how often a second Python thread runs while call() does.
+
+    :param call: The work to watch.
+    :return: The ticks of the other thread during the call, and its duration.
+    """
+    ticks: list[float] = []
+    running = threading.Event()
+    stop = threading.Event()
+
+    def tick() -> None:
+        while not stop.is_set():
+            ticks.append(time.perf_counter())
+            running.set()
+            time.sleep(0.001)
+
+    thread = threading.Thread(target=tick)
+    thread.start()
+    try:
+        assert running.wait(timeout=10)
+        begin = time.perf_counter()
+        call()
+        end = time.perf_counter()
+    finally:
+        stop.set()
+        thread.join()
+    return sum(begin < t < end for t in ticks), end - begin
+
+
+@pytest.mark.parametrize(
+    ("suffix", "dtype"),
+    [("", np.uint8), ("_16u", np.uint16), ("_f32", np.float32), ("_f64", np.float64)],
+)
+def test_color_sobel_finds_an_edge_of_equal_brightness(
+    suffix: str, dtype: type[np.generic]
+) -> None:
+    # Two BGR colors of the same gray value on either side of a vertical edge.
+    color = np.empty((8, 8, 3), dtype)
+    color[:, :4] = (100, 100, 100)
+    color[:, 4:] = (100, 60, 178)
+    gray = np.rint(color @ np.array([0.114, 0.587, 0.299])).astype(dtype)
+
+    sobel = getattr(le_imgproc, "SobelGradient" + suffix)()
+    sobel.process(gray)
+    color_sobel = getattr(le_imgproc, "ColorSobelGradient" + suffix)()
+    color_sobel.process(color)
+
+    assert not sobel.gx().any()
+    # Green falls by 40, red rises by 78: the root mean square over three
+    # channels, times the operator's weight of 4, with the sign of red.
+    expected = 4 * np.sqrt((40**2 + 78**2) / 3)
+    assert color_sobel.gx()[4, 3:5] == pytest.approx([expected, expected], abs=0.5)
+    assert not color_sobel.gy().any()
+    assert color_sobel.magnitude()[4, 4] == pytest.approx(expected, abs=1.0)
+    assert color_sobel.name() == "derivative_color_sobel"
+
+    # On one channel it is the Sobel gradient.
+    color_sobel.process(color[:, :, 2].copy())
+    sobel.process(color[:, :, 2].copy())
+    np.testing.assert_array_equal(color_sobel.gx(), sobel.gx())
+
+
+@pytest.mark.parametrize(
+    "name", ["SobelGradient", "ScharrGradient", "PrewittGradient", "ColorSobelGradient"]
+)
+def test_gradient_process_lets_other_threads_run(name: str) -> None:
+    grad = getattr(le_imgproc, name)()
+    img = np.zeros((6000, 8000), np.uint8)
+
+    ticks, seconds = _ticks_during(lambda: grad.process(img))
+
+    # With the global lock held, the other thread gets at most a tick as the
+    # call begins and one as it ends.
+    assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of process"
 
 
 if __name__ == "__main__":

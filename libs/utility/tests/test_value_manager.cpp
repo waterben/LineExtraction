@@ -62,3 +62,14 @@ TEST(ValueManagerTest, SetByInitializerList) {
   EXPECT_EQ(vm.value("alpha").get<int>(), 3);
   EXPECT_TRUE(vm.value("beta").get<bool>());
 }
+
+TEST(ValueManagerTest, IndexBehindTheLastParameterHasNoValue) {
+  MyVM vm;
+  const size_t behind = vm.values().size();
+  EXPECT_TRUE(vm.valuePair(behind).name.empty());
+  EXPECT_EQ(vm.valuePair(behind - 1).name, "beta");
+  EXPECT_EQ(vm.value(behind).get<double>(), 0);
+  vm.value(behind, Value(7));
+  EXPECT_EQ(vm.value("alpha").get<int>(), 0);
+  EXPECT_FALSE(vm.value("beta").get<bool>());
+}

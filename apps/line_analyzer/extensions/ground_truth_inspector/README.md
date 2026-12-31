@@ -11,7 +11,7 @@ Advanced ground truth comparison tool with interactive visualization. Unlike the
 ## Key Features
 
 - **Side-by-side visualization:** Ground truth lines and detected lines drawn in a dedicated plot window
-- **Per-segment matching:** Each detected line is matched to its closest GT segment with detailed error metrics (angle difference, length difference, endpoint distances)
+- **Per-segment matching:** Every detected line within the thresholds of a GT segment is listed with detailed error metrics (angle difference, length difference, endpoint distances)
 - **Interactive exploration:** Click on GT or detected lines in the table to highlight them in the plot
 - **Debug mode:** Lock a GT line and a detected line to examine their geometric relationship in detail
 - **Analysis mode:** Compare two different detection runs (current vs. saved) with percentage-change tables
@@ -31,7 +31,7 @@ Advanced ground truth comparison tool with interactive visualization. Unlike the
 5. **Set matching thresholds** on the Test page:
    - *Distance Threshold* — maximum perpendicular distance (px) for a match.
    - *Angle Threshold* — maximum angle difference (°) for a match.
-   - *Error Threshold* — combined metric bound for endpoint distances, angles, and lengths.
+   - *Error Threshold* — upper bound of the error value, as the table below states it.
 6. **Click "Compute Correct Lines"** to run the matcher. The GT table fills with per-segment results; matched lines are drawn in green, unmatched GT lines in red, and false positive detections in orange.
 7. **Explore the results:**
    - Click a row in the **GT table** to see which detected lines matched that GT segment.
@@ -78,46 +78,25 @@ data.  Click the toolbar buttons to load them:
 
 | Button | Dataset | Description |
 |--------|---------|-------------|
-| **Easy** | `synthetic_simple.png` / `example_gt.txt` | Single hexagon, 6 segments, no noise — trivially detectable |
-| **Hard** | `synthetic_challenge.png` / `example_challenge_gt.txt` | 8 shapes, 31 segments, varying contrast (13–88), Gaussian noise σ = 5 |
+| **Easy** | `synthetic_simple.png` / `synthetic_simple_gt.csv` | Single hexagon, 6 segments, no noise — trivially detectable |
+| **Hard** | `synthetic_challenge.png` / `synthetic_challenge_gt.csv` | 8 shapes, 31 segments, varying contrast (13–88), Gaussian noise σ = 5 |
 
 The buttons load both the ground truth file **and** the matching image into the
 main window, so detection can be run immediately afterward.
 
 The same images are also used by the [Accuracy Measure](../accuracy/README.md)
-panel (CSV format).  The TXT files used here contain plain `x1,y1,x2,y2` lines
-without a header.
+panel.  Besides such a CSV (`image_name,x1,y1,x2,y2` with a header), the panel
+reads plain `x1,y1,x2,y2` lines without one.
 
-## How Matching Works
+<!-- help:include ../../../../resources/help/inspector.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [inspector.md](../../../../resources/help/inspector.md).
+<!-- help:end-ignore -->
 
-Each detected segment is matched to its closest ground truth segment based on combined geometric error (angle, distance, endpoint proximity). The result is a detailed per-segment error table:
-
-```
-  Ground truth (GT):
-  ─────●══════════════●─────  GT₁
-  ────────●═══════●─────────  GT₂ (shorter, different angle)
-
-  Detected:
-  ───●════════════════●─────  D₁  →  matched to GT₁ ✓ (TP)
-  ──────●═══●───────────────  D₂  →  no match (too short) ✗ (FP)
-                                      GT₂ → not detected ✗ (FN)
-
-  Per-segment error table for D₁ ↔ GT₁:
-  ┌─────────────────────────────────┐
-  │  Angle difference:    0.3°      │
-  │  Endpoint distance₁:  1.2 px    │
-  │  Endpoint distance₂:  0.8 px    │
-  │  Length difference:    2.1 px   │
-  └─────────────────────────────────┘
-```
-
-The matcher configurable thresholds:
-
-- **Angle tolerance:** Maximum allowed angle difference
-- **Distance threshold:** Maximum allowed perpendicular distance
-- **Error bounds:** Combined metric weighting endpoint distances, angles, and lengths
-
-Unmatched detected lines are false positives; unmatched GT lines are false negatives.
+The panel matches with `lsfm::match_ground_truth` of
+[libs/algorithm](../../../../libs/algorithm/README.md#matching-lines-with-ground-truth).
+At least one check stays on. Each match also lists the angle and length
+differences and the two end point distances.
 
 ## Use Case
 
@@ -144,6 +123,6 @@ Detailed investigation of detection quality for research and publication:
 
 - **Analyzer** — detected line data, image sources
 - **[Precision Optimizer](../precision_optimizer/README.md)** — imports `PrecisionOptimizer` for optional line refinement
-- **libs/algorithm** — [`GroundTruthLoader`](../../../../libs/algorithm/README.md#groundtruthloader), matching algorithms
+- **libs/algorithm** — [matching with ground truth](../../../../libs/algorithm/README.md#matching-lines-with-ground-truth)
 - **QCustomPlot** — 2D plot rendering for GT/detected line overlay
 <!-- help:end-ignore -->

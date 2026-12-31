@@ -6,7 +6,7 @@
 /// - NFA-validated vs unvalidated segments
 /// - Color-coded segment visualization
 ///
-/// @usage ./edge_seg [options]
+/// @usage bazel run //examples/thesis:thesis_edge_segment_examples -- [options]
 /// @see EvalApp for command-line options
 
 #include <edge/draw.hpp>
@@ -16,6 +16,8 @@
 #include <eval/eval_app.hpp>
 #include <geometry/draw.hpp>
 #include <imgproc/derivative_gradient.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <filesystem>
 
@@ -57,7 +59,7 @@ class EdgeSegApp : public EvalApp {
 
   void defineArgs() override {
     ConsoleApp::defineArgs();
-    opts_.add_string("input", 'i', "Input file", input_, false, "../../images/windmill.jpg");
+    opts_.add_string("input", 'i', "Input file", input_, false, TestImages::windmill());
     opts_.add_string("output", 'o', "Output folder", output_, false, "./results/edge_seg_examples");
     opts_.add_switch("prio", 'p', "Run as high prio process", run_high_prio_);
     opts_.add_switch("no-results", '\0', "Don't write results", no_results_);
@@ -86,7 +88,7 @@ class EdgeSegApp : public EvalApp {
     });
 
     if (show_visuals_) {
-      imshow(name, out);
+      showImage(name, out);
     }
 
     if (write_visuals_) {
@@ -159,7 +161,7 @@ class EdgeSegApp : public EvalApp {
       std::string top_name = "top" + std::to_string(top) + "_" + name;
 
       if (show_visuals_) {
-        imshow(top_name, top_edges);
+        showImage(top_name, top_edges);
       }
 
       if (write_visuals_) {
@@ -178,7 +180,7 @@ class EdgeSegApp : public EvalApp {
     auto nms_hist = nms.hysteresisBinary();
 
     if (show_visuals_) {
-      imshow("nms " + name, nms_hist);
+      showImage("nms " + name, nms_hist);
     }
 
     if (write_visuals_) {
@@ -244,7 +246,7 @@ class EdgeSegApp : public EvalApp {
 
   void initEval() override {
     if (write_visuals_ || !no_results_) {
-      fs::create_directory(output_.c_str());
+      fs::create_directories(output_);
     }
 
     cout.precision(5);
@@ -281,7 +283,7 @@ class EdgeSegApp : public EvalApp {
     }
 
     if (show_visuals_) {
-      imshow("Sobel Magnitude", mag / sobel_float.magnitudeRange().upper);
+      showImage("Sobel Magnitude", mag / sobel_float.magnitudeRange().upper);
     }
 
     if (write_visuals_) {
@@ -299,11 +301,12 @@ class EdgeSegApp : public EvalApp {
     processNfa("high_eps", sobel, 2, 0.03f, 0.01f);
     processNfa("normal_otsu_eps", sobel, 0, otsu_th_low, otsu_th_high);
 
-    waitKey();
+    if (show_visuals_) waitForKey();
   }
 };
 
 int main(int argc, char** argv) {
+  TestImages::init(argv[0]);
   EdgeSegApp app("thesis_edge_segment_examples");
   return app.run(argc, argv);
 }

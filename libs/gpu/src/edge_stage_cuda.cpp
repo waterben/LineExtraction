@@ -116,20 +116,28 @@ class CudaDeviceEdges final : public DeviceEdges {
     cv::cuda::GpuMat(linked_.size(), type, linked_.data, linked_.step).download(out);
   }
 
-  void histogram(double scale, bool single_precision, std::vector<std::size_t>& bins) override {
+  void histogram(double lower,
+                 double scale,
+                 bool single_precision,
+                 std::vector<std::size_t>& bins,
+                 std::vector<int>& tops) override {
     cv::cuda::setDevice(device_);
     const int bin_count = static_cast<int>(bins.size());
     cv::cuda::GpuMat counts = zeros(bin_count);
+    cv::cuda::GpuMat largest = zeros(bin_count);
     const auto magnitude = as_device_image<const int>(magnitude_);
     if (single_precision) {
-      count_magnitudes(magnitude, magnitude_.rows, magnitude_.cols, static_cast<float>(scale), bin_count,
-                       counts.ptr<int>());
+      count_magnitudes(magnitude, magnitude_.rows, magnitude_.cols, static_cast<float>(lower),
+                       static_cast<float>(scale), bin_count, counts.ptr<int>(), largest.ptr<int>());
     } else {
-      count_magnitudes(magnitude, magnitude_.rows, magnitude_.cols, scale, bin_count, counts.ptr<int>());
+      count_magnitudes(magnitude, magnitude_.rows, magnitude_.cols, lower, scale, bin_count, counts.ptr<int>(),
+                       largest.ptr<int>());
     }
     cv::Mat host;
     counts.download(host);
     std::copy(host.begin<int>(), host.end<int>(), bins.begin());
+    largest.download(host);
+    tops.assign(host.begin<int>(), host.end<int>());
   }
 
   int magnitude_max(int border) override {

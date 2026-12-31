@@ -1,0 +1,375 @@
+"""The state of one Line Analyzer session, usable from a script."""
+
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "lsfm_analyzer",
+    srcs = [
+        "__init__.py",
+        "comparison.py",
+        "examples.py",
+        "export.py",
+        "installed.py",
+        "jobs.py",
+        "pair.py",
+        "parameter_search.py",
+        "protocol.py",
+        "results.py",
+        "session.py",
+        "tools.py",
+    ],
+    data = [
+        "py.typed",
+        "//resources:circle",
+        "//resources:office",
+        "//resources:presets",
+        "//resources:search_spaces",
+        "//resources:step_line",
+        "//resources:synthetic_challenge",
+        "//resources:synthetic_challenge_gt",
+        "//resources:synthetic_simple",
+        "//resources:synthetic_simple_gt",
+        "//resources:windmill",
+    ],
+    imports = [".."],
+    deps = [
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/imgproc/python:le_imgproc_py",
+        "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
+        "//python/lsfm",
+        "@pip//numpy",
+        "@pip//pillow",
+    ],
+)
+
+# The web server, apart from the core, which needs no web framework.
+py_library(
+    name = "server",
+    srcs = ["server.py"],
+    data = glob(
+        ["static/**"],
+        allow_empty = True,
+    ),
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//tornado",
+    ],
+)
+
+# The whole web Line Analyzer, to start with `bazel run`.
+py_binary(
+    name = "app",
+    srcs = ["server.py"],
+    main = "server.py",
+    deps = [":server"],
+)
+
+# The notebook widget, apart from the core, which needs no notebook.
+py_library(
+    name = "widget",
+    srcs = [
+        "uploads.py",
+        "views.py",
+        "widget.py",
+    ],
+    data = glob(
+        ["static/**"],
+        allow_empty = True,
+    ),
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/imgproc/python:le_imgproc_py",
+        "@pip//anywidget",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//traitlets",
+    ],
+)
+
+# The page as one module, from its TypeScript source and the guides. The committed
+# static/viewer.js is a copy of it, so that neither the server nor a build of
+# the wheel depends on it; `web` in .agents/project.toml writes the copy and
+# `web-check` fails where it differs. --preserve-symlinks keeps the paths in
+# the output those of the workspace, not of where Bazel's sandbox links to.
+genrule(
+    name = "viewer_bundle",
+    srcs = [
+        "web/tsconfig.json",
+        "//resources:help",
+    ] + glob([
+        "web/**/*.md",
+        "web/**/*.ts",
+    ]),
+    outs = ["bundle/viewer.js"],
+    cmd = " ".join([
+        "$(execpath //tools/bazel/esbuild)",
+        "$(execpath web/viewer.ts)",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--charset=utf8",
+        # the guides are text the bundle holds
+        "--loader:.md=text",
+        "--preserve-symlinks",
+        "--tsconfig=$(execpath web/tsconfig.json)",
+        "--log-level=warning",
+        "--outfile=$@",
+    ]),
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    tools = ["//tools/bazel/esbuild"],
+)
+
+# The lsfm-analyzer wheel holds the modules above and these files, the presets
+# as a copy inside the package (//python:lsfm_analyzer_wheel).
+filegroup(
+    name = "wheel_data",
+    srcs = [
+        "py.typed",
+        "static/index.html",
+        "static/pair.html",
+        "static/viewer.js",
+        ":packaged_examples",
+        ":packaged_presets",
+        ":packaged_search_spaces",
+    ],
+)
+
+# The examples with ground truth, which are the project's own drawings; the
+# photos among the examples stay in the repository.
+genrule(
+    name = "packaged_examples",
+    srcs = [
+        "//resources:synthetic_challenge",
+        "//resources:synthetic_challenge_gt",
+        "//resources:synthetic_simple",
+        "//resources:synthetic_simple_gt",
+    ],
+    outs = [
+        "examples/synthetic_challenge.png",
+        "examples/synthetic_challenge_gt.csv",
+        "examples/synthetic_simple.png",
+        "examples/synthetic_simple_gt.csv",
+    ],
+    cmd = "cp $(SRCS) $(RULEDIR)/examples/",
+)
+
+genrule(
+    name = "packaged_presets",
+    srcs = ["//resources:presets"],
+    outs = ["presets/lsd_presets.json"],
+    cmd = "cp $< $@",
+)
+
+genrule(
+    name = "packaged_search_spaces",
+    srcs = ["//resources:search_spaces"],
+    outs = ["presets/lsd_search_spaces.json"],
+    cmd = "cp $< $@",
+)
+
+py_test(
+    name = "test_wheel",
+    srcs = ["tests/test_wheel.py"],
+    data = ["//python:lsfm_analyzer_wheel"],
+    env = {"LSFM_ANALYZER_WHEEL": "$(rootpath //python:lsfm_analyzer_wheel)"},
+    # No empty __init__.py for this package, which the test does not depend on:
+    # in a reused sandbox Bazel writes it through the link another test left
+    # there, and so empties the source file.
+    legacy_create_init = 0,
+    main = "tests/test_wheel.py",
+    deps = ["@pip//pytest"],
+)
+
+py_test(
+    name = "test_pair",
+    srcs = ["tests/test_pair.py"],
+    main = "tests/test_pair.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/geometry/python:le_geometry_py",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_session",
+    srcs = ["tests/test_session.py"],
+    main = "tests/test_session.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/imgproc/python:le_imgproc_py",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_export",
+    srcs = ["tests/test_export.py"],
+    main = "tests/test_export.py",
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_tools",
+    srcs = ["tests/test_tools.py"],
+    # the tools' guides are checked against the tools
+    data = glob(["web/guides/*.md"]),
+    main = "tests/test_tools.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/geometry/python:le_geometry_py",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_shared_help",
+    srcs = ["tests/test_shared_help.py"],
+    data = [
+        "web/guides.ts",
+        "//apps/line_analyzer:help_pages",
+        "//resources:help",
+    ] + glob(["web/guides/*.md"]),
+    # As for test_wheel: no empty __init__.py, which would be written through
+    # another test's link into the source and empty it.
+    legacy_create_init = 0,
+    main = "tests/test_shared_help.py",
+    deps = ["@pip//pytest"],
+)
+
+py_test(
+    name = "test_tool_results",
+    srcs = ["tests/test_tool_results.py"],
+    # its limits are checked against the code
+    data = ["README.md"],
+    main = "tests/test_tool_results.py",
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_protocol",
+    srcs = ["tests/test_protocol.py"],
+    main = "tests/test_protocol.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_server",
+    srcs = ["tests/test_server.py"],
+    main = "tests/test_server.py",
+    deps = [
+        ":lsfm_analyzer",
+        ":server",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+        "@pip//tornado",
+    ],
+)
+
+py_test(
+    name = "test_views",
+    srcs = ["tests/test_views.py"],
+    main = "tests/test_views.py",
+    deps = [
+        ":lsfm_analyzer",
+        ":widget",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_widget",
+    srcs = ["tests/test_widget.py"],
+    main = "tests/test_widget.py",
+    deps = [
+        ":lsfm_analyzer",
+        ":widget",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_binary(
+    name = "benchmark",
+    srcs = ["benchmark.py"],
+    data = ["//resources:windmill"],
+    main = "benchmark.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/imgproc/python:le_imgproc_py",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pillow",
+    ],
+)
+
+py_test(
+    name = "test_comparison",
+    srcs = ["tests/test_comparison.py"],
+    main = "tests/test_comparison.py",
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_parameter_search",
+    srcs = ["tests/test_parameter_search.py"],
+    main = "tests/test_parameter_search.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_jobs",
+    srcs = ["tests/test_jobs.py"],
+    main = "tests/test_jobs.py",
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)

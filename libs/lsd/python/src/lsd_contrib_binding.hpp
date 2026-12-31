@@ -17,7 +17,7 @@ namespace py = pybind11;
 namespace lsfm {
 namespace python {
 
-/// @brief Bind LsdFGioi<FT> — FGioi/PLSD algorithm detector.
+/// @brief Bind LsdFGioi<FT> — the LSD of Grompone von Gioi et al.
 /// @tparam FT Floating-point type
 /// @param m The pybind11 module
 /// @param suffix Python class name suffix

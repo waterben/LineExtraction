@@ -34,8 +34,8 @@ void bind_lsd_fgioi(py::module_& m, const std::string& suffix) {
   const std::string cls = "LsdFGioi" + suffix;
 
   py::class_<Det, Base>(m, cls.c_str(),
-                        ("FGioi/PLSD probabilistic line segment detector" + suffix +
-                         ".\n\n"
+                        ("LSD line segment detector" + suffix +
+                         " of Grompone von Gioi et al.\n\n"
                          "Uses Number of False Alarms (NFA) principle for\n"
                          "statistical validation of line segments.\n\n"
                          "Parameters (via set_value):\n"

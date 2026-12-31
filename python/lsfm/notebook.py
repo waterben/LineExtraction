@@ -6,32 +6,10 @@ and demo notebooks.
 
 .. note::
 
-   The bootstrap (workspace discovery + ``sys.path`` setup) **must** be
-   done inline in the notebook's first cell because ``lsfm`` itself is
-   not importable until the paths are configured.  The helpers below
-   (e.g. :func:`show_images`) can be imported *after* that bootstrap.
-
-Typical inline bootstrap in a notebook cell::
-
-    try:
-        import lsfm
-    except ModuleNotFoundError:
-        import sys
-        from pathlib import Path
-        _p = Path.cwd().resolve()
-        for _c in [_p, *_p.parents]:
-            if (_c / 'MODULE.bazel').exists():
-                WS = _c; break
-        for _d in ['python',
-                    *[f'bazel-bin/libs/{lib}/python'
-                      for lib in ('algorithm', 'edge', 'eval', 'geometry',
-                                  'imgproc', 'lfd', 'lsd')]]:
-            _sp = str(WS / _d)
-            if _sp not in sys.path:
-                sys.path.insert(0, _sp)
-
-    # Now lsfm is importable
-    from lsfm.notebook import show_images
+   On the project's ``.venv`` no bootstrap is needed: ``bindings-env`` names
+   ``python/`` and the built extensions in the environment.  The path helpers
+   here serve a kernel outside that environment which already imports
+   ``lsfm``, after ``bazel build //libs/...``.
 """
 
 from __future__ import annotations
@@ -114,7 +92,8 @@ def show_images(
 ) -> None:
     """Display multiple images side by side with matplotlib.
 
-    :param images: List of images (2-D grayscale or 3-D BGR/RGB).
+    :param images: List of images: 2-D grayscale or 3-D RGB. An image from
+        OpenCV is BGR and shows with red and blue swapped unless converted.
     :type images: Sequence[numpy.ndarray]
     :param titles: Per-image title strings.
     :type titles: Sequence[str]

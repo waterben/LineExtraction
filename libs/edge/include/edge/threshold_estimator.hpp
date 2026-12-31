@@ -14,6 +14,8 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/range.hpp>
 
+#include <algorithm>
+#include <limits>
 #include <string>
 
 
@@ -28,7 +30,6 @@ class ThresholdUser {
   IT max_{std::numeric_limits<IT>::max()};
 
  public:
-  /// @typedef img_type
   /// @brief Image element type
   typedef IT img_type;
 
@@ -57,7 +58,8 @@ class ThresholdUser {
 
 /// @brief Automatic threshold estimation using Otsu's method.
 /// Computes the optimal threshold by maximizing inter-class variance
-/// of the histogram of magnitude values.
+/// of the histogram of magnitude values. Values outside the range count for the
+/// first or the last bin.
 /// @tparam IT Image element type
 /// @tparam N Number of histogram bins (default: 256)
 /// @tparam FT Floating-point type for internal computation (default: float)
@@ -67,7 +69,6 @@ class ThresholdOtsu {
   FT scale_;
 
  public:
-  /// @typedef img_type
   /// @brief Image element type
   typedef IT img_type;
 
@@ -84,8 +85,9 @@ class ThresholdOtsu {
 
   /// @brief Compute the Otsu threshold from a magnitude map.
   /// Builds a histogram and finds the threshold that maximizes inter-class variance.
+  /// The threshold is the largest value of the lower class, so `value > threshold` selects the upper class.
   /// @param mag Input magnitude map
-  /// @return Computed threshold value
+  /// @return Computed threshold value, 0 when all values fall into one bin
   inline IT process(const cv::Mat& mag) const {
     CV_Assert(mag.type() == cv::DataType<IT>::type);
 
@@ -96,30 +98,39 @@ class ThresholdOtsu {
     }
 
     int i, j;
-    size_t idx;
     size_t h[static_cast<size_t>(N)] = {0};
+    // the largest value in each bin
+    IT top[static_cast<size_t>(N)] = {0};
+    const FT lower = static_cast<FT>(intensity_range_.lower);
     for (i = 0; i < size.height; ++i) {
       const IT* src = mag.ptr<IT>(i);
       for (j = 0; j < size.width; ++j) {
-        idx = static_cast<size_t>(static_cast<FT>(src[j]) * scale_);
-        if (idx < N) h[idx]++;
+        // clamped before the conversion, which is undefined for a value the target type does not hold
+        const FT bin = (static_cast<FT>(src[j]) - lower) * scale_;
+        const size_t idx = bin > 0 ? static_cast<size_t>(std::min(bin, static_cast<FT>(N - 1))) : 0;
+        top[idx] = h[idx] == 0 ? src[j] : std::max(top[idx], src[j]);
+        h[idx]++;
       }
     }
-    return processHistogram(h, size.width * size.height);
+    return processHistogram(h, top, size.width * size.height);
   }
 
   /// @brief Compute the Otsu threshold from a histogram that is already counted.
-  /// @param h The counts of the N bins, where a value `v` falls into bin `v * scale()`, rounded down
-  /// @param total The number of values, including those above the range, which no bin counts
+  ///
+  /// A value `v` belongs to bin `(v - lower()) * scale()`, rounded down and clamped to the N bins.
+  /// @param h The counts of the N bins
+  /// @param top The largest value in each of the N bins, 0 for an empty one
+  /// @param total The number of values
   /// @return Computed threshold value
-  inline IT processHistogram(const size_t* h, int total) const {
+  inline IT processHistogram(const size_t* h, const IT* top, int total) const {
     int i;
     FT mu = 0, scale = static_cast<FT>(1.) / static_cast<FT>(total);
     for (i = 0; i < N; ++i) mu += static_cast<FT>(i) * static_cast<FT>(h[i]);
 
     mu *= scale;
     FT mu1 = 0, q1 = 0;
-    FT max_sigma = 0, max_val = 0;
+    FT max_sigma = 0;
+    IT threshold = 0;
 
     for (i = 0; i < N; ++i) {
       FT p_i, q2, mu2, sigma;
@@ -138,16 +149,20 @@ class ThresholdOtsu {
       sigma = q1 * q2 * (mu1 - mu2) * (mu1 - mu2);
       if (sigma > max_sigma) {
         max_sigma = sigma;
-        max_val = static_cast<FT>(i);
+        threshold = top[i];
       }
     }
 
-    return static_cast<IT>(max_val / scale_);
+    return threshold;
   }
 
   /// @brief Get the number of bins per unit of magnitude.
   /// @return The factor that turns a value into its bin
   FT scale() const { return scale_; }
+
+  /// @brief Get the minimum magnitude value.
+  /// @return Minimum value from the intensity range
+  IT lower() const { return intensity_range_.lower; }
 
   /// @brief Get the maximum magnitude value.
   /// @return Maximum value from the intensity range
@@ -158,72 +173,5 @@ class ThresholdOtsu {
   /// @return "otsu"
   static std::string name() { return "otsu"; }
 };
-
-/// @brief Commented-out specialization for Otsu method with uchar type.
-// template <class FT>
-// class ThresholdOtsu<uchar, 256, FT> {
-//   FT scale_;
-
-//  public:
-//   typedef uchar img_type;
-
-//   explicit ThresholdOtsu(uchar rMax = std::numeric_limits<uchar>::max()) {
-//     scale_ = static_cast<FT>(256) / static_cast<FT>(rMax);
-//   }
-
-//   explicit ThresholdOtsu(const Range<uchar>& r) { scale_ = static_cast<FT>(256) / static_cast<FT>(r.size()); }
-
-//   //! Compute threshold
-//   inline uchar process(const cv::Mat& mag) const {
-//     CV_Assert(mag.type() == cv::DataType<uchar>::type);
-
-//     cv::Size size = mag.size();
-//     if (mag.isContinuous()) {
-//       size.width *= size.height;
-//       size.height = 1;
-//     }
-
-//     const int N = 256;
-//     int i, j, h[N] = {0};
-//     for (i = 0; i < size.height; ++i) {
-//       const uchar* src = mag.ptr(i);
-//       for (j = 0; j < size.width; ++j) h[src[j]]++;
-//     }
-
-//     FT mu = 0, scale = static_cast<FT>(1.) / (size.width * size.height);
-//     for (i = 0; i < N; ++i) mu += i * static_cast<FT>(h[i]);
-
-//     mu *= scale;
-//     FT mu1 = 0, q1 = 0;
-//     FT max_sigma = 0, max_val = 0;
-
-//     for (i = 0; i < N; ++i) {
-//       FT p_i, q2, mu2, sigma;
-
-//       p_i = h[i] * scale;
-//       mu1 *= q1;
-//       q1 += p_i;
-//       q2 = static_cast<FT>(1) - q1;
-
-//       if (std::min(q1, q2) < std::numeric_limits<FT>::epsilon() ||
-//           std::max(q1, q2) > static_cast<FT>(1.) - std::numeric_limits<FT>::epsilon())
-//         continue;
-
-//       mu1 = (mu1 + i * p_i) / q1;
-//       mu2 = (mu - q1 * mu1) / q2;
-//       sigma = q1 * q2 * (mu1 - mu2) * (mu1 - mu2);
-//       if (sigma > max_sigma) {
-//         max_sigma = sigma;
-//         max_val = static_cast<FT>(i);
-//       }
-//     }
-
-//     return static_cast<uchar>(max_val * scale_);
-//   }
-
-
-//! Get name of threshold method
-// static std::string name() { return "otsu"; }
-// };
 
 }  // namespace lsfm

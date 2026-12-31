@@ -250,20 +250,35 @@ def _rasterize_triangle(
     v: np.ndarray,
     z: np.ndarray,
     depth_buf: np.ndarray,
-) -> None:
-    """Rasterize a single triangle into the depth buffer (vectorized)."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Rasterize a single triangle into the depth buffer (vectorized).
+
+    :param u: Screen-space X of the 3 triangle vertices.
+    :type u: numpy.ndarray
+    :param v: Screen-space Y of the 3 triangle vertices.
+    :type v: numpy.ndarray
+    :param z: Camera-space Z (depth) of the 3 triangle vertices.
+    :type z: numpy.ndarray
+    :param depth_buf: Depth buffer ``(H, W)``, updated in-place where the
+        triangle is closer.
+    :type depth_buf: numpy.ndarray
+    :return: Rows and columns of the ``N`` updated pixels, and the weights
+        ``(N, 3)`` of the vertices for the surface point each pixel sees.
+    :rtype: tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]
+    """
     h, w = depth_buf.shape
+    nothing = np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp), np.empty((0, 3))
     min_u = max(0, int(math.floor(u.min())))
     max_u = min(w - 1, int(math.ceil(u.max())))
     min_v = max(0, int(math.floor(v.min())))
     max_v = min(h - 1, int(math.ceil(v.max())))
 
     if min_u > max_u or min_v > max_v:
-        return
+        return nothing
 
     area = (u[1] - u[0]) * (v[2] - v[0]) - (u[2] - u[0]) * (v[1] - v[0])
     if abs(area) < 1e-10:
-        return
+        return nothing
     inv_area = 1.0 / area
 
     px = np.arange(min_u, max_u + 1, dtype=np.float64) + 0.5
@@ -279,12 +294,17 @@ def _rasterize_triangle(
     w2 = 1.0 - w0 - w1
 
     inside = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
-    depth = w0 * z[0] + w1 * z[1] + w2 * z[2]
-    valid = inside & (depth > 0)
+    # 1/z is linear on the screen, z is not
+    weights = np.stack([w0, w1, w2], axis=-1)[inside] / z
+    depth = 1.0 / weights.sum(axis=1)
+    rows, cols = np.nonzero(inside)
+    rows += min_v
+    cols += min_u
 
-    roi = depth_buf[min_v : max_v + 1, min_u : max_u + 1]
-    closer = valid & (depth < roi)
-    roi[closer] = depth[closer]
+    closer = depth < depth_buf[rows, cols]
+    rows, cols, depth = rows[closer], cols[closer], depth[closer]
+    depth_buf[rows, cols] = depth
+    return rows, cols, weights[closer] * depth[:, None]
 
 
 def render_depth_map(

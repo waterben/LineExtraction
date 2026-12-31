@@ -171,8 +171,8 @@ bazel mod deps --lockfile_mode=update   # refresh MODULE.bazel.lock
 ```
 
 A dependency the central registry lacks, or one that needs a patch, goes into
-the local registry under a version of its own; `tools/bazel/registry/README.md`
-says how. `REPO.bazel` keeps Bazel out of the other stacks' installed trees
+the local registry, `tools/bazel/registry/`, under a version of its own.
+`REPO.bazel` keeps Bazel out of the other stacks' installed trees
 (`node_modules`, `.venv`); a new directory of that kind joins its list.
 
 ## Python bindings

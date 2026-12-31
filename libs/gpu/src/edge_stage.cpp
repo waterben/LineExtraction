@@ -245,10 +245,11 @@ double EdgeStage::magnitude_max() const {
   return max;
 }
 
-bool EdgeStage::histogram(double scale, bool single_precision, std::vector<std::size_t>& bins) const {
+bool EdgeStage::histogram(
+    double lower, double scale, bool single_precision, std::vector<std::size_t>& bins, std::vector<int>& tops) const {
   if (bins.size() > static_cast<std::size_t>(kMaxDeviceBins) || !std::isfinite(scale) || scale <= 0.0) return false;
   return impl_->ask_device("count the magnitudes",
-                           [&](DeviceEdges& device) { device.histogram(scale, single_precision, bins); });
+                           [&](DeviceEdges& device) { device.histogram(lower, scale, single_precision, bins, tops); });
 }
 
 bool EdgeStage::hysteresis(cv::Mat& out) const {

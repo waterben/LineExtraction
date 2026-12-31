@@ -3,6 +3,7 @@
 
 #include "help_viewer.h"
 
+#include "help_include.hpp"
 #include "markdown_converter.hpp"
 
 #include <QDesktopServices>
@@ -206,7 +207,7 @@ void HelpViewer::loadReadme(const QString& relative, const QString& anchor) {
     }
     std::ostringstream ss;
     ss << ifs.rdbuf();
-    markdown = ss.str();
+    markdown = lsfm::expandHelpIncludes(ss.str(), full_path.parent_path());
     cache_[rel_std] = markdown;
   }
 

@@ -30,6 +30,8 @@
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/matlab_helpers.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -130,10 +132,11 @@ void outputSet(const std::string& name,
   errSqr /= static_cast<FT>(points.size() - static_cast<size_t>(outlier));
   std::cout << name << " - points: " << points.size() << ", outlier: " << outlier << ", mean error: " << err
             << ", std deviation: " << sqrt(errSqr - err * err) << std::endl;
-  if (show) cv::imshow(name.c_str(), out);
+  if (show) showImage(name.c_str(), out);
 }
 
-int main() {
+int main(int /*argc*/, char** argv) {
+  lsfm::TestImages::init(argv[0]);
   typedef double FT;
   DerivativeGradient<uchar, FT, FT, FT, ScharrDerivative> grad(0, 255);
   LaplaceCV<uchar, FT> laplace(5, 0, 255);
@@ -161,7 +164,7 @@ int main() {
   outputSet("fnms_spe", gt, pointsSp);
   outputSet("fnms_spe_dir", gt, pointsSpDir);
 
-  cv::waitKey();
+  waitForKey();
 
   pnms.process(grad);
   idxs = pnms.hysteresis_edgels();
@@ -173,7 +176,7 @@ int main() {
   outputSet("pnms_spe", gt, pointsSp);
   outputSet("pnms_spe_dir", gt, pointsSpDir);
 
-  cv::waitKey();
+  waitForKey();
 
   laplace.process(gt.img);
   zc.process(laplace);
@@ -182,12 +185,12 @@ int main() {
   spezc.convert(idxs, pointsSp, laplace.laplace(), zc.directionMap());
   spezc.convertDir(idxs, pointsSpDir, laplace.laplace(), grad.direction());
 
-  // cv::imshow("gt", gt.img);
+  // showImage("gt", gt.img);
   outputSet("fzc_pe", gt, points);
   outputSet("fzc_spe", gt, pointsSp);
   outputSet("fzc_spe_dir", gt, pointsSpDir);
 
-  cv::waitKey();
+  waitForKey();
 
   zc.processG(laplace, grad);
   idxs = zc.hysteresis_edgels();
@@ -195,11 +198,11 @@ int main() {
   spezc.convert(idxs, pointsSp, laplace.laplace(), zc.directionMap());
   spezc.convertDir(idxs, pointsSpDir, laplace.laplace(), grad.direction());
 
-  // cv::imshow("gt", gt.img);
+  // showImage("gt", gt.img);
   outputSet("fzcg_pe", gt, points);
   outputSet("fzcg_spe", gt, pointsSp);
   outputSet("fzcg_spe_dir", gt, pointsSpDir);
-  cv::waitKey();
+  waitForKey();
 
   pzc.process(laplace);
   idxs = pzc.hysteresis_edgels();
@@ -207,12 +210,12 @@ int main() {
   spezc.convert(idxs, pointsSp, laplace.laplace(), pzc.directionMap());
   spezc.convertDir(idxs, pointsSpDir, laplace.laplace(), grad.direction());
 
-  // cv::imshow("gt", gt.img);
+  // showImage("gt", gt.img);
   outputSet("pzc_pe", gt, points);
   outputSet("pzc_spe", gt, pointsSp);
   outputSet("pzc_spe_dir", gt, pointsSpDir);
 
-  cv::waitKey();
+  waitForKey();
 
   pzc.processG(laplace, grad);
   idxs = pzc.hysteresis_edgels();
@@ -220,12 +223,12 @@ int main() {
   spezc.convert(idxs, pointsSp, laplace.laplace(), pzc.directionMap());
   spezc.convertDir(idxs, pointsSpDir, laplace.laplace(), grad.direction());
 
-  // cv::imshow("gt", gt.img);
+  // showImage("gt", gt.img);
   outputSet("pzcg_pe", gt, points);
   outputSet("pzcg_spe", gt, pointsSp);
   outputSet("pzcg_spe_dir", gt, pointsSpDir);
 
-  cv::imshow("gt", gt.img);
-  cv::waitKey();
+  showImage("gt", gt.img);
+  waitForKey();
   return 0;
 }

@@ -36,6 +36,7 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/types_c.h>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 
@@ -90,7 +91,7 @@ void showGradient(const std::string& name, GRAD& grad, int use_range = 0) {
     mag /= vmax;
     // std::cout << "gradient max - " << name << ": " << vmax << std::endl;
   }
-  imshow("gradient " + name, mag);
+  showImage("gradient " + name, mag);
 }
 
 template <class NMS>
@@ -114,7 +115,7 @@ void showNMS(const std::string& name, NMS& nms, bool use_dir = false) {
     emapImg.setTo(cv::Vec3b(255, 255, 255), emap >= 0);
   }
 
-  imshow("nms " + name, emapImg);
+  showImage("nms " + name, emapImg);
 }
 
 
@@ -134,7 +135,7 @@ int main(int argc, char** argv) {
   // noise.apply(src);
   GaussianBlur(src, src, cv::Size(3, 3), 0.6);
 
-  // imshow("img",src);
+  // showImage("img",src);
 
   DerivativeGradient<uchar, short, int, float, RobertsDerivative, QuadraticMagnitude> roberts;
   DerivativeGradient<uchar, short, int, float, PrewittDerivative, QuadraticMagnitude> prewitt;
@@ -243,7 +244,7 @@ int main(int argc, char** argv) {
   testNMS(d_nms, phaseml, "phaseml");  // , true, 0.03, 0.07);
   showNMS("phaseml", d_nms);
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }

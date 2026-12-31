@@ -2,10 +2,10 @@
 name: Sanitizers
 
 # A full run only: the C++ sanitizers run where a monthly run, a person or a
-# label asks for them, not on every push or pull request. It runs on ci.yml's
-# monthly schedule, by hand, and on a pull request labeled ci:full, and on no
-# push and no other pull request. A local run before a push is still expected;
-# docs/development/ci.md says what runs when.
+# label asks for them, not on every push or pull request. It runs on the 1st of
+# each month, by hand, and on a pull request labeled ci:full, and on no push and
+# no other pull request. For a large C++ pull request, run it by hand before the
+# merge; docs/development/ci.md says what runs when.
 "on":
   # Labels are read when a run starts, as in ci.yml: ci:full takes effect on
   # the next push, on ready_for_review, or on closing and reopening the pull
@@ -13,10 +13,10 @@ name: Sanitizers
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   # The monthly full run, on .github/ci.toml's [schedule] full cron, which
-  # the lint contract holds this line to: live where the scaffold's
-  # `init --schedule` chose monthly or weekly, commented out otherwise.
-  # schedule:
-  #   - cron: "17 3 1 * *"
+  # the lint contract holds this line to. It is on for the sanitizers alone:
+  # ci.yml and coverage.yml have no scheduled run here.
+  schedule:
+    - cron: "17 3 1 * *"
   workflow_dispatch:
     inputs:
       sanitizer:
@@ -43,7 +43,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      # A disk cache of its own: under the gate's name, whichever finished
+      # first on main would save its objects for both, and the gate cannot use
+      # sanitizer objects.
       - uses: ./.github/actions/setup
+        with:
+          disk-cache: sanitizers
 
       - name: AddressSanitizer, every feature flag on
         if: github.event_name != 'workflow_dispatch' || inputs.sanitizer == 'all' || inputs.sanitizer == 'asan'

@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 
 namespace {
@@ -42,13 +43,17 @@ TEST(ThresholdOtsu, FindsTheSameThresholdInACountedHistogram) {
   const ThresholdOtsu<int, 128> estimator(1000);
   EXPECT_FLOAT_EQ(estimator.scale(), 0.128F);
   std::size_t bins[128] = {};
+  int top[128] = {};
   for (int row = 0; row < mag.rows; ++row) {
     for (int col = 0; col < mag.cols; ++col) {
-      const auto bin = static_cast<std::size_t>(static_cast<float>(mag.at<int>(row, col)) * estimator.scale());
-      if (bin < 128) ++bins[bin];
+      // a value above the range counts for the last bin
+      const int value = mag.at<int>(row, col);
+      const auto bin = static_cast<std::size_t>(std::min(static_cast<float>(value) * estimator.scale(), 127.0F));
+      ++bins[bin];
+      top[bin] = std::max(top[bin], value);
     }
   }
-  EXPECT_EQ(estimator.processHistogram(bins, static_cast<int>(mag.total())), estimator.process(mag));
+  EXPECT_EQ(estimator.processHistogram(bins, top, static_cast<int>(mag.total())), estimator.process(mag));
 }
 
 TEST(ThresholdOtsu, IsZeroForAFlatImage) {

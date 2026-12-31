@@ -7,8 +7,12 @@ The algorithms that wrap third-party code (LSD, EDLines, SUSAN) are a wheel of
 their own, where each keeps its license:
     bazel build --config=release //python:lsfm_contrib_wheel
 
-The resulting .whl file is at:
-    bazel-bin/python/lsfm-<version>-<tags>.whl
+The web Line Analyzer, python/lsfm_analyzer, is a pure Python wheel on top of
+the first one:
+    bazel build --config=release //python:lsfm_analyzer_wheel
+
+The resulting .whl files are at:
+    bazel-bin/python/<distribution>-<version>-<tags>.whl
 
 With --//tools/bazel/features:cuda=true the version ends in the CUDA toolkit's,
 such as +cu126, and the wheel requires NVIDIA's runtime packages.
@@ -17,6 +21,7 @@ Install in a virtualenv:
     pip install bazel-bin/python/lsfm-*.whl
 """
 
+load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_python//python:packaging.bzl", "py_wheel")
 load("//tools/bazel:cuda.bzl", "cuda_wheel_runtime")
 load("//tools/bazel:pybind.bzl", "PYTHON_TAG")
@@ -108,9 +113,10 @@ py_wheel(
         ":_wheel_py_typed",
 
         # ── Native extension modules (.so) ─────────────────────────────
-        # MIT code only. le_lsd_contrib and le_imgproc_contrib wrap non-MIT
-        # third-party code (third-party/contrib) and are deliberately not
-        # part of this wheel; lsfm_contrib_wheel below ships them.
+        # MIT code only. le_lsd_contrib, le_lsd_susan and le_imgproc_contrib
+        # wrap non-MIT third-party code (third-party/contrib) and are
+        # deliberately not part of this wheel; lsfm_contrib_wheel below ships
+        # them.
         "//libs/algorithm/python:le_algorithm",
         "//libs/imgproc/python:le_imgproc",
         "//libs/edge/python:le_edge",
@@ -141,6 +147,15 @@ py_wheel(
     abi = PYTHON_TAG,
     author = "Benjamin Wassermann",
     distribution = "lsfm-contrib",
+    # The detectors the Line Analyzer's web server offers where this wheel is
+    # installed, each under the name to choose it by.
+    entry_points = {
+        "lsfm_analyzer.detectors": [
+            "LsdFGioi = le_lsd_contrib:LsdFGioi_f64",
+            "LsdEDLZ = le_lsd_contrib:LsdEDLZ_f64",
+            "LsdEL SUSAN = le_lsd_susan:LsdELSusan_f64",
+        ],
+    },
     extra_distinfo_files = {
         "//:LICENSE": "LICENSE.MIT",
         "//third-party/contrib/lsd_external:COPYING.AGPL-3.0": "LICENSE.AGPL-3.0",
@@ -148,7 +163,7 @@ py_wheel(
         "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
     },
     homepage = "https://github.com/waterben/LineExtraction",
-    license = "AGPL-3.0-or-later (le_lsd_contrib), research use only and not for sale (le_imgproc_contrib)",
+    license = "AGPL-3.0-or-later (le_lsd_contrib), research use only and not for sale (le_imgproc_contrib, le_lsd_susan)",
     platform = select({
         "@platforms//cpu:aarch64": "linux_aarch64",
         "//conditions:default": "linux_x86_64",
@@ -171,5 +186,74 @@ py_wheel(
         "//libs/imgproc/python:le_imgproc_contrib_pyi",
         "//libs/lsd/python:le_lsd_contrib",
         "//libs/lsd/python:le_lsd_contrib_pyi",
+        "//libs/lsd/python:le_lsd_susan",
+        "//libs/lsd/python:le_lsd_susan_pyi",
+    ],
+)
+
+genrule(
+    name = "_analyzer_wheel_requires",
+    outs = ["analyzer_wheel_requires.txt"],
+    cmd = """cat > $@ <<EOF
+lsfm==$(PROJECT_VERSION)
+anywidget>=0.9
+numpy>=1.24.0
+Pillow>=10.0.0
+tornado>=6.5
+traitlets
+EOF""",
+)
+
+# The web Line Analyzer. It is MIT code and requires the lsfm wheel alone for
+# the detectors, so nothing of the contrib wheel comes with it.
+py_wheel(
+    name = "lsfm_analyzer_wheel",
+    author = "Benjamin Wassermann",
+    console_scripts = {"lsfm-analyzer": "lsfm_analyzer.server:main"},
+    distribution = "lsfm-analyzer",
+    extra_distinfo_files = {"//:LICENSE": "LICENSE"},
+    homepage = "https://github.com/waterben/LineExtraction",
+    license = "MIT",
+    python_requires = ">=3.12",
+    # Pure Python: the default tags, py3-none-any.
+    requires_file = ":_analyzer_wheel_requires",
+    strip_path_prefixes = ["python"],
+    summary = "Detect, tune and inspect line segments in a browser or a notebook",
+    version = "$(PROJECT_VERSION)",
+    deps = [
+        # the direct files of these targets, without what they depend on
+        "//python/lsfm_analyzer",
+        "//python/lsfm_analyzer:server",
+        "//python/lsfm_analyzer:wheel_data",
+        "//python/lsfm_analyzer:widget",
+    ],
+)
+
+# The contrib wheel's declarations, read from the built wheel; the other wheels
+# have to hold none of its detectors.
+py_test(
+    name = "test_contrib_wheel",
+    srcs = ["tests/test_contrib_wheel.py"],
+    data = [
+        ":lsfm_analyzer_wheel",
+        ":lsfm_contrib_wheel",
+        ":lsfm_wheel",
+    ],
+    env = {
+        "LSFM_ANALYZER_WHEEL": "$(rootpath :lsfm_analyzer_wheel)",
+        "LSFM_CONTRIB_WHEEL": "$(rootpath :lsfm_contrib_wheel)",
+        "LSFM_WHEEL": "$(rootpath :lsfm_wheel)",
+    },
+    # no empty __init__.py, which a reused sandbox could write through a link
+    legacy_create_init = 0,
+    main = "tests/test_contrib_wheel.py",
+    tags = [
+        "contrib",
+        "no-sanitizers",
+    ],
+    deps = [
+        "//python/lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pytest",
     ],
 )

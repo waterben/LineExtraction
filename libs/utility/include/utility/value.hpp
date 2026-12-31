@@ -13,6 +13,7 @@
 
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <sstream>
 
 
@@ -26,43 +27,39 @@ namespace lsfm {
 class Value {
   /// @brief Internal storage union for different value types.
   union Data {
-    double fval;   ///< Storage for floating-point values.
-    int64_t ival;  ///< Storage for integer/bool values.
-    char* str;     ///< Storage for string values (heap-allocated).
+    double fval;   ///< @brief Storage for floating-point values.
+    int64_t ival;  ///< @brief Storage for integer/bool values.
+    char* str;     ///< @brief Storage for string values (heap-allocated).
 
     Data() : str(nullptr) {}
   };
 
-  Data data_;  ///< Internal data storage.
+  Data data_;  ///< @brief Internal data storage.
 
  public:
   /// @brief Supported value types.
   enum Type {
-    NOT_A_VALUE = 0,  ///< Invalid/unset value.
-    FLOAT,            ///< Floating-point (double precision).
-    INT,              ///< 64-bit integer.
-    BOOL,             ///< Boolean (stored as int).
-    STRING            ///< String (heap-allocated).
+    NOT_A_VALUE = 0,  ///< @brief Invalid/unset value.
+    FLOAT,            ///< @brief Floating-point (double precision).
+    INT,              ///< @brief 64-bit integer.
+    BOOL,             ///< @brief Boolean (stored as int).
+    STRING            ///< @brief String (heap-allocated).
   };
 
  private:
-  Type type_{NOT_A_VALUE};  ///< Current value type.
+  Type type_{NOT_A_VALUE};  ///< @brief Current value type.
 
   void release() { delete[] data_.str; }
 
   void create(const char* data) {
-    if (type_ == STRING)
-      release();
-    else
-      type_ = STRING;
-    if (data == nullptr) {
-      data_.str = new char[1];
-      data_.str[0] = 0;
-    } else {
-      const size_t size = std::strlen(data) + 1;
-      data_.str = new char[size];
-      std::memcpy(data_.str, data, size);
-    }
+    if (data == nullptr) data = "";
+    // copied before the old string is released, because data may point into it
+    const size_t size = std::strlen(data) + 1;
+    char* str = new char[size];
+    std::memcpy(str, data, size);
+    if (type_ == STRING) release();
+    type_ = STRING;
+    data_.str = str;
   }
 
   Value(Type t) : data_(), type_(t) { data_.fval = 0; }
@@ -211,7 +208,7 @@ class Value {
   /// @return Reference to this.
   Value& operator=(bool ival) {
     if (type_ == STRING) release();
-    type_ = INT;
+    type_ = BOOL;
     data_.ival = ival ? 1 : 0;
     return *this;
   }
@@ -369,9 +366,10 @@ class Value {
 
   /// @brief Get value as integer.
   /// @return Integer value.
-  /// @throws cv::Exception if type is not INT.
+  /// @throws cv::Exception if type is not INT or the value does not fit into an int.
   inline int getInt() const {
     CV_Assert(type_ == INT);
+    CV_Assert(data_.ival >= std::numeric_limits<int>::min() && data_.ival <= std::numeric_limits<int>::max());
     return static_cast<int>(data_.ival);
   }
 
@@ -418,13 +416,13 @@ class Value {
   /// @brief Implicit conversion to double.
   inline operator double() const {
     CV_Assert(type_ != STRING);
-    return type_ == INT ? static_cast<double>(data_.ival) : data_.fval;
+    return type_ == INT || type_ == BOOL ? static_cast<double>(data_.ival) : data_.fval;
   }
 
   /// @brief Implicit conversion to float.
   inline operator float() const {
     CV_Assert(type_ != STRING);
-    return type_ == INT ? static_cast<float>(data_.ival) : static_cast<float>(data_.fval);
+    return type_ == INT || type_ == BOOL ? static_cast<float>(data_.ival) : static_cast<float>(data_.fval);
   }
 
   /// @brief Implicit conversion to 64-bit signed integer.

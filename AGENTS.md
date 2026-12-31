@@ -63,7 +63,7 @@ Two facts change how to work here:
   are in `tools/bazel/python/requirements.in`, locked by `make bindings-lock`.
   The Python stack imports them by name: `make bindings-env` copies each
   extension and its stub into the gitignored `build/bindings/` and names that
-  directory in the `.venv`.
+  directory, and `python/`, in the `.venv`.
 - **A committed file never carries a release's version.** Every version a
   file declares is `0.0.0`; `.github/workflows/release.yml` stamps the
   release's own into what it builds, and the `v<YYYY.MM.DD.N>` tag is the
@@ -159,6 +159,13 @@ Two facts change how to work here:
      A component may keep an `ARCHITECTURE.md` beside its `README.md` as the
      map of its internals, held to its fixed sections by
      `make architecture-check`.
+     A new algorithm comes with its page in `docs/concepts/`, and a new or
+     changed result with its report in `docs/results/`: the data, the
+     commands, and the values before and after. What behaves differently
+     from the thesis also gets a line in `docs/since-the-thesis.md`.
+     `make docs-pages` writes the overviews, and `make docs-pages-check`
+     fails on a concept with neither a report nor a reason
+     ([how to add one](docs/README.md#adding-to-it)).
   2. **Never reference planning material from anything that survives the
      merge.** Product code, code comments, package `README.md` files, tracked
      documents under `docs/`, test names and test comments must not cite a plan
@@ -375,6 +382,11 @@ unless it is labeled `ci:full` (see [CI](docs/development/ci.md)).
 A ready pull request labeled `ci:<area>` runs only the checks of that area
 and of the areas its changed files fall under
 ([Scoped CI](docs/development/ci-scopes.md)).
+The sanitizers never run on a pull request by themselves. For a large C++
+change, more than 500 changed lines under `libs/`, remind the person to run
+them before the merge and give the command,
+`gh workflow run sanitizers.yml --ref <branch> -f sanitizer=all`.
+
 Run `make check` locally only for a cause:
 
 - a focused check fails;

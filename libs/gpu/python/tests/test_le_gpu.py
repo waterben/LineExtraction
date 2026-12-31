@@ -444,6 +444,7 @@ def test_switched_frequency_rejects_bad_input(image: "np.ndarray") -> None:
         {"noise_method": -3.0},
         {"noise_method": -0.5},
         {"scales": 0},
+        {"scales": 17},
         {"min_wavelength": 0.0},
         {"wavelength_factor": 1.0},
         {"k": float("nan")},
@@ -937,7 +938,7 @@ def test_switched_lr_descriptor_defaults_and_operation() -> None:
     assert lr.describe(gx, gy, img, []).shape == (0, 40)
     assert lr.backend == "cpu"
     assert "no position to sample" in lr.reason
-    explicit = le_gpu.SwitchedLrDescriptor(pos=-1.0, step_dir=1.0, lstep=1.0)
+    explicit = le_gpu.SwitchedLrDescriptor(pos=2.0, step_dir=1.0, lstep=1.0)
     np.testing.assert_array_equal(
         lr.describe(gx, gy, img, _lines()), explicit.describe(gx, gy, img, _lines())
     )

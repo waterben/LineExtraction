@@ -23,12 +23,12 @@ using NmsFT = NonMaximaSuppression<FT, FT, FT, FastNMS8<FT, FT, FT>>;
 
 /// @brief Base class for SPE performance tasks
 template <class FT>
-class Entry : public CVPerformanceTaskBase {
+class SpeEntry : public CVPerformanceTaskBase {
  protected:
   GradFT<FT> grad_{};
   NmsFT<FT> nms_{};
 
-  Entry(const std::string& n)
+  SpeEntry(const std::string& n)
       : CVPerformanceTaskBase(n + std::string(sizeof(FT) == 4 ? " 32F" : " 64F")), grad_(), nms_() {}
 
   void prepareImpl(const cv::Mat& src) override {
@@ -44,11 +44,11 @@ class Entry : public CVPerformanceTaskBase {
 // =============================================================================
 
 template <class FT>
-class EntryNearest : public Entry<FT> {
+class EntryNearest : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point> pe_{};
 
  public:
-  EntryNearest() : Entry<FT>("Nearest"), pe_() {}
+  EntryNearest() : SpeEntry<FT>("Nearest"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -68,11 +68,11 @@ class EntryNearest : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeLin : public Entry<FT> {
+class EntrySpeLin : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, LinearEstimate, LinearInterpolator>> pe_{};
 
  public:
-  EntrySpeLin() : Entry<FT>("SpeLin"), pe_() {}
+  EntrySpeLin() : SpeEntry<FT>("SpeLin"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -92,12 +92,12 @@ class EntrySpeLin : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeQuad : public Entry<FT> {
+class EntrySpeQuad : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, QuadraticEstimate, LinearInterpolator>>
       pe_{};
 
  public:
-  EntrySpeQuad() : Entry<FT>("SpeQuad"), pe_() {}
+  EntrySpeQuad() : SpeEntry<FT>("SpeQuad"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -117,11 +117,11 @@ class EntrySpeQuad : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeCog : public Entry<FT> {
+class EntrySpeCog : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, CoGEstimate, LinearInterpolator>> pe_{};
 
  public:
-  EntrySpeCog() : Entry<FT>("SpeCog"), pe_() {}
+  EntrySpeCog() : SpeEntry<FT>("SpeCog"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -141,11 +141,11 @@ class EntrySpeCog : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeSobel : public Entry<FT> {
+class EntrySpeSobel : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, SobelEstimate, LinearInterpolator>> pe_{};
 
  public:
-  EntrySpeSobel() : Entry<FT>("SpeSobel"), pe_() {}
+  EntrySpeSobel() : SpeEntry<FT>("SpeSobel"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -165,11 +165,11 @@ class EntrySpeSobel : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeLinDirIpLin : public Entry<FT> {
+class EntrySpeLinDirIpLin : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, LinearEstimate, LinearInterpolator>> pe_{};
 
  public:
-  EntrySpeLinDirIpLin() : Entry<FT>("SpeLinDir IpLinear"), pe_() {}
+  EntrySpeLinDirIpLin() : SpeEntry<FT>("SpeLinDir IpLinear"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -189,12 +189,12 @@ class EntrySpeLinDirIpLin : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeQuadDirIpLin : public Entry<FT> {
+class EntrySpeQuadDirIpLin : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, QuadraticEstimate, LinearInterpolator>>
       pe_{};
 
  public:
-  EntrySpeQuadDirIpLin() : Entry<FT>("SpeQuadDir IpLinear"), pe_() {}
+  EntrySpeQuadDirIpLin() : SpeEntry<FT>("SpeQuadDir IpLinear"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -214,11 +214,11 @@ class EntrySpeQuadDirIpLin : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeCogDirIpLin : public Entry<FT> {
+class EntrySpeCogDirIpLin : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, CoGEstimate, LinearInterpolator>> pe_{};
 
  public:
-  EntrySpeCogDirIpLin() : Entry<FT>("SpeCogDir IpLinear"), pe_() {}
+  EntrySpeCogDirIpLin() : SpeEntry<FT>("SpeCogDir IpLinear"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -238,11 +238,11 @@ class EntrySpeCogDirIpLin : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeSobelDirIpLin : public Entry<FT> {
+class EntrySpeSobelDirIpLin : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, SobelEstimate, LinearInterpolator>> pe_{};
 
  public:
-  EntrySpeSobelDirIpLin() : Entry<FT>("SpeSobelDir IpLinear"), pe_() {}
+  EntrySpeSobelDirIpLin() : SpeEntry<FT>("SpeSobelDir IpLinear"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -262,11 +262,11 @@ class EntrySpeSobelDirIpLin : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeLinDirIpCubic : public Entry<FT> {
+class EntrySpeLinDirIpCubic : public SpeEntry<FT> {
   PixelEstimator<float, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, LinearEstimate, CubicInterpolator>> pe_{};
 
  public:
-  EntrySpeLinDirIpCubic() : Entry<FT>("SpeLinDir IpCubic"), pe_() {}
+  EntrySpeLinDirIpCubic() : SpeEntry<FT>("SpeLinDir IpCubic"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -286,12 +286,12 @@ class EntrySpeLinDirIpCubic : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeQuadDirIpCubic : public Entry<FT> {
+class EntrySpeQuadDirIpCubic : public SpeEntry<FT> {
   PixelEstimator<float, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, QuadraticEstimate, CubicInterpolator>>
       pe_{};
 
  public:
-  EntrySpeQuadDirIpCubic() : Entry<FT>("SpeQuadDir IpCubic"), pe_() {}
+  EntrySpeQuadDirIpCubic() : SpeEntry<FT>("SpeQuadDir IpCubic"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -311,11 +311,11 @@ class EntrySpeQuadDirIpCubic : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeCogDirIpCubic : public Entry<FT> {
+class EntrySpeCogDirIpCubic : public SpeEntry<FT> {
   PixelEstimator<FT, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, CoGEstimate, CubicInterpolator>> pe_{};
 
  public:
-  EntrySpeCogDirIpCubic() : Entry<FT>("SpeCogDir IpCubic"), pe_() {}
+  EntrySpeCogDirIpCubic() : SpeEntry<FT>("SpeCogDir IpCubic"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -335,11 +335,11 @@ class EntrySpeCogDirIpCubic : public Entry<FT> {
 // =============================================================================
 
 template <class FT>
-class EntrySpeSobelDirIpCubic : public Entry<FT> {
+class EntrySpeSobelDirIpCubic : public SpeEntry<FT> {
   PixelEstimator<float, cv::Point_<FT>, SubPixelEstimator<FT, FT, cv::Point_, SobelEstimate, CubicInterpolator>> pe_{};
 
  public:
-  EntrySpeSobelDirIpCubic() : Entry<FT>("SpeSobelDir IpCubic"), pe_() {}
+  EntrySpeSobelDirIpCubic() : SpeEntry<FT>("SpeSobelDir IpCubic"), pe_() {}
 
  protected:
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
@@ -389,4 +389,4 @@ bool addSPE() {
   return true;
 }
 
-// bool SPEAdded = addSPE();
+bool SPEAdded = addSPE();

@@ -12,9 +12,11 @@
 #pragma once
 
 #include <edge/edge_segment.hpp>
+#include <utility/check.hpp>
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 // #define NO_EDGE_THICK_CHECK
 // #define NO_GRADIENT_MAX_CHECK
 // #define NO_ADDED_SEEDS
@@ -22,60 +24,61 @@
 namespace lsfm {
 
 /// @brief Pattern-based edge segment detector with structural matching.
-/// Detects edge segments by analyzing structural patterns (sequences of direction changes)
-/// and matching them against expected patterns for more robust segmentation.
+/// Traces edge chains and describes each as a sequence of primitives, runs of pixels that end at a
+/// change of direction. Primitives that repeat, within the pattern tolerance, are merged into one
+/// pattern.
 /// @tparam MT Magnitude data type (typically float or uchar)
 /// @tparam NUM_DIR Number of directions to consider (4 or 8)
 /// @tparam USE_CORNER_RULE Whether to apply corner detection rule for pattern matching
 template <class MT, int NUM_DIR = 8, bool USE_CORNER_RULE = false>
 class EsdPattern : public EsdBasePattern<MT, index_type> {
-  cv::Mat dir_;          ///< Encoded direction map for each edge pixel
-  char* pdir_{nullptr};  ///< Pointer to direction data for faster access
+  cv::Mat dir_;          ///< @brief Encoded direction map for each edge pixel
+  char* pdir_{nullptr};  ///< @brief Pointer to direction data for faster access
 
 #ifdef DRAW_MODE
   cv::Mat draw;   ///< Debug visualization of pattern matching and linking
   cv::Vec3b col;  ///< Current pattern color for debug visualization
 #endif
 
-  short dmapStore_[20];        ///< Direction offset lookup table with wraparound space
-  char abs_diffmapStore_[15];  ///< Precomputed absolute difference for direction angles
+  int dmapStore_[20];          ///< @brief Direction offset lookup table with wraparound space
+  char abs_diffmapStore_[15];  ///< @brief Precomputed absolute difference for direction angles
 
-  const short* dmap{nullptr};    ///< Pointer to direction offset map (centered at index 8)
-  const short* pdmap{nullptr};   ///< Current direction map pointer (rvdmap or fwdmap)
-  const short* rvdmap{nullptr};  ///< Reverse direction map for backward traversal
-  const short* fwdmap{nullptr};  ///< Forward direction map for forward traversal
-  const MT* pmag_{nullptr};      ///< Pointer to gradient magnitude data
+  const int* dmap{nullptr};    ///< @brief Pointer to direction offset map (centered at index 8)
+  const int* pdmap{nullptr};   ///< @brief Current direction map pointer (rvdmap or fwdmap)
+  const int* rvdmap{nullptr};  ///< @brief Reverse direction map for backward traversal
+  const int* fwdmap{nullptr};  ///< @brief Forward direction map for forward traversal
+  const MT* pmag_{nullptr};    ///< @brief Pointer to gradient magnitude data
 
-  int minPixels_,  ///< Minimum segment length filter
-      maxGap_,     ///< Maximum allowed gap when linking patterns
-      patTol_;     ///< Pattern tolerance for matching primitive sequences
-  float magMul_,   ///< Magnitude multiplier for gap penalty calculation
-      magTh_;      ///< Magnitude threshold for edge acceptance
+  int minPixels_,  ///< @brief Minimum segment length filter
+      maxGap_,     ///< @brief Maximum allowed gap when linking patterns
+      patTol_;     ///< @brief Pattern tolerance for matching primitive sequences
+  float magMul_,   ///< @brief Magnitude multiplier for gap penalty calculation
+      magTh_;      ///< @brief Magnitude threshold for edge acceptance
 #ifndef NO_ADDED_SEEDS
-  IndexVector addedSeeds_;  ///< Cache of seed points for deferred processing
+  IndexVector addedSeeds_;  ///< @brief Cache of seed points for deferred processing
 #endif
 
   using EsdBase<MT, index_type>::points_;
   using EsdBase<MT, index_type>::segments_;
-  EdgeSegmentVector patterns_;         ///< Extracted primitive patterns from edges
-  EdgeSegmentVector patternSegments_;  ///< Segments composed of linked patterns
+  EdgeSegmentVector patterns_;         ///< @brief Extracted primitive patterns from edges
+  EdgeSegmentVector patternSegments_;  ///< @brief Segments composed of linked patterns
 
  public:
-  /// @brief Primitive pattern element representing a sequence of pixels with consistent direction.
+  /// @brief Primitive pattern element: a run of pixels along one direction, or the unit a pattern repeats.
   struct Primitive {
     /// @brief Construct a primitive pattern element.
-    /// @param s Size/length of the primitive (number of pixels)
-    /// @param d Primary direction of pixels in the primitive
-    /// @param dn Direction change to the next primitive
-    Primitive(ushort s = 0, char d = -1, char dn = -1) : size(s), dir(d), dir_next(dn) {}
+    /// @param s Length of the primitive in pixels
+    /// @param d Quantized direction of the primitive, -1 if not set
+    /// @param dn Quantized direction that ended the primitive, -1 if not set
+    Primitive(unsigned int s = 0, char d = -1, char dn = -1) : size(s), dir(d), dir_next(dn) {}
 
-    /// @brief Size/length of the primitive in pixels
-    ushort size;
+    /// @brief Length in pixels; for a repeating pattern, the mean length of one repetition
+    unsigned int size;
 
     /// @brief Primary direction of pixels in this primitive
     char dir;
 
-    /// @brief Direction change from this primitive to the next
+    /// @brief Quantized direction that ended this primitive, -1 if none did
     char dir_next;
 
     /// @brief Match this primitive against another with tolerance.
@@ -84,7 +87,8 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
     /// @param tol Tolerance for size difference
     /// @return True if primitives match within tolerance
     inline bool match(const Primitive& rhs, int tol) const {
-      return dir == rhs.dir && (size == rhs.size || std::abs(size - rhs.size) <= tol);
+      return dir == rhs.dir &&
+             (size == rhs.size || std::abs(static_cast<int>(size) - static_cast<int>(rhs.size)) <= tol);
     }
 
     /// @brief Check equality of two primitives.
@@ -105,22 +109,23 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
   std::vector<Primitive> primitives_;
 
  public:
-  /// @typedef PrimitiveVector
   /// @brief Vector of primitive pattern elements
   typedef std::vector<Primitive> PrimitiveVector;
 
   /// @brief Construct a pattern-based edge detector.
-  /// @param minPix Minimum number of pixels for a valid segment (default: 10)
-  /// @param maxGap Maximum allowed gap in pixels when connecting edges (default: 3)
-  /// @param magMul Magnitude multiplier for gap penalty (default: 3.0)
-  /// @param magTh Magnitude threshold for edge acceptance (default: 5.0)
-  /// @param pat_tol Tolerance for pattern matching (default: 2)
+  /// @param minPix A segment is kept only if it has more than this many pixels (default: 10)
+  /// @param maxGap Maximum number of successive pixels without a direction that a trace may cross (default: 3)
+  /// @param magMul A pixel followed by magnitude alone may have at most this multiple of the current pixel's
+  /// magnitude (default: 3.0)
+  /// @param magTh Lowest magnitude of a pixel followed by magnitude alone (default: 5.0)
+  /// @param pat_tol Largest length difference in pixels between matching primitives (default: 2)
+  /// @throws cv::Exception If maxGap is negative.
   EsdPattern(int minPix = 10, int maxGap = 3, float magMul = 3, float magTh = 5, int pat_tol = 2)
       : EsdBasePattern<MT, index_type>(),
         dir_(),
         pdir_(nullptr),
         minPixels_(minPix),
-        maxGap_(maxGap),
+        maxGap_(checkAtLeast("edge_max_gap", maxGap, 0)),
         patTol_(pat_tol),
         magMul_(magMul),
         magTh_(magTh),
@@ -154,53 +159,113 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
   EsdPattern(const EsdPattern&) = delete;
   EsdPattern& operator=(const EsdPattern&) = delete;
 
+  /// @brief Get or set the minimum segment length via value interface.
+  ///
+  /// @param mp Value object with the new minimum; Value::NAV() only reads
+  /// @return Minimum segment length, after the change if one was made
   Value valueMinPixel(const Value& mp = Value::NAV()) {
     if (mp.type()) minPixels(mp.getInt());
     return minPixels_;
   }
 
+  /// @brief Get the minimum segment length.
+  ///
+  /// @return A segment is kept only if it has more than this many pixels
   int minPixels() const { return minPixels_; }
 
+  /// @brief Set the minimum segment length.
+  ///
+  /// @param mp A segment is kept only if it has more than this many pixels; a negative value acts as 0
   void minPixels(int mp) { minPixels_ = mp; }
 
+  /// @brief Get or set the maximum gap via value interface.
+  ///
+  /// @param mg Value object with the new maximum gap; Value::NAV() only reads
+  /// @return Maximum gap, after the change if one was made
+  /// @throws cv::Exception If the new value is negative.
   Value valueMaxGap(const Value& mg = Value::NAV()) {
     if (mg.type()) maxGap(mg.getInt());
     return maxGap_;
   }
 
+  /// @brief Get maximum allowed gap in pixels.
+  /// @return Current maximum gap setting
   int maxGap() const { return maxGap_; }
 
-  void maxGap(int mg) { maxGap_ = mg; }
+  /// @brief Set maximum allowed gap in pixels.
+  /// @param mg New maximum gap value, 0 or more
+  /// @throws cv::Exception If the value is negative.
+  void maxGap(int mg) { maxGap_ = checkAtLeast("edge_max_gap", mg, 0); }
 
+  /// @brief Get or set the limit of the magnitude increase via value interface.
+  ///
+  /// @param mm Value object with the new factor; Value::NAV() only reads
+  /// @return Factor on the magnitude of the current pixel, after the change if one was made
   Value valueMagMul(const Value& mm = Value::NAV()) {
     if (mm.type()) magMul(mm.getFloat());
     return magMul_;
   }
 
+  /// @brief Get the limit of the magnitude increase for pixels followed by magnitude.
+  ///
+  /// @return Factor on the magnitude of the current pixel
   float magMul() const { return magMul_; }
 
+  /// @brief Set the limit of the magnitude increase for pixels followed by magnitude.
+  ///
+  /// @param mm Factor on the magnitude of the current pixel; a candidate with a larger magnitude is not followed
   void magMul(float mm) { magMul_ = mm; }
 
+  /// @brief Get or set the magnitude threshold via value interface.
+  ///
+  /// @param mt Value object with the new threshold; Value::NAV() only reads
+  /// @return Magnitude threshold, after the change if one was made
   Value valueMagThreshold(const Value& mt = Value::NAV()) {
     if (mt.type()) magThresold(mt.getFloat());
     return magTh_;
   }
 
+  /// @brief Get the magnitude threshold.
+  ///
+  /// @return Lowest magnitude a pixel followed by magnitude alone may have
   float magThresold() const { return magTh_; }
 
+  /// @brief Set the magnitude threshold.
+  ///
+  /// @param mt Lowest magnitude a pixel followed by magnitude alone may have
   void magThresold(float mt) { magTh_ = mt; }
 
+  /// @brief Get or set the pattern tolerance via value interface.
+  ///
+  /// @param pl Value object with the new tolerance; Value::NAV() only reads
+  /// @return Pattern tolerance, after the change if one was made
   Value valuePatThreshold(const Value& pl = Value::NAV()) {
     if (pl.type()) patternThreshold(pl.getInt());
     return patTol_;
   }
 
+  /// @brief Get the pattern tolerance.
+  ///
+  /// @return Largest difference in pixels between the lengths of two primitives that still match
   int patternThreshold() const { return patTol_; }
 
+  /// @brief Set the pattern tolerance.
+  ///
+  /// @param pl Largest difference in pixels between the lengths of two primitives that still match; the value is
+  /// not checked
   void patternThreshold(int pl) { patTol_ = pl; }
 
   using EsdBasePattern<MT, index_type>::detect;
 
+  /// @brief Trace the edge pixels of a direction map and split them into primitives and patterns.
+  ///
+  /// The seeds are processed in order, each traced in both directions; a seed already taken by an earlier chain is
+  /// skipped. Pixels found beside a chain may be queued as further seeds. The results of an earlier call are
+  /// replaced. The border pixels are never used; the direction map is copied, so the input is not modified.
+  ///
+  /// @param dir Direction map (CV_8S, continuous), negative where there is no edge pixel
+  /// @param mag Magnitude map (continuous) with elements of type MT, same size as dir
+  /// @param seeds Linear indices of the pixels to start tracing at
   void detect(const cv::Mat& dir, const cv::Mat& mag, const IndexVector& seeds) {
     pmag_ = mag.ptr<MT>();
     points_.clear();
@@ -228,13 +293,13 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
 #endif
 
     dmapStore_[0] = dmapStore_[8] = dmapStore_[16] = 1;
-    dmapStore_[1] = dmapStore_[9] = dmapStore_[17] = static_cast<short>(dir.cols + 1);
-    dmapStore_[2] = dmapStore_[10] = dmapStore_[18] = static_cast<short>(dir.cols);
-    dmapStore_[3] = dmapStore_[11] = dmapStore_[19] = static_cast<short>(dir.cols - 1);
+    dmapStore_[1] = dmapStore_[9] = dmapStore_[17] = dir.cols + 1;
+    dmapStore_[2] = dmapStore_[10] = dmapStore_[18] = dir.cols;
+    dmapStore_[3] = dmapStore_[11] = dmapStore_[19] = dir.cols - 1;
     dmapStore_[4] = dmapStore_[12] = -1;
-    dmapStore_[5] = dmapStore_[13] = static_cast<short>(-1 - dir.cols);
-    dmapStore_[6] = dmapStore_[14] = static_cast<short>(-dir.cols);
-    dmapStore_[7] = dmapStore_[15] = static_cast<short>(1 - dir.cols);
+    dmapStore_[5] = dmapStore_[13] = -1 - dir.cols;
+    dmapStore_[6] = dmapStore_[14] = -dir.cols;
+    dmapStore_[7] = dmapStore_[15] = 1 - dir.cols;
 
 
     if (USE_CORNER_RULE) {
@@ -254,8 +319,17 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
     // std::cout << "link - added seeds: " << addedSeeds_.size() << std::endl;
   }
 
+  /// @brief Get the name of this detector.
+  ///
+  /// @return "pattern"
   std::string name() const { return "pattern"; }
 
+  /// @brief Get the edge segments as ranges of points().
+  ///
+  /// The segments are built from patternSegments() on the first call after detect(), which makes that first call
+  /// unsafe to run from several threads at once.
+  ///
+  /// @return One segment per pattern segment, with the same flags
   const EdgeSegmentVector& segments() const {
     // convert pattern segments to point segments
     if (segments_.empty()) {
@@ -267,11 +341,20 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
     }
     return segments_;
   }
+  /// @brief Get the primitives of the extracted patterns.
+  ///
+  /// @return One primitive for each entry of patterns(), in the same order
   const PrimitiveVector& primitives() const { return primitives_; }
 
 
+  /// @brief Get the patterns, each a run of pixels described by one primitive.
+  ///
+  /// @return Ranges of indices into points()
   const EdgeSegmentVector& patterns() const { return patterns_; }
 
+  /// @brief Get the pattern segments, each a chain of successive patterns.
+  ///
+  /// @return Ranges of indices into patterns(), not into points()
   const EdgeSegmentVector& patternSegments() const { return patternSegments_; }
 
  private:
@@ -283,8 +366,8 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
     /// @param e Ending index in patterns_ vector
     Pattern(size_t b = 0, size_t e = 0) : prim(), seg(b, e) {}
 
-    Primitive prim;   ///< Primitive pattern descriptor
-    EdgeSegment seg;  ///< Segment range referencing pixels in this pattern
+    Primitive prim;   ///< @brief Primitive pattern descriptor
+    EdgeSegment seg;  ///< @brief Segment range referencing pixels in this pattern
   };
 
   /// @brief Check if an adjacent pixel is valid and unvisited in specified direction.
@@ -589,7 +672,7 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
             const double repeat = static_cast<double>(lp.seg.size()) / lp.prim.size + 1.0;
             lp.seg.end(points_.size());
             const double newSize = static_cast<double>(lp.seg.size()) / repeat;
-            lp.prim.size = static_cast<ushort>(std::lround(newSize));
+            lp.prim.size = static_cast<unsigned int>(std::lround(newSize));
           }
           // no more repeat, but current element fits to last, add last pattern and reset to no last pattern
           else {
@@ -609,10 +692,10 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
             Primitive& blpp = primitives_.back();
             if (lp.prim.dir == blpp.dir) {
               const unsigned int s = blpp.size + p.prim.size;
-              const int tolerance = patTol_ * 2;
-              const int lpInt = static_cast<int>(lp_size);
-              const int sum = static_cast<int>(s);
-              if (lpInt <= sum + tolerance && lpInt >= sum - tolerance) {
+              // 64 bit: twice the tolerance of any accepted value
+              const std::int64_t tolerance = std::int64_t{2} * patTol_;
+              const std::int64_t difference = static_cast<std::int64_t>(lp_size) - static_cast<std::int64_t>(s);
+              if (std::abs(difference) <= tolerance) {
                 const double numerator = static_cast<double>(lp.seg.size()) * static_cast<double>(blpp.size);
                 const unsigned int blpadd = static_cast<unsigned int>(std::lround(numerator / static_cast<double>(s)));
                 blps.end(blps.end() + blpadd);

@@ -5,6 +5,16 @@ from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
 
 
+def parse_bool(text):
+    """The boolean a command line word stands for; bool() would take "False" as true."""
+    word = text.strip().lower()
+    if word in ("true", "yes", "1"):
+        return True
+    if word in ("false", "no", "0"):
+        return False
+    raise argparse.ArgumentTypeError(f"expected True or False, not {text!r}")
+
+
 def get_table_style(style_name, first_col_names):
     styles = {
         "simple": TableStyle(
@@ -76,13 +86,13 @@ if __name__ == "__main__":
     parser.add_argument("--sep", default=";", help="CSV separator (default: ';')")
     parser.add_argument(
         "--header",
-        type=bool,
+        type=parse_bool,
         default=True,
         help="Does CSV have a header row? (default: True)",
     )
     parser.add_argument(
         "--first_col_names",
-        type=bool,
+        type=parse_bool,
         default=True,
         help="Is the first column representing names? (default: True)",
     )

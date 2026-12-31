@@ -162,30 +162,45 @@ double ImageAnalyzer::compute_dynamic_range(const cv::Mat& gray) {
 // ImageProperties::suggest_profile
 // ============================================================================
 
+namespace {
+
+/// @brief How far a value lies outside a range, negative below it and 0 inside.
+double outside(double value, double low, double high) { return value - std::clamp(value, low, high); }
+
+}  // namespace
+
 ProfileHints ImageProperties::suggest_profile() const {
+  // Most photos of York Urban and Wireframe lie in these ranges. An image like
+  // them gets the knobs' middle and factors of 1, which are the presets tuned
+  // on York Urban: following the properties inside the ranges finds no more lines.
+  constexpr double kContrastLow = 0.33;
+  constexpr double kContrastHigh = 0.60;
+  const double noise = outside(noise_level, 0.10, 0.55);
+  const double density = outside(edge_density, 0.27, 0.47);
+  const double range = outside(dynamic_range, 0.55, 0.92);
+
   ProfileHints hints;
 
-  // Detail: high contrast + low noise → suggest more detail
-  // Low contrast or high noise → suggest less detail (fewer false detections)
-  hints.detail = std::clamp(50.0 + (contrast - 0.3) * 100.0 - noise_level * 60.0, 10.0, 90.0);
+  // Detail: high noise → suggest less detail (fewer false detections)
+  hints.detail = std::clamp(50.0 - noise * 30.0, 10.0, 90.0);
 
   // Gap tolerance: noisy images need more gap tolerance;
   // high edge density means real edges are dense, less gap tolerance needed
-  hints.gap_tolerance = std::clamp(50.0 + noise_level * 40.0 - edge_density * 30.0, 10.0, 90.0);
+  hints.gap_tolerance = std::clamp(50.0 + noise * 40.0 - density * 30.0, 10.0, 90.0);
 
   // Min length: noisy or edge-dense images → prefer longer segments (filter noise)
   // Clean, sparse images → shorter segments are fine
-  hints.min_length = std::clamp(30.0 + noise_level * 40.0 + edge_density * 20.0, 10.0, 90.0);
+  hints.min_length = std::clamp(50.0 + noise * 40.0 + density * 20.0, 10.0, 90.0);
 
   // Precision: high dynamic range + low noise → high precision feasible
-  hints.precision = std::clamp(50.0 + dynamic_range * 30.0 - noise_level * 40.0, 10.0, 90.0);
+  hints.precision = std::clamp(50.0 + range * 30.0 - noise * 40.0, 10.0, 90.0);
 
   // Adaptive factors
-  // Low contrast → raise thresholds (factor > 1), high contrast → lower them
-  hints.contrast_factor = std::clamp(1.0 + (0.4 - contrast) * 1.5, 0.5, 2.0);
+  // Gradients grow with the contrast, so the thresholds follow it.
+  hints.contrast_factor = contrast / std::clamp(contrast, kContrastLow, kContrastHigh);
 
   // High noise → raise thresholds (factor > 1)
-  hints.noise_factor = std::clamp(1.0 + noise_level * 1.5, 0.5, 2.0);
+  hints.noise_factor = 1.0 + std::max(noise, 0.0);
 
   hints.clamp();
   return hints;

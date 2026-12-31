@@ -18,6 +18,9 @@ bazel test //libs/...
 
 # Build and run the line analyzer (requires Qt5)
 bazel run //apps/line_analyzer:app_line_analyzer
+
+# Build and run the web Line Analyzer, which opens in the browser (no Qt5)
+bazel run --config=release //python/lsfm_analyzer:app
 ```
 
 ## Prerequisites
@@ -149,6 +152,15 @@ that target, and the OpenCV modules, through `if_cuda_enabled` from
 share include CUDA headers
 ([`libs/gpu`](../libs/gpu/README.md#kernels) is the example).
 
+On Windows the CUDA build needs two settings, both in `.bazelrc`:
+`--features=-external_include_paths`, because rules_cuda's MSVC toolchain does
+not implement that feature and `nvcc` would otherwise never see the
+dependencies' include paths, and `--test_env=PATH`, so a test finds the CUDA
+toolkit's DLLs, which Bazel's fixed test `PATH` leaves out. Neither is limited
+to CUDA builds: every Windows build searches external headers as ordinary
+includes (the warnings of external sources stay silenced by `--per_file_copt`),
+and every Windows test receives the caller's whole `PATH`.
+
 ### Manual Configuration
 
 Create or edit `.bazelrc.user` (git-ignored):
@@ -199,8 +211,14 @@ bazel build --config=clang //...
 ### Build Modes
 
 ```bash
-# Release (default): -O3, optimized
+# Default: no optimization, quick to compile
 bazel build //...
+
+# Release, the fastest: -O3 with fast-math, as the wheels ship it
+bazel build --config=release //...
+
+# Safe: -O2 with strict floating point
+bazel build --config=safe //...
 
 # Debug: -g, -O0, no optimization
 bazel build --config=debug //...
@@ -208,6 +226,23 @@ bazel build --config=debug //...
 # Extended debug features (gdb-friendly)
 bazel build --config=debugging_feature //...
 ```
+
+**Measure run times only with `--config=release`.** The default build is several
+times slower, and the thesis' tables were measured with `-O3 -ffast-math` too.
+
+`--config=release` lets the compiler reorder sums in this repository's own code
+(`-ffast-math`), so a result can differ from a safe build's in its last digits, and a
+value that lies on a threshold can fall on the other side. NaN and infinity keep
+working (`-fno-finite-math-only`), since the library marks missing values with them.
+With them, GCC does not vectorize some loops that take the largest or smallest of many
+floating-point values ([measured](results/finite-math.md)). Where such a loop matters,
+check blocks of values against a limit instead, as the least-squares splits do. It also
+keeps calls such as `atan2` or `cos` scalar, unless a loop uses
+`lsfm::vmath` (`utility/vector_math.hpp`), which the release build vectorizes with GCC on
+x86-64 and glibc 2.35 or newer.
+Dependencies such as OpenCV are compiled without fast-math. Use `--config=safe` where a
+result must not depend on the compiler's order of a sum, such as when two builds are
+compared bit by bit. `eval_performance` says at its start which build it is.
 
 ### Sanitizers
 
@@ -301,8 +336,6 @@ Managed via Bzlmod (`MODULE.bazel`):
 |------------|---------|--------|
 | OpenCV | 4.12.0.bcr.1 | BCR |
 | opencv_contrib | 4.12.0.bcr.1 | Local Registry |
-| arpack++ | 2.3.1 | Local Registry |
-| SuperLU | 7.0.0 | Local Registry |
 | libjpeg_turbo | 3.1.3.bcr.2 | BCR |
 | GoogleTest | 1.15.2 | BCR |
 | Google Benchmark | 1.9.1 | BCR |
@@ -421,6 +454,7 @@ The following opencv_contrib modules are available for use:
 | Target | Status | Notes |
 |--------|--------|-------|
 | `//apps/line_analyzer:app_line_analyzer` | ✅ | Requires Qt5, OpenGL |
+| `//python/lsfm_analyzer:app` | ✅ | The web Line Analyzer; run with `--config=release` |
 
 ### Tests
 
@@ -487,13 +521,13 @@ cc_test(
 
 ### MDB (Manual Setup)
 
-The Middlebury Stereo Dataset requires manual download due to size (~1GB):
+The Middlebury Stereo Dataset is downloaded by a script (~500 MB for all resolutions):
 
 ```bash
 # Download and setup MDB dataset
 ./tools/scripts/setup_mdb_dataset.sh --resolution all
 
-# Or only quarter resolution (~50MB)
+# Or only quarter resolution (~30 MB)
 ./tools/scripts/setup_mdb_dataset.sh --resolution Q
 ```
 
@@ -641,7 +675,7 @@ bazel build //libs/imgproc/python:le_imgproc_pyi
 Generated stubs are not committed to the repository.
 `python3 -m tools.ci.targets run bindings-env` builds
 every extension, copies it and its stub into the gitignored `build/bindings/`, and
-names that directory in the `.venv` (`tools/bazel/python/bridge.py`), so pytest,
+names that directory, and `python/`, in the `.venv` (`tools/bazel/python/bridge.py`), so pytest,
 mypy, notebooks and an editor on the `.venv` import `le_*` modules with full
 types. The `test-py` and `typecheck-py` checks run it first. VS Code's
 `python.analysis.extraPaths` names `build/bindings` too.
@@ -659,7 +693,8 @@ bazel build --config=release //python:lsfm_wheel
 ```
 
 Without `--config=release` Bazel compiles without optimization, and the detectors
-run several times slower. A release passes it.
+run several times slower. A release passes it. For a wheel with strict floating point,
+build with `--config=safe` instead ([Build Modes](#build-modes)).
 
 The output file is at:
 
@@ -779,6 +814,7 @@ third-party code. The code is not MIT licensed, so it is not in `lsfm`:
 | `le_lsd_contrib` | `LsdFGioi` | AGPL-3.0 or later |
 | `le_lsd_contrib` | `LsdEDLZ` | BSD-style |
 | `le_imgproc_contrib` | `SusanGradient` | Crown Copyright: research purposes only, must not be sold |
+| `le_lsd_susan` | `LsdELSusan_f64` | Crown Copyright: research purposes only, must not be sold |
 
 ```bash
 bazel build --config=release //python:lsfm_wheel //python:lsfm_contrib_wheel
@@ -786,23 +822,47 @@ pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_contrib-*.whl
 ```
 
 Check each license before you use a module; the wheel carries their texts. `LsdFGioi` and
-`LsdEDLZ` are one extension, so the AGPL applies to all of `le_lsd_contrib`. The
-wheel requires the `lsfm` wheel of the same version, whose base classes it uses. The CUDA wheel of that
-version serves too.
+`LsdEDLZ` are one extension, so the AGPL applies to all of `le_lsd_contrib`.
+`le_lsd_susan`, `LsdEL` with the SUSAN gradient, is an extension of its own, which
+is not linked with the AGPL code. The wheel requires the `lsfm` wheel of the same
+version, whose base classes it uses; the CUDA
+wheel of that version serves too.
+
+The wheel declares `LsdFGioi`, `LsdEDLZ` and `LsdEL SUSAN` as entry points of the
+group `lsfm_analyzer.detectors`, so the web
+[Line Analyzer](../python/lsfm_analyzer/README.md#detectors-of-installed-packages)
+offers them where the wheel is installed. `//python:test_contrib_wheel` holds the
+built wheels to this.
+
+### The Line Analyzer Wheel
+
+`//python:lsfm_analyzer_wheel` is `lsfm-analyzer`, the web Line Analyzer of
+[`python/lsfm_analyzer`](../python/lsfm_analyzer/README.md): its Python package, the
+page and the parameter presets, under MIT. It holds no extension module, so it is one
+`py3-none-any` file for every platform. It requires the `lsfm` wheel of the same
+version, `numpy`, `Pillow`, `tornado`, `anywidget` and `traitlets`, and adds the
+command `lsfm-analyzer`, which starts the web server. Because of `lsfm`, it
+installs only where that wheel does: CPython 3.12 on Linux.
+
+```bash
+bazel build --config=release //python:lsfm_wheel //python:lsfm_analyzer_wheel
+pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_analyzer-*.whl
+lsfm-analyzer
+```
 
 ### Platform and Python Version
 
-The wheel is built for the CPython that `PYTHON_TAG` in `tools/bazel/pybind.bzl`
-names (`cp312`, the interpreter `MODULE.bazel` pins), on Linux x86_64 or aarch64,
-whichever machine builds it. Its version is `0.0.0` from `.bazelrc`; a release
-passes `--define=PROJECT_VERSION=<version>`.
+The `lsfm` and `lsfm-contrib` wheels are built for the CPython that `PYTHON_TAG` in
+`tools/bazel/pybind.bzl` names (`cp312`, the interpreter `MODULE.bazel` pins), on
+Linux x86_64 or aarch64, whichever machine builds them. Every wheel's version is
+`0.0.0` from `.bazelrc`; a release passes `--define=PROJECT_VERSION=<version>`.
 
 **Note:** Native `.so` modules are platform-specific. Cross-platform wheels require
 rebuilding on each target platform.
 
 ### Target Definition
 
-Both wheel targets are defined in [`python/BUILD.bazel`](../python/BUILD.bazel).
+All wheel targets are defined in [`python/BUILD.bazel`](../python/BUILD.bazel).
 They use `py_wheel` from `@rules_python//python:packaging.bzl`.
 
 ## Performance Tips

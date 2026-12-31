@@ -58,6 +58,7 @@ py_test(
 py_test(
     name = "test_reconstruction",
     srcs = ["tests/test_reconstruction.py"],
+    data = ["README.md"],
     main = "tests/test_reconstruction.py",
     deps = [
         ":lsfm",

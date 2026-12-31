@@ -29,6 +29,9 @@ PYBIND11_MODULE(le_algorithm, m) {
   // Bind precision optimizer
   lsfm::python::bind_precision_optimize(m);
 
+  // Bind the line significance functions
+  lsfm::python::bind_line_nfa(m);
+
   // Bind preset store
   lsfm::python::bind_preset_store(m);
 

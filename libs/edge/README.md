@@ -96,7 +96,7 @@ Converts edgels (edge pixels) into connected segments:
 **Simple Linking** (`edge_simple.hpp`):
 
 ```cpp
-lsfm::EsdSimple<float, 8> detector(minPixels=10);
+lsfm::EsdSimple<float, 8> detector(/*minPixels=*/10);
 detector.detect(direction_map, magnitude_map, seed_indices);
 // Results in: detector.segments(), detector.points()
 ```
@@ -104,14 +104,14 @@ detector.detect(direction_map, magnitude_map, seed_indices);
 **Continuity-Optimized Linking** (`edge_linking.hpp`):
 
 ```cpp
-lsfm::EsdLinking<float, 8> detector(minPixels=10, maxGap=3, magMul=3.0, magTh=5.0);
+lsfm::EsdLinking<float, 8> detector(/*minPixels=*/10, /*maxGap=*/3, /*magMul=*/3.0F, /*magTh=*/5.0F);
 detector.detect(direction_map, magnitude_map, seed_indices);
 ```
 
 **Pattern-Based Detection** (`edge_pattern.hpp`):
 
 ```cpp
-lsfm::EsdPattern<float, 8> detector(minPixels=10, maxGap=3, magMul=3.0, magTh=5.0, patTol=2);
+lsfm::EsdPattern<float, 8> detector(/*minPixels=*/10, /*maxGap=*/3, /*magMul=*/3.0F, /*magTh=*/5.0F, /*patTol=*/2);
 detector.detect(direction_map, magnitude_map, seed_indices);
 ```
 
@@ -121,7 +121,8 @@ detector.detect(direction_map, magnitude_map, seed_indices);
 
 - `GlobalThreshold`: Global thresholding
 - `ThresholdOtsu`: Otsu's automatic threshold estimation
-- `ThresholdLocalWinning`: Local adaptive thresholding
+- `LocalThreshold`, `LocalThresholdTiles`: One threshold per tile
+- `DynamicThreshold`: One threshold per pixel, from the window around it
 
 **Sub-pixel Localization** (`spe.hpp`):
 
@@ -149,6 +150,15 @@ detector.detect(direction_map, magnitude_map, seed_indices);
 - `EsdBase`: Base class for edge detection algorithms
 - Helper functions for segment analysis
 
+**Segment Map** (`segment_map.hpp`):
+
+- `segmentMap(segments, indexes, size)` returns a `CV_32SC1` image of `size`
+  with the index of its segment in `segments` at each pixel and -1 outside
+  every segment. `indexes` holds linear pixel indexes (`row * cols + col`), as
+  `points()` of a detector does, and each segment is a range of it. Where two
+  segments share a pixel, the later one wins. A segment that ends beyond
+  `indexes`, or a pixel outside the image, throws `std::out_of_range`.
+
 **Utilities** (`index.hpp`):
 
 - Index/coordinate conversion functions
@@ -160,7 +170,7 @@ detector.detect(direction_map, magnitude_map, seed_indices);
 ### Basic Edge Detection with NMS
 
 ```cpp
-#include <edge/edge_source.hpp>
+#include <edge/edge_simple.hpp>
 #include <edge/nms.hpp>
 #include <imgproc/derivative_gradient.hpp>
 #include <opencv2/opencv.hpp>
@@ -170,22 +180,22 @@ using namespace lsfm;
 int main() {
     cv::Mat image = cv::imread("input.jpg", cv::IMREAD_GRAYSCALE);
 
-    // Compute gradients
-    cv::Mat gx, gy, mag;
-    DerivativeGradient<uchar, float>::compute(image, gx, gy);
-    cv::magnitude(gx, gy, mag);
+    // Compute gradients: Sobel, with a float magnitude
+    DerivativeGradient<uchar, short, float> gradient;
+    gradient.process(image);
+    const cv::Mat mag = gradient.magnitude();
 
     // Apply NMS
     IndexVector seeds;
     cv::Mat dmap;
-    PreciseNMS<float, float, false>::process(gx, gy, mag, 10.0f, 50.0f, seeds, dmap);
+    PreciseNMS<short, float, false>::process(gradient.gx(), gradient.gy(), mag, 10.0f, 50.0f, seeds, dmap);
 
     // Extract edge segments
     EsdSimple<float, 8> detector;
     detector.detect(dmap, mag, seeds);
 
     const EdgeSegmentVector& segments = detector.segments();
-    const std::vector<cv::Point2f>& points = detector.points();
+    const auto& points = detector.points();  // pixel indexes, row * cols + col
 
     std::cout << "Detected " << segments.size() << " edge segments\n";
     return 0;
@@ -224,9 +234,9 @@ int main() {
 ### Zero-Crossing Edge Detection
 
 ```cpp
-#include <edge/edge_source.hpp>
+#include <edge/edge_simple.hpp>
 #include <edge/zc.hpp>
-#include <imgproc/laplace.hpp>
+#include <opencv2/opencv.hpp>
 
 using namespace lsfm;
 
@@ -240,10 +250,11 @@ int main() {
     // Detect zero-crossings with hysteresis
     IndexVector seeds;
     cv::Mat dmap;
-    zc_base<float, float, NCC_BASIC>(laplace, -10.0f, 10.0f, seeds, dmap);
+    zc_base<float, float, NCC_BASIC, EZCMap8>(laplace, -10.0f, 10.0f, seeds, dmap);
 
     EsdSimple<float, 8> detector;
-    detector.detect(dmap, cv::abs(laplace), seeds);
+    const cv::Mat strength = cv::abs(laplace);
+    detector.detect(dmap, strength, seeds);
 
     return 0;
 }
@@ -259,14 +270,13 @@ using namespace lsfm;
 int main() {
     // ... (edge detection as above) ...
 
-    NfaContrast<uchar, float, cv::Point2f> nfa(255, 0);  // range [0, 255]
+    // keep the segments, or the parts of them, with fewer than one expected false alarm
+    NfaContrast<float, float, index_type> nfa(mag, 0);  // 0 = -log10(1)
+    EdgeSegmentVector valid;
+    std::vector<float> significance;  // -log10(NFA) of each valid segment
+    nfa.eval(detector, valid, significance);
 
-    for (const auto& seg : detector.segments()) {
-        double nfa_value = nfa(mag, seg, points);
-        if (nfa_value < 1.0) {
-            std::cout << "Valid edge segment (NFA=" << nfa_value << ")\n";
-        }
-    }
+    std::cout << valid.size() << " of " << detector.segments().size() << " segments are valid\n";
 
     return 0;
 }
@@ -286,6 +296,7 @@ int main() {
 | `edge_pattern.hpp` | Pattern-based edge segment detection |
 | `edge_drawing.hpp` | Drawing-based edge tracing |
 | `edge_segment.hpp` | Edge segment data structures |
+| `segment_map.hpp` | Image labeling each pixel with its edge segment |
 | `index.hpp` | Index and coordinate utilities |
 | `spe.hpp` | Sub-pixel edge localization estimators |
 | `split.hpp` | Edge segment splitting algorithms |
@@ -381,11 +392,11 @@ void processEdges(const cv::Mat& dir, const cv::Mat& mag, Detector& detector) {
 ## Evaluation & Benchmarks
 
 - [Performance Benchmarks](../../evaluation/performance/README.md) - NMS, edge segmentation, and sub-pixel timing
-- [Thesis Evaluations](../../evaluation/thesis/README.md) - SPE precision, gradient orientation accuracy
+- [Thesis Evaluations](../../evaluation/thesis/) - SPE precision, gradient orientation accuracy
 
 ## Author & License
 
-Implementation and enhancements by Benjamin Wassermann. Licensed under BSD license (see header comments in source files).
+Implementation and enhancements by Benjamin Wassermann. Licensed under the MIT License (see [LICENSE](../../LICENSE)).
 
 ---
 

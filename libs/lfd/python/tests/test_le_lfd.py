@@ -20,6 +20,7 @@ import warnings
 import numpy as np
 import pytest
 
+import le_geometry
 import le_lfd
 import le_lsd
 
@@ -326,6 +327,49 @@ class TestFdcGenericLR:
         assert mat.shape[0] == len(segments)
 
 
+class TestArrayTypes:
+    """The creators convert an array of another type than the one they read."""
+
+    def test_int16_gradients_and_uint8_image_give_the_float_descriptors(
+        self, square_image_u8: np.ndarray
+    ) -> None:
+        segments, gx, gy = _detect_and_get_gradients(square_image_u8)
+        gx16, gy16 = (np.rint(g * 255).astype(np.int16) for g in (gx, gy))
+        floats = {
+            "gx": gx16.astype(np.float32),
+            "gy": gy16.astype(np.float32),
+            "img": square_image_u8.astype(np.float32),
+        }
+        integers = {"gx": gx16, "gy": gy16, "img": square_image_u8}
+
+        lbd = le_lfd.FdcLBD(floats["gx"], floats["gy"]).create_mat(segments)
+        np.testing.assert_array_equal(
+            le_lfd.FdcLBD(gx16, gy16).create_mat(segments), lbd
+        )
+        doubles = [
+            le_geometry.LineSegment_f64.from_endpoints(*s.start_point(), *s.end_point())
+            for s in segments
+        ]
+        np.testing.assert_array_equal(
+            le_lfd.FdcLBD_f64(gx16, gy16).create_mat(doubles),
+            le_lfd.FdcLBD_f64(
+                gx16.astype(np.float64), gy16.astype(np.float64)
+            ).create_mat(doubles),
+        )
+        lr = le_lfd.FdcGenericLR(floats).create_mat(segments)
+        np.testing.assert_array_equal(
+            le_lfd.FdcGenericLR(integers).create_mat(segments), lr
+        )
+        creator = le_lfd.FdcGenericLR(floats)
+        creator.set_data(integers)
+        np.testing.assert_array_equal(creator.create_mat(segments), lr)
+
+    def test_an_array_with_three_channels_is_refused(self) -> None:
+        colour = np.zeros((10, 10, 3), dtype=np.float32)
+        with pytest.raises(ValueError, match="one channel"):
+            le_lfd.FdcLBD(colour, colour)
+
+
 # ============================================================================
 # BruteForceLBD matcher tests
 # ============================================================================
@@ -486,6 +530,44 @@ class TestGlobalRotationFilter:
 
 # ============================================================================
 # StereoLineFilter tests
+# ============================================================================
+# PairwiseLineMatcher
+# ============================================================================
+
+
+class TestPairwiseLineMatcher:
+    """Test PairwiseLineMatcher bindings."""
+
+    def test_a_picture_matched_with_itself_pairs_each_line_with_itself(
+        self, lines_image_u8: np.ndarray
+    ) -> None:
+        segments, gx, gy = _detect_and_get_gradients(lines_image_u8)
+        descriptors = le_lfd.FdcLBD(gx, gy).create_list(segments)
+        candidates = [le_lfd.DescriptorMatch(i, i, 0.0) for i in range(len(segments))]
+
+        found = le_lfd.PairwiseLineMatcher().match(
+            segments, segments, descriptors, descriptors, candidates
+        )
+
+        assert len(found) >= 2
+        assert all(match.query_idx == match.match_idx for match in found)
+
+    def test_a_candidate_of_no_line_is_refused(
+        self, lines_image_u8: np.ndarray
+    ) -> None:
+        segments, gx, gy = _detect_and_get_gradients(lines_image_u8)
+        descriptors = le_lfd.FdcLBD(gx, gy).create_list(segments)
+
+        with pytest.raises(IndexError):
+            le_lfd.PairwiseLineMatcher().match(
+                segments,
+                segments,
+                descriptors,
+                descriptors,
+                [le_lfd.DescriptorMatch(len(segments), 0, 0.0)],
+            )
+
+
 # ============================================================================
 
 
@@ -717,6 +799,45 @@ class TestLineGraphMatcher:
         assert not spread.flags.c_contiguous
         again = matcher.match(a, graph_a, frozen, b, graph_b, spread)
         np.testing.assert_array_equal(again.lines, matches.lines)
+
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    def test_takes_points_both_images_show(self, suffix: str) -> None:
+        # the same group of segments twice, which only points tell apart
+        group = _random_end_points(30, 3)
+        end_points = np.concatenate([group, group + [600, 0, 600, 0]])
+        order = np.random.default_rng(4).permutation(len(end_points))
+        shift = np.array([7, -3, 7, -3])
+        a, graph_a = _view(end_points, suffix)
+        b, graph_b = _view(end_points[order] + shift, suffix)
+        rows = np.full((len(end_points), 8), np.sqrt(0.125))
+        points_a = (end_points[:, :2] + end_points[:, 2:]) / 2
+        points_b = points_a + shift[:2]
+
+        matcher = getattr(le_lfd, f"LineGraphMatcher{suffix}")()
+        images = (a, graph_a, rows, b, graph_b, rows)
+        matches = matcher.match(*images, points_a, points_b)
+        assert len(matches.lines) >= 58
+        np.testing.assert_array_equal(order[matches.lines[:, 1]], matches.lines[:, 0])
+        views = matcher.match_views(
+            matcher.prepare(a, graph_a, rows),
+            matcher.prepare(b, graph_b, rows),
+            points_a=points_a,
+            points_b=points_b,
+        )
+        np.testing.assert_array_equal(views.lines, matches.lines)
+
+        empty = np.empty((0, 2))
+        np.testing.assert_array_equal(
+            matcher.match(*images, empty, empty).lines, matcher.match(*images).lines
+        )
+        for bad in (
+            (points_a, None),
+            (points_a, points_b[:5]),
+            (points_a[:, :1], points_b[:, :1]),
+            (points_a.astype(np.int64), points_b),
+        ):
+            with pytest.raises(ValueError):
+                matcher.match(*images, *bad)
 
     def test_matches_junctions_of_a_shifted_image(self) -> None:
         views = []

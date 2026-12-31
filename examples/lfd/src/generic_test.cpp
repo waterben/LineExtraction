@@ -16,6 +16,7 @@
 #include <lsd/lsd_el.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -44,8 +45,9 @@ int main(int argc, char** argv) {
   cv::Mat srcR = cv::imread(filename2, IMREAD_GRAYSCALE);
 
   if (srcL.empty() || srcR.empty()) {
-    cout << "Can not open files" << endl;
-    return -1;
+    cout << "Can not open the stereo images. Pass a left and a right image, or download the Middlebury images"
+         << " with tools/scripts/setup_mdb_dataset.sh --resolution H" << endl;
+    return 1;
   }
 
   // downscale image for faster processing
@@ -124,10 +126,10 @@ int main(int argc, char** argv) {
   // output results
   std::cout << "mean distance: " << mean << std::endl;
   std::cout << "final matches: " << bfmatches.size() << std::endl;
-  imshow("Detected matches", drawMatches<MyFloat, DescriptorMatch<MyFloat>>(srcL, lsdL.lineSegments(), srcR,
-                                                                            lsdR.lineSegments(), bfmatches));
+  showImage("Detected matches", drawMatches<MyFloat, DescriptorMatch<MyFloat>>(srcL, lsdL.lineSegments(), srcR,
+                                                                               lsdR.lineSegments(), bfmatches));
 
-  cv::waitKey();
+  waitForKey();
 
   return 0;
 }

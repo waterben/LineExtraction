@@ -7,6 +7,7 @@
 /// @file test_task.cpp
 /// @brief Unit tests for evaluation tasks.
 #include <eval/input_task.hpp>
+#include <eval/measure_task.hpp>
 #include <eval/task.hpp>
 
 #include <gtest/gtest.h>
@@ -14,7 +15,7 @@
 namespace {
 
 struct DummyInputData : public lsfm::GenericInputData {
-  DummyInputData(const std::string& n) : GenericInputData{n} {}
+  DummyInputData(const std::string& n = std::string()) : GenericInputData{n} {}
 };
 
 /// @brief Dummy task for testing base Task class (no prepare)
@@ -130,4 +131,59 @@ TEST(TaskTest, SharedPointer) {
   EXPECT_EQ(tasks.size(), static_cast<size_t>(2));
   EXPECT_EQ(tasks[0]->name, "shared_task");
   EXPECT_EQ(tasks[1]->name, "task2");
+}
+
+namespace {
+
+struct CountMeasure {
+  using Result = std::size_t;
+  std::size_t runs{0};
+};
+
+/// @brief Counts its runs for each input.
+struct CountTask : public lsfm::MeasureTask<DummyInputData, CountMeasure> {
+  CountTask() : MeasureTask("count"), input(), runs(0) {}
+
+  using MeasureTask::prepare;
+
+  void prepare(const DummyInputData& data) override {
+    input = data.name;
+    runs = 0;
+  }
+  void run(std::size_t loops) override { runs += loops; }
+  void measure() override { measures_[input].runs = runs; }
+
+  std::string input;
+  std::size_t runs;
+};
+
+struct ThreeInputs : public lsfm::DataProvider<DummyInputData> {
+  ThreeInputs() : DataProvider("three"), pos(0) {}
+
+  bool get(DummyInputData& data) override {
+    if (pos == 3) return false;
+    data.name = std::string(1, static_cast<char>('a' + pos++));
+    return true;
+  }
+  void rewind() override { pos = 0; }
+  void clear() override { pos = 3; }
+
+  int pos;
+};
+
+struct CountRunner : public lsfm::MeasureTaskRunner<CountTask> {
+  using MeasureTaskRunner::MeasureTaskRunner;
+  using MeasureTaskRunner::results_;
+};
+
+}  // namespace
+
+TEST(MeasureTaskRunnerTest, CollectsEachMeasureOnce) {
+  CountRunner runner({std::make_shared<ThreeInputs>()}, "runner");
+  runner.input_tasks.push_back(std::make_shared<CountTask>());
+  runner.run(2);
+  ASSERT_EQ(runner.results_.size(), 3u);
+  EXPECT_EQ(runner.results_[0].provider, "a");
+  EXPECT_EQ(runner.results_[2].provider, "c");
+  EXPECT_EQ(runner.results_[2].measures.runs, 2u);
 }

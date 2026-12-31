@@ -22,7 +22,7 @@
 lint = ["lint-shell", "lint-yaml", "lint-actions", "lint-spell"]
 test = [
   "test-py", "models-check", "project-check", "adr-check", "architecture-check", "proposals-check",
-  "skill-refs-check", "hollow-tests-check", "consent-check", "py-test-exit-check",
+  "docs-pages-check", "skill-refs-check", "hollow-tests-check", "consent-check", "py-test-exit-check",
 ]
 
 # What every check runs on: the build itself, the toolchain and its pins,
@@ -57,7 +57,8 @@ paths = [
 ]
 lint = ["lint-py"]
 format = ["format-check-py"]
-typecheck = ["typecheck-py"]
+typecheck = ["typecheck-py", "web-check"]
+test = ["test-browser"]
 
 # Prose, and the agent instructions and skills, which the adapter check and
 # the spelling and contract checks every run keeps already cover.

@@ -14,7 +14,9 @@
 #include <edge/nms.hpp>
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
+#include <utility/check.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace lsfm {
@@ -89,8 +91,8 @@ class LsdBurns : public LsdBase<FT, LPT> {
 
   cv::Mat voteMap_{};  ///< Voting map for point extraction
 
-  int pixel_count_{}, rows_{}, cols_{}, min_pix_{}, part_num_{}, flags_{};  ///< Configuration parameters
-  FT th_low_{}, th_high_{};                                                 ///< Threshold values
+  int pixel_count_{}, rows_{}, cols_{}, min_pix_{5}, part_num_{12}, flags_{};  ///< Configuration parameters
+  FT th_low_{FT(0.004)}, th_high_{FT(0.012)};                                  ///< Threshold values
 
   mutable typename LsdBase<FT, LPT>::ImageData imageData_{};  ///< Auxiliary image data
 
@@ -131,6 +133,8 @@ class LsdBurns : public LsdBase<FT, LPT> {
   typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of segments
   typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
   typedef std::vector<PT> PointVector;                                     ///< Vector of points
+
+  using LsdBase<FT, LPT>::imageData;
 
   /// @brief Create a Burns line detector with specified parameters.
   /// The Burns algorithm uses gradient thresholding and directional partitioning
@@ -221,8 +225,9 @@ class LsdBurns : public LsdBase<FT, LPT> {
   int minPixels() const { return min_pix_; }
 
   /// @brief Set minimum number of supporting pixels for line segments.
-  /// @param mp Minimum pixel count (typically 5-20)
-  void minPixels(int mp) { min_pix_ = mp; }
+  /// @param mp Minimum pixel count (2 or more, typically 5-20)
+  /// @throws cv::Exception If the value is below 2.
+  void minPixels(int mp) { min_pix_ = checkAtLeast("edge_min_pixels", mp, 2); }
 
   /// @brief Get/set partitions via ValueManager interface.
   /// @param p New partition count (optional)
@@ -239,7 +244,8 @@ class LsdBurns : public LsdBase<FT, LPT> {
   /// @brief Set number of directional partitions for gradient discretization.
   /// Higher values provide finer directional resolution.
   /// @param p Number of partitions (4-255, typically 12-16)
-  void partitions(int p) { part_num_ = p; }
+  /// @throws cv::Exception If the value is outside of the range.
+  void partitions(int p) { part_num_ = checkBetween("edge_partitions", p, 4, 255); }
 
   /// @brief Get/set flags via ValueManager interface.
   /// @param f New flags value (optional)
@@ -287,7 +293,8 @@ class LsdBurns : public LsdBase<FT, LPT> {
     seeds_.resize(static_cast<size_t>(part_num_));
     seeds_shifted_.resize(static_cast<size_t>(part_num_));
     const int share = pixel_count_ / part_num_ / 100;
-    int size = static_cast<int>(share * (1.0 - sqrt(th_high_))) + 100;
+    // max() gives 0 for a value that is not a number, too
+    int size = static_cast<int>(share * std::max(0.0, 1.0 - std::sqrt(static_cast<double>(th_high_)))) + 100;
     // cap capacy to 10000, even for large images
     if (size > 10000) size = 10000;
     for (int seg = 0; seg < part_num_; ++seg) {
@@ -316,14 +323,10 @@ class LsdBurns : public LsdBase<FT, LPT> {
   /// @brief Get descriptor information for auxiliary image data.
   /// @return Data descriptor with name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
-      dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
-      dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
-      dsc.push_back(DataDescriptorEntry("pmap", "Parition map"));
-      dsc.push_back(DataDescriptorEntry("spmap", "Shifted parition map"));
-    }
+    static const DataDescriptor dsc{
+        {"gx", "Gradient in x direction"}, {"gy", "Gradient in y direction"},  {"mag", "Gradient magnitude"},
+        {"pmap", "Partition map"},         {"spmap", "Shifted partition map"},
+    };
     return dsc;
   }
 
@@ -357,13 +360,10 @@ class LsdBurns : public LsdBase<FT, LPT> {
     const grad_type* pgx = grad_.gx().template ptr<grad_type>();
     const grad_type* pgy = grad_.gy().template ptr<grad_type>();
 
-    // iterate over whole image, line by line and magintude one line ahead
-    size_t idx = static_cast<size_t>(cols_ - 1), end = static_cast<size_t>(cols_ * (rows_ - 1) - 1), r_end;
-    while (idx < end) {
-      idx += 2;
-      r_end = idx + static_cast<size_t>(cols_ - 2);
-
-      for (; idx < r_end; ++idx) {
+    // iterate over the image without its border, line by line
+    const size_t cols = static_cast<size_t>(cols_), end = static_cast<size_t>(rows_ - 1) * cols;
+    for (size_t row = cols; row < end; row += cols) {
+      for (size_t idx = row + 1; idx + 1 < row + cols; ++idx) {
         mag_type m = pmag[idx];
 
         if (m > low) {
@@ -427,13 +427,10 @@ class LsdBurns : public LsdBase<FT, LPT> {
     const grad_type* pgx = grad_.gx().template ptr<grad_type>();
     const grad_type* pgy = grad_.gy().template ptr<grad_type>();
 
-    // iterate over whole image, line by line and magintude one line ahead
-    size_t idx = static_cast<size_t>(cols_ - 1), end = static_cast<size_t>(cols_ * (rows_ - 1) - 1), r_end;
-    while (idx < end) {
-      idx += 2;
-      r_end = idx + static_cast<size_t>(cols_ - 2);
-
-      for (; idx < r_end; ++idx) {
+    // iterate over the image without its border, line by line
+    const size_t cols = static_cast<size_t>(cols_), end = static_cast<size_t>(rows_ - 1) * cols;
+    for (size_t row = cols; row < end; row += cols) {
+      for (size_t idx = row + 1; idx + 1 < row + cols; ++idx) {
         // the magnitude in the pixel
         mag_type mag = pmag[idx];
 
@@ -468,10 +465,9 @@ class LsdBurns : public LsdBase<FT, LPT> {
     ccLists_.clear();
     ccListsShifted_.clear();
 
-    int size = pixel_count_ / (min_pix_ * min_pix_) + 100;
-    if (size > 10000) size = 10000;
-    ccLists_.reserve(static_cast<size_t>(size));
-    ccListsShifted_.reserve(static_cast<size_t>(size));
+    const size_t size = std::min<size_t>(detail::expectedSegments(static_cast<size_t>(pixel_count_), min_pix_), 10000);
+    ccLists_.reserve(size);
+    ccListsShifted_.reserve(size);
 
 
     uchar* pmap = nullptr;
@@ -516,12 +512,17 @@ class LsdBurns : public LsdBase<FT, LPT> {
       }
     };
 
-    double sscale = th_high_ / th_low_ / 100;
-    pmap = partitionMap_.ptr<uchar>();
+    // room for one part in a hundred of the pixels expected from the seeds, 10000 at most
+    auto capacity = [this](size_t seeds) {
+      return std::min<size_t>(detail::expectedSupport(seeds, this->th_low_, this->th_high_, 1000000) / 100 + 100,
+                              10000);
+    };
+    // getArea clears the pixels it has collected, so it works on a copy: the maps are image data of the detector
+    cv::Mat unvisited = partitionMap_.clone();
+    pmap = unvisited.ptr<uchar>();
     for (int i = 0; i != part_num_; ++i) {
       part = i + 1;
-      size_t cc_size = static_cast<size_t>(static_cast<double>(seeds_[static_cast<size_t>(i)].size()) * sscale) + 100;
-      if (cc_size > 10000) cc_size = 10000;
+      const size_t cc_size = capacity(seeds_[static_cast<size_t>(i)].size());
       ccLists_.push_back(CcData(static_cast<uchar>(static_cast<int>(i))));
       // use the CcData struct
       ccdata = &ccLists_.back().data;
@@ -547,12 +548,11 @@ class LsdBurns : public LsdBase<FT, LPT> {
       if (ccdata->size() < static_cast<size_t>(this->min_pix_)) ccLists_.pop_back();
     }
 
-    pmap = partitionMapShifted_.ptr<uchar>();
+    partitionMapShifted_.copyTo(unvisited);
+    pmap = unvisited.ptr<uchar>();
     for (int i = 0; i != part_num_; ++i) {
       part = i + 1;
-      size_t cc_size_shifted =
-          static_cast<size_t>(static_cast<double>(seeds_shifted_[static_cast<size_t>(i)].size()) * sscale) + 100;
-      if (cc_size_shifted > 10000) cc_size_shifted = 10000;
+      const size_t cc_size_shifted = capacity(seeds_shifted_[static_cast<size_t>(i)].size());
       ccListsShifted_.push_back(CcData(static_cast<uchar>(i), true));
       // use the CcData struct
       ccdata = &ccListsShifted_.back().data;

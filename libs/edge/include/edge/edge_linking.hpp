@@ -12,6 +12,7 @@
 #pragma once
 
 #include <edge/edge_segment.hpp>
+#include <utility/check.hpp>
 
 #include <cstddef>
 // #define NO_EDGE_THICK_CHECK
@@ -21,36 +22,37 @@ namespace lsfm {
 
 /// @brief Edge Segment Detector using edge linking with continuity optimization.
 /// Links edgels (edge pixels) into connected segments by tracing along edge directions
-/// while maintaining continuity and enforcing magnitude constraints. Supports both
-/// continuous linking and pattern-based linking strategies.
+/// while maintaining continuity and enforcing magnitude constraints. Where the direction
+/// map has no pixel to continue with, the trace can follow the gradient magnitude for a
+/// limited number of pixels.
 /// @tparam MT Magnitude data type (typically float or uchar)
 /// @tparam NUM_DIR Number of directions to consider (4 or 8)
 /// @tparam USE_CORNER_RULE Whether to apply corner rule for linking
 template <class MT, int NUM_DIR = 8, bool USE_CORNER_RULE = false>
 class EsdLinking : public EsdBase<MT, index_type> {
-  cv::Mat dir_;          ///< Encoded direction map for each edge pixel
-  char* pdir_{nullptr};  ///< Pointer to direction data for faster access
+  cv::Mat dir_;          ///< @brief Encoded direction map for each edge pixel
+  char* pdir_{nullptr};  ///< @brief Pointer to direction data for faster access
 
 #ifdef DRAW_MODE
   cv::Mat draw;   ///< Debug visualization of segment linking
   cv::Vec3b col;  ///< Current segment color for debug visualization
 #endif
 
-  short dmapStore_[20];        ///< Direction offset lookup table (size 20 for wraparound)
-  char abs_diffmapStore_[15];  ///< Precomputed absolute difference map for direction angles
+  int dmapStore_[20];          ///< @brief Direction offset lookup table (size 20 for wraparound)
+  char abs_diffmapStore_[15];  ///< @brief Precomputed absolute difference map for direction angles
 
-  const short* dmap{nullptr};    ///< Pointer to direction offset map (centered at index 8)
-  const short* pdmap{nullptr};   ///< Current direction map pointer (either rvdmap or fwdmap)
-  const short* rvdmap{nullptr};  ///< Reverse direction map (backward traversal)
-  const short* fwdmap{nullptr};  ///< Forward direction map (forward traversal)
-  const MT* pmag_{nullptr};      ///< Pointer to gradient magnitude data
+  const int* dmap{nullptr};    ///< @brief Pointer to direction offset map (centered at index 8)
+  const int* pdmap{nullptr};   ///< @brief Current direction map pointer (either rvdmap or fwdmap)
+  const int* rvdmap{nullptr};  ///< @brief Reverse direction map (backward traversal)
+  const int* fwdmap{nullptr};  ///< @brief Forward direction map (forward traversal)
+  const MT* pmag_{nullptr};    ///< @brief Pointer to gradient magnitude data
 
-  int minPixels_,  ///< Minimum segment length filter
-      maxGap_;     ///< Maximum allowed gap when linking segments
-  float magMul_,   ///< Magnitude multiplier for determining search penalty
-      magTh_;      ///< Magnitude threshold for edge acceptance
+  int minPixels_,  ///< @brief Minimum segment length filter
+      maxGap_;     ///< @brief Maximum allowed gap when linking segments
+  float magMul_,   ///< @brief Magnitude multiplier for determining search penalty
+      magTh_;      ///< @brief Magnitude threshold for edge acceptance
 #ifndef NO_ADDED_SEEDS
-  IndexVector addedSeeds_;  ///< Cache of seed points added during search for deferred processing
+  IndexVector addedSeeds_;  ///< @brief Cache of seed points added during search for deferred processing
 #endif
 
   using EsdBase<MT, index_type>::points_;
@@ -58,15 +60,17 @@ class EsdLinking : public EsdBase<MT, index_type> {
 
  public:
   /// @brief Construct an edge linking detector with continuity optimization.
-  /// @param minPix Minimum number of pixels for a valid segment (default: 10)
-  /// @param maxGap Maximum allowed gap in pixels when connecting edges (default: 3)
-  /// @param magMul Magnitude multiplier for gap penalty (default: 3.0)
-  /// @param magTh Magnitude threshold for edge acceptance (default: 5.0)
+  /// @param minPix A segment is kept only if it has more than this many pixels (default: 10)
+  /// @param maxGap Maximum number of successive pixels without a direction that a trace may cross (default: 3)
+  /// @param magMul A pixel followed by magnitude alone may have at most this multiple of the current pixel's
+  /// magnitude (default: 3.0)
+  /// @param magTh Lowest magnitude of a pixel followed by magnitude alone (default: 5.0)
+  /// @throws cv::Exception If maxGap is negative.
   EsdLinking(int minPix = 10, int maxGap = 3, float magMul = 3, float magTh = 5)
       : EsdBase<MT, index_type>(),
         dir_(),
         minPixels_(minPix),
-        maxGap_(maxGap),
+        maxGap_(checkAtLeast("edge_max_gap", maxGap, 0)),
         magMul_(magMul),
         magTh_(magTh),
         addedSeeds_() {
@@ -120,8 +124,9 @@ class EsdLinking : public EsdBase<MT, index_type> {
   int maxGap() const { return maxGap_; }
 
   /// @brief Set maximum allowed gap in pixels.
-  /// @param mg New maximum gap value
-  void maxGap(int mg) { maxGap_ = mg; }
+  /// @param mg New maximum gap value, 0 or more
+  /// @throws cv::Exception If the value is negative.
+  void maxGap(int mg) { maxGap_ = checkAtLeast("edge_max_gap", mg, 0); }
 
   /// @brief Get or set magnitude multiplier via value interface.
   /// @param mm Value object with new magnitude multiplier (optional)
@@ -131,23 +136,45 @@ class EsdLinking : public EsdBase<MT, index_type> {
     return magMul_;
   }
 
-  /// @brief Get magnitude multiplier for gap penalty.
-  /// @return Magnitude multiplier value
+  /// @brief Get the limit of the magnitude increase for pixels followed by magnitude.
+  /// @return Factor on the magnitude of the current pixel
   float magMul() const { return magMul_; }
 
+  /// @brief Set the limit of the magnitude increase for pixels followed by magnitude.
+  ///
+  /// @param mm Factor on the magnitude of the current pixel; a candidate with a larger magnitude is not followed
   void magMul(float mm) { magMul_ = mm; }
 
+  /// @brief Get or set the magnitude threshold via value interface.
+  ///
+  /// @param mt Value object with the new threshold; Value::NAV() only reads
+  /// @return Magnitude threshold, after the change if one was made
   Value valueMagThreshold(const Value& mt = Value::NAV()) {
     if (mt.type()) magThresold(mt.getFloat());
     return magTh_;
   }
 
+  /// @brief Get the magnitude threshold.
+  ///
+  /// @return Lowest magnitude a pixel followed by magnitude alone may have
   float magThresold() const { return magTh_; }
 
+  /// @brief Set the magnitude threshold.
+  ///
+  /// @param mt Lowest magnitude a pixel followed by magnitude alone may have
   void magThresold(float mt) { magTh_ = mt; }
 
   using EsdBase<MT, index_type>::detect;
 
+  /// @brief Link the edge pixels of a direction map into edge segments.
+  ///
+  /// The seeds are processed in order, each traced in both directions; a seed already taken by an earlier segment is
+  /// skipped. Pixels found beside a chain may be queued as further seeds. The results of an earlier call are
+  /// replaced. The border pixels are never used; the direction map is copied, so the input is not modified.
+  ///
+  /// @param dir Direction map (CV_8S, continuous), negative where there is no edge pixel
+  /// @param mag Magnitude map (continuous) with elements of type MT, same size as dir
+  /// @param seeds Linear indices of the pixels to start tracing at
   void detect(const cv::Mat& dir, const cv::Mat& mag, const IndexVector& seeds) {
     pmag_ = mag.ptr<MT>();
     points_.clear();
@@ -170,13 +197,13 @@ class EsdLinking : public EsdBase<MT, index_type> {
 #endif
 
     dmapStore_[0] = dmapStore_[8] = dmapStore_[16] = 1;
-    dmapStore_[1] = dmapStore_[9] = dmapStore_[17] = static_cast<short>(dir.cols + 1);
-    dmapStore_[2] = dmapStore_[10] = dmapStore_[18] = static_cast<short>(dir.cols);
-    dmapStore_[3] = dmapStore_[11] = dmapStore_[19] = static_cast<short>(dir.cols - 1);
+    dmapStore_[1] = dmapStore_[9] = dmapStore_[17] = dir.cols + 1;
+    dmapStore_[2] = dmapStore_[10] = dmapStore_[18] = dir.cols;
+    dmapStore_[3] = dmapStore_[11] = dmapStore_[19] = dir.cols - 1;
     dmapStore_[4] = dmapStore_[12] = -1;
-    dmapStore_[5] = dmapStore_[13] = static_cast<short>(-1 - dir.cols);
-    dmapStore_[6] = dmapStore_[14] = static_cast<short>(-dir.cols);
-    dmapStore_[7] = dmapStore_[15] = static_cast<short>(1 - dir.cols);
+    dmapStore_[5] = dmapStore_[13] = -1 - dir.cols;
+    dmapStore_[6] = dmapStore_[14] = -dir.cols;
+    dmapStore_[7] = dmapStore_[15] = 1 - dir.cols;
 
     if (USE_CORNER_RULE) {
       for_each(seeds.begin(), seeds.end(), [&](index_type idx) { searchC(idx); });
@@ -197,6 +224,9 @@ class EsdLinking : public EsdBase<MT, index_type> {
     // std::cout << "link - added seeds: " << addedSeeds_.size() << std::endl;
   }
 
+  /// @brief Get the name of this detector.
+  ///
+  /// @return "link"
   std::string name() const { return "link"; }
 
  private:

@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Line Analyzer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; background: light-dark(#fff, #1b1f27); }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex;
+    flex-direction: column;
+    font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: light-dark(#1a1f29, #e6e9ef);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid light-dark(#e2e5ea, #323947);
+  }
+  header strong { margin-right: 16px; font-size: 14px; }
+  nav {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    background: light-dark(#eaecf0, #12151c);
+    border-radius: 8px;
+  }
+  nav a { padding: 3px 14px; color: light-dark(#5b6472, #a0aabb); text-decoration: none; border-radius: 6px; }
+  nav a:hover { color: light-dark(#1a1f29, #e6e9ef); }
+  nav a[aria-current] {
+    font-weight: 600;
+    color: light-dark(#1a1f29, #e6e9ef);
+    background: light-dark(#fff, #2b3240);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.16);
+  }
+  a:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+  #analyzer { flex: 1; min-height: 0; }
+</style>
+<header>
+  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+    <rect width="20" height="20" rx="5" fill="#15181e"/>
+    <path d="M5 14 L15 6" stroke="#ffb000" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="5" cy="14" r="2" fill="#ff00ff"/>
+    <circle cx="15" cy="6" r="2" fill="#ff00ff"/>
+  </svg>
+  <strong>Line Analyzer</strong>
+  <nav>
+    <a href="#" aria-current="page">One picture</a>
+    <a id="pair" href="pair">Two pictures</a>
+  </nav>
+</header>
+<div id="analyzer"></div>
+<script type="module">
+  import { mount, webSocketTransport } from "./viewer.js";
+
+  // the server's token travels in the fragment, which no request carries
+  const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
+  const address = `ws://${location.host}/ws?token=${encodeURIComponent(token)}`;
+  document.getElementById("pair").href = "pair#token=" + encodeURIComponent(token);
+  mount(document.getElementById("analyzer"), webSocketTransport(address));
+</script>

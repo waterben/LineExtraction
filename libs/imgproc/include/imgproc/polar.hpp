@@ -11,6 +11,7 @@
 
 #include <opencv2/core/core.hpp>
 #include <utility/range.hpp>
+#include <utility/vector_math.hpp>
 
 
 namespace lsfm {
@@ -24,8 +25,9 @@ constexpr double RAD2DEG = 180 / CV_PI;
 /// @brief Polar coordinate conversion utilities.
 ///
 /// Provides static methods for converting between Cartesian (x, y) and
-/// polar (magnitude, phase) representations. Uses std::atan2 for phase
-/// computation with range [-PI, PI].
+/// polar (magnitude, phase) representations. Uses atan2 for phase
+/// computation with range [-PI, PI]. The loops can be vectorized
+/// (utility/vector_math.hpp).
 /// @tparam GT Gradient/Cartesian coordinate type
 /// @tparam FT Floating point type for polar values
 template <class GT, class FT>
@@ -50,14 +52,14 @@ struct Polar {
       const GT* pdy = dy.ptr<GT>();
       int size = dx.rows * dx.cols;
       for (int j = 0; j != size; ++j) {
-        pphase[j] = std::atan2(static_cast<FT>(pdy[j]), static_cast<FT>(pdx[j]));
+        pphase[j] = vmath::atan2(static_cast<FT>(pdy[j]), static_cast<FT>(pdx[j]));
       }
     } else {
       for (int i = 0; i != dx.rows; ++i, pphase += dx.cols) {
         const GT* pdx = dx.ptr<GT>(i);
         const GT* pdy = dy.ptr<GT>(i);
         for (int j = 0; j != dx.cols; ++j) {
-          pphase[j] = std::atan2(static_cast<FT>(pdy[j]), static_cast<FT>(pdx[j]));
+          pphase[j] = vmath::atan2(static_cast<FT>(pdy[j]), static_cast<FT>(pdx[j]));
         }
       }
     }
@@ -114,7 +116,7 @@ struct Polar {
         vdx = static_cast<FT>(pdx[j]);
         vdy = static_cast<FT>(pdy[j]);
         pmag[j] = std::sqrt(vdx * vdx + vdy * vdy);
-        pphase[j] = std::atan2(vdy, vdx);
+        pphase[j] = vmath::atan2(vdy, vdx);
       }
     } else {
       for (int i = 0; i != dx.rows; ++i, pmag += dx.cols, pphase += dx.cols) {
@@ -124,7 +126,7 @@ struct Polar {
           vdx = static_cast<FT>(pdx[j]);
           vdy = static_cast<FT>(pdy[j]);
           pmag[j] = std::sqrt(vdx * vdx + vdy * vdy);
-          pphase[j] = std::atan2(vdy, vdx);
+          pphase[j] = vmath::atan2(vdy, vdx);
         }
       }
     }
@@ -146,16 +148,16 @@ struct Polar {
       const FT* pphase = phase.ptr<FT>();
       int size = mag.rows * mag.cols;
       for (int j = 0; j != size; ++j) {
-        pdx[j] = static_cast<GT>(pmag[j] * std::cos(pphase[j]));
-        pdy[j] = static_cast<GT>(pmag[j] * std::sin(pphase[j]));
+        pdx[j] = static_cast<GT>(pmag[j] * vmath::cos(pphase[j]));
+        pdy[j] = static_cast<GT>(pmag[j] * vmath::sin(pphase[j]));
       }
     } else {
       for (int i = 0; i != mag.rows; ++i, pdx += mag.cols, pdy += mag.cols) {
         const FT* pmag = mag.ptr<FT>(i);
         const FT* pphase = phase.ptr<FT>(i);
         for (int j = 0; j != dx.cols; ++j) {
-          pdx[j] = static_cast<GT>(pmag[j] * std::cos(pphase[j]));
-          pdy[j] = static_cast<GT>(pmag[j] * std::sin(pphase[j]));
+          pdx[j] = static_cast<GT>(pmag[j] * vmath::cos(pphase[j]));
+          pdy[j] = static_cast<GT>(pmag[j] * vmath::sin(pphase[j]));
         }
       }
     }
@@ -178,15 +180,15 @@ struct Polar {
       const FT* pphase = phase.ptr<FT>();
       int size = phase.rows * phase.cols;
       for (int j = 0; j != size; ++j) {
-        pdx[j] = static_cast<GT>(std::cos(pphase[j]));
-        pdy[j] = static_cast<GT>(std::sin(pphase[j]));
+        pdx[j] = static_cast<GT>(vmath::cos(pphase[j]));
+        pdy[j] = static_cast<GT>(vmath::sin(pphase[j]));
       }
     } else {
       for (int i = 0; i != phase.rows; ++i, pdx += phase.cols, pdy += phase.cols) {
         const FT* pphase = phase.ptr<FT>(i);
         for (int j = 0; j != dx.cols; ++j) {
-          pdx[j] = static_cast<GT>(std::cos(pphase[j]));
-          pdy[j] = static_cast<GT>(std::sin(pphase[j]));
+          pdx[j] = static_cast<GT>(vmath::cos(pphase[j]));
+          pdy[j] = static_cast<GT>(vmath::sin(pphase[j]));
         }
       }
     }
@@ -210,15 +212,15 @@ struct Polar {
       const FT* pphase = phase.ptr<FT>();
       int size = phase.rows * phase.cols;
       for (int j = 0; j != size; ++j) {
-        pdx[j] = static_cast<GT>(std::cos(pphase[j]) * scale);
-        pdy[j] = static_cast<GT>(std::sin(pphase[j]) * scale);
+        pdx[j] = static_cast<GT>(vmath::cos(pphase[j]) * scale);
+        pdy[j] = static_cast<GT>(vmath::sin(pphase[j]) * scale);
       }
     } else {
       for (int i = 0; i != phase.rows; ++i, pdx += phase.cols, pdy += phase.cols) {
         const FT* pphase = phase.ptr<FT>(i);
         for (int j = 0; j != dx.cols; ++j) {
-          pdx[j] = static_cast<GT>(std::cos(pphase[j]) * scale);
-          pdy[j] = static_cast<GT>(std::sin(pphase[j]) * scale);
+          pdx[j] = static_cast<GT>(vmath::cos(pphase[j]) * scale);
+          pdy[j] = static_cast<GT>(vmath::sin(pphase[j]) * scale);
         }
       }
     }

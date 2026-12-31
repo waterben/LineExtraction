@@ -29,14 +29,6 @@ These headers are used by `libs/imgproc` through thin wrapper classes:
 
 The wrapper classes (MIT-licensed) provide the `Gradient<>` interface, option management, and lazy direction computation. The core algorithm logic remains under its original copyright.
 
-### Bazel
-
 ```python
 deps = ["//third-party/contrib/imgproc_external"]
-```
-
-### CMake
-
-```cmake
-target_link_libraries(my_target contrib_imgproc_external)
 ```

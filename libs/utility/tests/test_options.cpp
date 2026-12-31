@@ -43,6 +43,18 @@ TEST(OptionsTest, EqualsSyntaxAndDefaults) {
   EXPECT_EQ(out, std::string("result.bin"));
 }
 
+TEST(OptionsTest, HelpListsOptionsInOrderOfRegistration) {
+  bool verbose = false;
+  std::string out;
+  Options opts;
+  opts.add_switch("verbose", '\0', "Enable verbose output", verbose);
+  opts.add_string("output", 'o', "Output folder", out, false, "./results");
+
+  EXPECT_EQ(opts.help(),
+            "      --verbose         Enable verbose output\n"
+            "  -o, --output <value>  Output folder (default: ./results)\n");
+}
+
 TEST(OptionsTest, MissingRequiredThrows) {
   std::string in;
   Options opts;

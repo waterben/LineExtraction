@@ -20,8 +20,7 @@ doxygen
 # graphviz draws the API reference's diagrams.
 graphviz
 # The system libraries the libraries and apps link: OpenGL and GLUT for the
-# geometry renderer, Qt5 for apps/line_analyzer, GTK for OpenCV's highgui,
-# and ARPACK, LAPACK, BLAS and SuperLU for the sparse solvers.
+# geometry renderer, Qt5 for apps/line_analyzer and GTK for OpenCV's highgui.
 pkg-config
 mesa-common-dev
 libgl1-mesa-dev
@@ -30,7 +29,3 @@ qtbase5-dev
 libqt5opengl5-dev
 libgtk2.0-dev
 libgtk-3-dev
-libarpack2-dev
-liblapack-dev
-libblas-dev
-libsuperlu-dev

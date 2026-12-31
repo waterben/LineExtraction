@@ -11,6 +11,7 @@
 
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <iostream>
@@ -81,10 +82,10 @@ int main(int argc, char** argv) {
   }
 #endif
 
-  imshow("source", src);
-  imshow("detected lines", cdst);
+  lsfm::showImage("source", src);
+  lsfm::showImage("detected lines", cdst);
 
-  waitKey();
+  lsfm::waitForKey();
 
   return 0;
 }

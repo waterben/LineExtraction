@@ -8,25 +8,10 @@ Quantitative evaluation of detected lines against ground truth.
 
 Evaluates detected line segments against ground truth data by computing standard detection metrics (Precision, Recall, F1 Score, sAP). Uses the [`AccuracyMeasure`](../../../../libs/algorithm/README.md#accuracymeasure) algorithm from `libs/algorithm`.
 
-## How Matching Works
-
-A detected segment is a **true positive** if any of its endpoints is within the Match Threshold distance of a ground truth segment's endpoints. The matcher tests both forward (det→GT) and reversed (GT→det) endpoint orderings and takes the minimum average distance.
-
-```
-  Ground truth (GT):    A ●══════════════● B
-
-  Detected (good):      C ●═════════════● D
-                          ↕ < threshold  ↕ < threshold
-                          → TRUE POSITIVE (matched)
-
-  Detected (poor):      E ●══════════● F
-                          ↕ > threshold
-                          → FALSE POSITIVE (no match)
-
-  Unmatched GT:         G ●═══════● H
-                          (no detected line nearby)
-                          → FALSE NEGATIVE (missed)
-```
+<!-- help:include ../../../../resources/help/scores.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [scores.md](../../../../resources/help/scores.md).
+<!-- help:end-ignore -->
 
 ## Ground Truth CSV Format
 
@@ -43,19 +28,9 @@ Each row defines one ground truth line segment with sub-pixel endpoints. Multipl
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| **Match Threshold (px)** | Maximum endpoint distance for a detected segment to count as a true positive | 5.0 |
+| **Match Threshold (px)** | Largest mean end point distance of a matched pair | 5.0 |
 | **Image Name Filter** | Select which image entry from the CSV to evaluate. Leave empty for auto-selection | — |
 
-## Metrics
-
-| Metric | Formula | Description |
-|--------|---------|-------------|
-| **Precision** | TP / (TP + FP) | Fraction of detected lines matching ground truth |
-| **Recall** | TP / (TP + FN) | Fraction of ground truth lines that were detected |
-| **F1 Score** | 2 × P × R / (P + R) | Harmonic mean of precision and recall |
-| **sAP** | F1 averaged at thresholds {5, 10, 15} | Structural Average Precision — considers endpoint accuracy at multiple scales |
-| **TP / FP / FN** | Raw counts | True/false positives and false negatives |
-| **GT Segments** | — | Total number of ground truth segments |
 
 ## Workflows
 
@@ -73,7 +48,7 @@ Each row defines one ground truth line segment with sub-pixel endpoints. Multipl
 2. **Click "Browse..."** in the Accuracy panel to open a file dialog.
 3. **Select a ground truth CSV file.** The format is `image_name,x1,y1,x2,y2` with a header row. Multiple images can be stored in one CSV.
 4. **(Optional) Enter an image name filter** in the text field — this selects which image entry from the CSV to use. Leave empty for auto-selection (first entry, or match by filename).
-5. **Adjust the Match Threshold** (default 5.0 px) — this is the maximum endpoint distance for a detected segment to count as a true positive.
+5. **Adjust the Match Threshold** (default 5.0 px) — this is the largest mean end point distance of a matched pair.
 6. **Click "Evaluate"** to compute all metrics.
 7. **Iterate:** Change detector parameters or apply a preset in the Analyzer, click **Process** again, then click **Evaluate** again to compare.
 
@@ -99,8 +74,8 @@ Two bundled synthetic datasets are available for quick evaluation without extern
 
 Click **Easy** to load a clean, noise-free image ideal for verifying basic detector functionality.
 
-- **`example_lines.png`** — 320x320 grayscale, single hexagon, no noise
-- **`example_gt.csv`** — 6 ground truth segments
+- **`synthetic_simple.png`** — 320x320 grayscale, single hexagon, no noise
+- **`synthetic_simple_gt.csv`** — 6 ground truth segments
 
 ```
         V0 ──────────── V1          Single polygon (gray=180)
@@ -115,8 +90,8 @@ Click **Easy** to load a clean, noise-free image ideal for verifying basic detec
 
 Click **Hard** to load a scene with varying difficulty that exposes detector weaknesses.
 
-- **`example_challenge.png`** — 320x320 grayscale, 8 shapes, Gaussian noise (sigma=5)
-- **`example_challenge_gt.csv`** — 31 ground truth segments
+- **`synthetic_challenge.png`** — 320x320 grayscale, 8 shapes, Gaussian noise (sigma=5)
+- **`synthetic_challenge_gt.csv`** — 31 ground truth segments
 
 ```
   ┌──────────────────────────────────────┐

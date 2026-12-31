@@ -608,7 +608,8 @@ struct FittedLine {
 
 /// @brief The total least squares line of the points of a range, with the normal as `EigenFit` chooses it.
 ///
-/// Points that spread equally in every direction have no such line, and the normal is then not a number.
+/// Points that spread equally in every direction fit every line through their centroid equally well; they get the
+/// horizontal one, whose normal is (0, 1), as `EigenFit` gives it.
 /// @param sums The sums, relative to the origin; at least one point.
 /// @param origin_x The column of the origin of the sums.
 /// @param origin_y The row of the origin of the sums.
@@ -630,8 +631,8 @@ LSFM_HOST_DEVICE inline FittedLine line_from_sums(const FitSums& sums, int origi
   const double norm = std::sqrt(add(mul(nx, nx), mul(ny, ny)));
 
   FittedLine line;
-  line.nx = static_cast<float>(nx / norm);
-  line.ny = static_cast<float>(ny / norm);
+  line.nx = norm > 0.0 ? static_cast<float>(nx / norm) : 0.F;
+  line.ny = norm > 0.0 ? static_cast<float>(ny / norm) : 1.F;
   line.cx = static_cast<float>(add(static_cast<double>(origin_x), mean_x));
   line.cy = static_cast<float>(add(static_cast<double>(origin_y), mean_y));
   return line;

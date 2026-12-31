@@ -89,3 +89,56 @@ TEST(Line3Test, CayleyOfALineThroughTheOriginPrintsNothing) {
   EXPECT_NEAR(back.direction().z(), 0.f, 1e-5f);
   EXPECT_NEAR(back.distance(Vec3f(0, 0, 0)), 0.f, 1e-5f);
 }
+
+namespace {
+
+// The Cayley form of a line and the line made from it are the same line.
+template <class FT>
+void expectCayleyKeepsLine(const lsfm::Vec3<FT>& point, const lsfm::Vec3<FT>& direction, FT tolerance) {
+  SCOPED_TRACE(testing::Message() << "through " << point.transpose() << " along " << direction.transpose());
+  const lsfm::Line3<FT> line(point, direction);
+  const lsfm::Vec4<FT> c = line.cayley();
+  ASSERT_TRUE(c.allFinite());
+  const auto back = lsfm::Line3<FT>::lineFromCayley(c);
+  // Only a line along -x comes back reversed.
+  const FT sign = line.direction()[0] < FT(-1) + tolerance && back.direction()[0] > 0 ? FT(-1) : FT(1);
+  EXPECT_LT((back.direction() * sign - line.direction()).norm(), tolerance);
+  EXPECT_LT((back.momentum() * sign - line.momentum()).norm(), tolerance * (1 + line.momentum().norm()));
+}
+
+template <class FT>
+void expectCayleyKeepsLines(FT tolerance) {
+  // Every direction on this grid has a line through the origin, and lines beside
+  // it whose momentum points along each axis.
+  for (int x = -2; x <= 2; ++x) {
+    for (int y = -2; y <= 2; ++y) {
+      for (int z = -2; z <= 2; ++z) {
+        if (x == 0 && y == 0 && z == 0) continue;
+        const lsfm::Vec3<FT> direction(static_cast<FT>(x), static_cast<FT>(y), static_cast<FT>(z));
+        expectCayleyKeepsLine<FT>({0, 0, 0}, direction, tolerance);
+        for (int axis = 0; axis < 3; ++axis) {
+          for (const FT offset : {FT(-3), FT(0.5)}) {
+            lsfm::Vec3<FT> point(0, 0, 0);
+            point[axis] = offset;
+            expectCayleyKeepsLine<FT>(point, direction, tolerance);
+          }
+        }
+      }
+    }
+  }
+}
+
+}  // namespace
+
+TEST(Line3Test, CayleyKeepsEveryLine) {
+  expectCayleyKeepsLines<double>(1e-10);
+  expectCayleyKeepsLines<float>(1e-4F);
+}
+
+TEST(Line3Test, CayleyOfALineThroughTheOriginKeepsItsDirection) {
+  const lsfm::Line3d line(lsfm::Vec3d(0, 0, 0), lsfm::Vec3d(0.6, 0.8, 0));
+  const auto back = lsfm::Line3d::lineFromCayley(line.cayley());
+  EXPECT_NEAR(back.direction().x(), 0.6, 1e-12);
+  EXPECT_NEAR(back.direction().y(), 0.8, 1e-12);
+  EXPECT_NEAR(back.direction().z(), 0.0, 1e-12);
+}

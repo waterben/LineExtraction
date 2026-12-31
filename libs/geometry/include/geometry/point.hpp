@@ -214,98 +214,143 @@ inline MT& get(cv::Mat& m, const Vec2<FT>& v) {
 
 /// @brief Get mutable x-coordinate from cv::Point.
 /// @tparam T Coordinate type.
-/// @param p Point reference.
-/// @return Mutable reference to x coordinate.
+/// @param p Point to access.
+/// @return Mutable reference to the x coordinate of p.
 template <class T>
 inline T& getX(cv::Point_<T>& p) {
   return p.x;
 }
 
 /// @brief Get const x-coordinate from cv::Point.
+/// @tparam T Coordinate type.
+/// @param p Point to read.
+/// @return Const reference to the x coordinate of p.
 template <class T>
 inline const T& getX(const cv::Point_<T>& p) {
   return p.x;
 }
 
 /// @brief Get mutable y-coordinate from cv::Point.
+/// @tparam T Coordinate type.
+/// @param p Point to access.
+/// @return Mutable reference to the y coordinate of p.
 template <class T>
 inline T& getY(cv::Point_<T>& p) {
   return p.y;
 }
 
 /// @brief Get const y-coordinate from cv::Point.
+/// @tparam T Coordinate type.
+/// @param p Point to read.
+/// @return Const reference to the y coordinate of p.
 template <class T>
 inline const T& getY(const cv::Point_<T>& p) {
   return p.y;
 }
 
 /// @brief Get mutable x-coordinate from Vec2.
+/// @tparam T Coordinate type.
+/// @param p Vector to access.
+/// @return Mutable reference to the x coordinate of p.
 template <class T>
 inline T& getX(Vec2<T>& p) {
   return p.x();
 }
 
 /// @brief Get const x-coordinate from Vec2.
+/// @tparam T Coordinate type.
+/// @param p Vector to read.
+/// @return Const reference to the x coordinate of p.
 template <class T>
 inline const T& getX(const Vec2<T>& p) {
   return p.x();
 }
 
 /// @brief Get mutable y-coordinate from Vec2.
+/// @tparam T Coordinate type.
+/// @param p Vector to access.
+/// @return Mutable reference to the y coordinate of p.
 template <class T>
 inline T& getY(Vec2<T>& p) {
   return p.y();
 }
 
 /// @brief Get const y-coordinate from Vec2.
+/// @tparam T Coordinate type.
+/// @param p Vector to read.
+/// @return Const reference to the y coordinate of p.
 template <class T>
 inline const T& getY(const Vec2<T>& p) {
   return p.y();
 }
 
-/// @brief Get mutable x-coordinate (overload with unused index).
+/// @brief Get mutable x-coordinate from cv::Point (overload with unused index).
+/// @tparam T Coordinate type.
+/// @param p Point to access.
+/// @return Mutable reference to the x coordinate of p.
 template <class T>
 inline T& getX(cv::Point_<T>& p, int) {
   return p.x;
 }
 
-/// @brief Get const x-coordinate (overload with unused index).
+/// @brief Get const x-coordinate from cv::Point (overload with unused index).
+/// @tparam T Coordinate type.
+/// @param p Point to read.
+/// @return Const reference to the x coordinate of p.
 template <class T>
 inline const T& getX(const cv::Point_<T>& p, int) {
   return p.x;
 }
 
-/// @brief Get mutable y-coordinate (overload with unused index).
+/// @brief Get mutable y-coordinate from cv::Point (overload with unused index).
+/// @tparam T Coordinate type.
+/// @param p Point to access.
+/// @return Mutable reference to the y coordinate of p.
 template <class T>
 inline T& getY(cv::Point_<T>& p, int) {
   return p.y;
 }
 
-/// @brief Get const y-coordinate (overload with unused index).
+/// @brief Get const y-coordinate from cv::Point (overload with unused index).
+/// @tparam T Coordinate type.
+/// @param p Point to read.
+/// @return Const reference to the y coordinate of p.
 template <class T>
 inline const T& getY(const cv::Point_<T>& p, int) {
   return p.y;
 }
 
 /// @brief Get mutable x-coordinate from Vec2 (overload with unused index).
+/// @tparam T Coordinate type.
+/// @param p Vector to access.
+/// @return Mutable reference to the x coordinate of p.
 template <class T>
 inline T& getX(Vec2<T>& p, int) {
   return p.x();
 }
 
 /// @brief Get const x-coordinate from Vec2 (overload with unused index).
+/// @tparam T Coordinate type.
+/// @param p Vector to read.
+/// @return Const reference to the x coordinate of p.
 template <class T>
 inline const T& getX(const Vec2<T>& p, int) {
   return p.x();
 }
 
 /// @brief Get mutable y-coordinate from Vec2 (overload with unused index).
+/// @tparam T Coordinate type.
+/// @param p Vector to access.
+/// @return Mutable reference to the y coordinate of p.
 template <class T>
 inline T& getY(Vec2<T>& p, int) {
   return p.y();
 }
 
 /// @brief Get const y-coordinate from Vec2 (overload with unused index).
+/// @tparam T Coordinate type.
+/// @param p Vector to read.
+/// @return Const reference to the y coordinate of p.
 template <class T>
 inline const T& getY(const Vec2<T>& p, int) {
   return p.y();
@@ -473,12 +518,22 @@ inline FT l2_norm(const PT& p) {
 /// @{
 
 /// @brief Copy point (same type).
+/// @tparam A Coordinate type.
+/// @tparam APT Point template.
+/// @param[out] outPt Destination point.
+/// @param inPt Source point.
 template <class A, template <class> class APT>
 inline void set(APT<A>& outPt, const APT<A>& inPt) {
   outPt = inPt;
 }
 
 /// @brief Copy point with type conversion.
+/// @tparam A Destination coordinate type.
+/// @tparam APT Destination point template.
+/// @tparam B Source coordinate type.
+/// @tparam BPT Source point template.
+/// @param[out] outPt Destination point.
+/// @param inPt Source point.
 template <class A, template <class> class APT, class B, template <class> class BPT>
 inline void set(APT<A>& outPt, const BPT<B>& inPt) {
   setX(outPt, getX(inPt));
@@ -567,6 +622,10 @@ inline void pointConvert(const cv::Point_<A>* inBeg, const cv::Point_<A>* inEnd,
 }*/
 
 /// @brief Convert point vector (same type, just copies).
+/// @tparam A Point element type.
+/// @tparam APT Point template.
+/// @param idxs Input vector.
+/// @param[out] res Copy of the input.
 template <class A, template <class> class APT>
 static inline void pointConvert(const std::vector<APT<A>>& idxs, std::vector<APT<A>>& res) {
   res = idxs;
@@ -578,7 +637,7 @@ static inline void pointConvert(const std::vector<APT<A>>& idxs, std::vector<APT
 /// @tparam B Output point element type.
 /// @tparam BPT Output point template.
 /// @param idxs Input vector.
-/// @param[out] res Output vector (resized automatically).
+/// @param[out] res Output vector, resized to the input's size. An empty input leaves it unchanged.
 template <class A, template <class> class APT, class B, template <class> class BPT>
 static inline void pointConvert(const std::vector<APT<A>>& idxs, std::vector<BPT<B>>& res) {
   if (idxs.empty()) return;
@@ -630,6 +689,9 @@ static inline void pointConvert(const std::vector<cv::Point_<A>> &idxs, std::vec
 
 
 /// @brief Convert vector (same type, just copies).
+/// @tparam VT Vector type.
+/// @param idxs Input vector.
+/// @param[out] res Copy of the input.
 template <class VT>
 static inline void pointConvert(const VT& idxs, VT& res) {
   res = idxs;
@@ -639,7 +701,7 @@ static inline void pointConvert(const VT& idxs, VT& res) {
 /// @tparam IVT Input vector type.
 /// @tparam VT Output vector type.
 /// @param idxs Input vector.
-/// @param[out] res Output vector (resized automatically).
+/// @param[out] res Output vector, resized to the input's size. An empty input leaves it unchanged.
 template <class IVT, class VT>
 static inline void pointConvert(const IVT& idxs, VT& res) {
   if (idxs.empty()) return;

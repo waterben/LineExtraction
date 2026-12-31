@@ -1,0 +1,52 @@
+Method;Points;Outlier;Error;StdDev
+nms fast spe near;1233;0;0.313211;0.153889
+nms fast spe lin est lin;1233;0;0.0334096;0.0165434
+nms fast spe lin dir est lin;1233;0;0.0346617;0.0209504
+nms fast spe cub est lin;1233;0;0.0334096;0.0165434
+nms fast spe cub dir est lin;1233;0;0.0286609;0.0169142
+nms fast spe lin est quad;1233;0;0.0565297;0.0488923
+nms fast spe lin dir est quad;1233;0;0.0480712;0.0321461
+nms fast spe cub est quad;1233;0;0.0565297;0.0488923
+nms fast spe cub dir est quad;1233;1;0.0430648;0.0360989
+nms fast spe lin est cog;1233;0;0.0779685;0.0395466
+nms fast spe lin dir est cog;1233;0;0.078486;0.0398486
+nms fast spe cub est cog;1233;0;0.0779685;0.0395466
+nms fast spe cub dir est cog;1233;0;0.0816185;0.0392491
+nms fast spe lin est sob;1233;0;0.052181;0.0213324
+nms fast spe lin dir est sob;1233;0;0.0785905;0.0528403
+nms fast spe cub est sob;1233;0;0.052181;0.0213324
+nms fast spe cub dir est sob;1233;0;0.0649888;0.0350243
+nms prec lin spe near;1164;0;0.293404;0.134479
+nms prec lin spe lin est lin;1164;0;0.0339815;0.0166792
+nms prec lin spe lin dir est lin;1164;0;0.0317823;0.0189594
+nms prec lin spe cub est lin;1164;0;0.0339815;0.0166792
+nms prec lin spe cub dir est lin;1164;0;0.0284487;0.0175088
+nms prec lin spe lin est quad;1164;0;0.0543765;0.0490418
+nms prec lin spe lin dir est quad;1164;0;0.0480115;0.0325047
+nms prec lin spe cub est quad;1164;0;0.0543765;0.0490418
+nms prec lin spe cub dir est quad;1164;0;0.0364643;0.01935
+nms prec lin spe lin est cog;1164;0;0.0814576;0.0378106
+nms prec lin spe lin dir est cog;1164;0;0.0760801;0.0406504
+nms prec lin spe cub est cog;1164;0;0.0814576;0.0378106
+nms prec lin spe cub dir est cog;1164;0;0.0806977;0.0406738
+nms prec lin spe lin est sob;1164;0;0.0531714;0.0220373
+nms prec lin spe lin dir est sob;1164;0;0.0705973;0.0436773
+nms prec lin spe cub est sob;1164;0;0.0531714;0.0220373
+nms prec lin spe cub dir est sob;1164;0;0.0604774;0.0308509
+nms prec cub spe near;1128;0;0.285333;0.128885
+nms prec cub spe lin est lin;1128;0;0.0339457;0.0168039
+nms prec cub spe lin dir est lin;1128;0;0.0309109;0.0183381
+nms prec cub spe cub est lin;1128;0;0.0339457;0.0168039
+nms prec cub spe cub dir est lin;1128;0;0.0286784;0.0176913
+nms prec cub spe lin est quad;1128;0;0.0519278;0.0471912
+nms prec cub spe lin dir est quad;1128;0;0.0471294;0.0323644
+nms prec cub spe cub est quad;1128;0;0.0519278;0.0471912
+nms prec cub spe cub dir est quad;1128;0;0.0372731;0.0190794
+nms prec cub spe lin est cog;1128;0;0.0829523;0.0374467
+nms prec cub spe lin dir est cog;1128;0;0.0769516;0.0409029
+nms prec cub spe cub est cog;1128;0;0.0829523;0.0374467
+nms prec cub spe cub dir est cog;1128;0;0.0823263;0.0402474
+nms prec cub spe lin est sob;1128;0;0.0526205;0.0220706
+nms prec cub spe lin dir est sob;1128;0;0.0671894;0.0397346
+nms prec cub spe cub est sob;1128;0;0.0526205;0.0220706
+nms prec cub spe cub dir est sob;1128;0;0.0583367;0.0288498

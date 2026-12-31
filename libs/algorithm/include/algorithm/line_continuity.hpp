@@ -15,7 +15,12 @@
 #include <utility/value_manager.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace lsfm {
@@ -25,8 +30,8 @@ namespace lsfm {
 /// Duplicated here for self-containment; identical to
 /// the definition in line_merge.hpp.
 enum class ContinuityMergeType : int {
-  STANDARD = 0,  ///< Merge using furthest endpoints of the pair.
-  AVG = 1        ///< Merge by averaging the endpoint positions.
+  STANDARD = 0,  ///< @brief Merge using furthest endpoints of the pair.
+  AVG = 1        ///< @brief Merge by averaging the endpoint positions.
 };
 
 /// @brief Unified line segment continuity optimizer.
@@ -46,11 +51,20 @@ enum class ContinuityMergeType : int {
 /// allows the optimizer to bridge larger gaps without giving up the
 /// geometric safeguards that prevent false connections.
 ///
+/// A joined line spans or averages the two it comes from, and its normal
+/// points to the side of the first one's (a dot product of 0 or more).
+///
+/// The result is that of comparing every pair of lines in their order.
+/// Only lines with end points within `max_dist` of each other can join, so
+/// a grid over the end points leaves the others out.
+///
 /// @tparam FT Floating-point type (float or double).
 template <class FT>
 class LineContinuityOptimizer : public ValueManager {
  public:
+  /// @brief Line segment type merged by this class.
   using LineSegmentType = LineSegment<FT>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
 
   /// @brief Construct with default parameters.
@@ -115,9 +129,13 @@ class LineContinuityOptimizer : public ValueManager {
   }
 
   /// @brief Construct from initializer list of named parameters.
+  ///
+  /// @param il Initializer list of NameValuePair entries.
   explicit LineContinuityOptimizer(InitializerList il) : LineContinuityOptimizer() { value(il); }
 
   /// @brief Construct from vector of named parameters.
+  ///
+  /// @param nv Vector of NameValuePair entries.
   explicit LineContinuityOptimizer(const NameValueVector& nv) : LineContinuityOptimizer() { value(nv); }
 
   virtual ~LineContinuityOptimizer() = default;
@@ -239,6 +257,134 @@ class LineContinuityOptimizer : public ValueManager {
   }
 
   // =====================================================================
+  // Candidate search
+  // =====================================================================
+
+  /// @brief The lines of one pass by the square cells their end points lie in.
+  ///
+  /// A line whose cells cannot be numbered (an end that is not finite or very
+  /// far off, or a max_dist that is not finite) is near every line.
+  class EndpointGrid {
+   public:
+    /// @brief Put both ends of every line in its cell.
+    EndpointGrid(const LineSegmentVector& lines, double max_dist)
+        // Wider than max_dist by more than the rounding of a distance computed in FT.
+        : radius_(std::max(max_dist, 0.0) * 1.001 + 0.001),
+          cell_(std::max(radius_, 1.0)),
+          size_(lines.size()),
+          entries_(),
+          everywhere_() {
+      entries_.reserve(2 * lines.size());
+      for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto points = ends(lines[i]);
+        if (!numberable(points)) {
+          everywhere_.push_back(i);
+          continue;
+        }
+        for (const auto& p : points) entries_.push_back({number(p[0]), number(p[1]), i});
+      }
+      std::sort(entries_.begin(), entries_.end(), before);
+    }
+
+    /// @brief Collect, in order, the lines after `after` that are unused and can be near `line`.
+    /// @return False if that is not shorter than going through all lines; `found` then is not usable.
+    bool near(const LineSegmentType& line,
+              std::size_t after,
+              const std::vector<bool>& used,
+              std::vector<std::size_t>& found) const {
+      found.clear();
+      const auto points = ends(line);
+      if (!numberable(points)) return false;
+
+      // Two ends, each reaching over three columns of cells, or four where rounding puts both sides of the reach
+      // into one more.
+      using Iterator = typename std::vector<Entry>::const_iterator;
+      std::array<std::pair<Iterator, Iterator>, 8> ranges;
+      std::size_t n_ranges = 0;
+      std::size_t total = everywhere_.size();
+      for (const auto& p : points) {
+        const std::int64_t low = number(p[1] - radius_), high = number(p[1] + radius_);
+        for (std::int64_t x = number(p[0] - radius_); x <= number(p[0] + radius_); ++x) {
+          // Never leave a column out; going through all lines is right whatever the columns are.
+          if (n_ranges == ranges.size()) return false;
+          const auto first = std::lower_bound(entries_.begin(), entries_.end(), Entry{x, low, 0}, before);
+          const auto last = std::upper_bound(first, entries_.end(), Entry{x, high, size_}, before);
+          ranges[n_ranges++] = {first, last};
+          total += static_cast<std::size_t>(last - first);
+        }
+      }
+      if (total >= size_ - after) return false;
+
+      const auto take = [&](std::size_t j) {
+        if (j > after && !used[j]) found.push_back(j);
+      };
+      for (std::size_t r = 0; r < n_ranges; ++r) {
+        for (auto it = ranges[r].first; it != ranges[r].second; ++it) take(it->line);
+      }
+      for (const std::size_t j : everywhere_) take(j);
+      std::sort(found.begin(), found.end());
+      found.erase(std::unique(found.begin(), found.end()), found.end());
+      return true;
+    }
+
+   private:
+    struct Entry {
+      std::int64_t x;    ///< Cell column.
+      std::int64_t y;    ///< Cell row.
+      std::size_t line;  ///< Index of the line with an end in the cell.
+    };
+    using Ends = std::array<std::array<double, 2>, 2>;
+
+    static bool before(const Entry& a, const Entry& b) {
+      return std::tie(a.x, a.y, a.line) < std::tie(b.x, b.y, b.line);
+    }
+
+    static Ends ends(const LineSegmentType& line) {
+      const auto s = line.startPoint();
+      const auto e = line.endPoint();
+      return {{{static_cast<double>(getX(s)), static_cast<double>(getY(s))},
+               {static_cast<double>(getX(e)), static_cast<double>(getY(e))}}};
+    }
+
+    std::int64_t number(double coordinate) const { return static_cast<std::int64_t>(std::floor(coordinate / cell_)); }
+
+    bool numberable(const Ends& points) const {
+      // False for values that are not finite, too.
+      const auto fits = [this](double v) { return std::abs(v / cell_) < 1e15; };
+      return std::all_of(points.begin(), points.end(), [&](const auto& p) {
+        return fits(p[0] - radius_) && fits(p[0] + radius_) && fits(p[1] - radius_) && fits(p[1] + radius_);
+      });
+    }
+
+    double radius_;
+    double cell_;
+    std::size_t size_;
+    std::vector<Entry> entries_;           ///< Sorted by cell, then line.
+    std::vector<std::size_t> everywhere_;  ///< Lines without a cell.
+  };
+
+  /// @brief The first unused line after `after` that line i can be merged with, or the number of lines.
+  std::size_t next_partner(const LineSegmentVector& working,
+                           const std::vector<bool>& used,
+                           const EndpointGrid& grid,
+                           std::size_t i,
+                           std::size_t after,
+                           std::vector<std::size_t>& found,
+                           const cv::Mat& magnitude) const {
+    const bool use_gradient = !magnitude.empty();
+    if (grid.near(working[i], after, used, found)) {
+      for (const std::size_t j : found) {
+        if (can_merge(working[i], working[j], magnitude, use_gradient)) return j;
+      }
+    } else {
+      for (std::size_t j = after + 1; j < working.size(); ++j) {
+        if (!used[j] && can_merge(working[i], working[j], magnitude, use_gradient)) return j;
+      }
+    }
+    return working.size();
+  }
+
+  // =====================================================================
   // Core loop — shared between both variants
   // =====================================================================
 
@@ -250,22 +396,23 @@ class LineContinuityOptimizer : public ValueManager {
     output.clear();
     if (input.empty()) return;
 
-    const bool use_gradient = !magnitude.empty();
     std::vector<bool> used(input.size(), false);
     LineSegmentVector working(input);
+    std::vector<std::size_t> found;
 
     bool merged_any = true;
     while (merged_any) {
       merged_any = false;
+      // Built once a pass: line i changes when it merges, but only lines after it are searched for.
+      const EndpointGrid grid(working, static_cast<double>(max_dist_));
       for (std::size_t i = 0; i < working.size(); ++i) {
         if (used[i]) continue;
-        for (std::size_t j = i + 1; j < working.size(); ++j) {
-          if (used[j]) continue;
-          if (can_merge(working[i], working[j], magnitude, use_gradient)) {
-            working[i] = do_merge(working[i], working[j]);
-            used[j] = true;
-            merged_any = true;
-          }
+        // A merged line has other ends, so its next partner is searched for anew, further down the list.
+        for (std::size_t j = next_partner(working, used, grid, i, i, found, magnitude); j < working.size();
+             j = next_partner(working, used, grid, i, j, found, magnitude)) {
+          working[i] = do_merge(working[i], working[j]);
+          used[j] = true;
+          merged_any = true;
         }
       }
       // Compact and restart if anything was merged
@@ -494,16 +641,28 @@ class LineContinuityOptimizer : public ValueManager {
   // Merge execution
   // =====================================================================
 
-  /// @brief Merge two segments into one.
+  /// @brief The segment from one point to another, turned so that its normal points to the side of `side`'s.
+  static LineSegmentType on_side_of(const LineSegmentType& side,
+                                    const typename LineSegmentType::point_type& from,
+                                    const typename LineSegmentType::point_type& to) {
+    const LineSegmentType line(from, to);
+    const FT dot = line.normalX() * side.normalX() + line.normalY() * side.normalY();
+    return dot < 0 ? LineSegmentType(to, from) : line;
+  }
+
+  /// @brief Merge two segments into one, on the side of the first one's normal.
   LineSegmentType do_merge(const LineSegmentType& a, const LineSegmentType& b) const {
     using point_type = typename LineSegmentType::point_type;
 
     if (merge_type_ == ContinuityMergeType::AVG) {
+      // Average the endpoints. A segment has no direction here, so b is turned to run the same way as a.
       auto as = a.startPoint(), ae = a.endPoint();
       auto bs = b.startPoint(), be = b.endPoint();
+      const FT along = (getX(ae) - getX(as)) * (getX(be) - getX(bs)) + (getY(ae) - getY(as)) * (getY(be) - getY(bs));
+      if (along < 0) std::swap(bs, be);
       point_type s((getX(as) + getX(bs)) / 2, (getY(as) + getY(bs)) / 2);
       point_type e((getX(ae) + getX(be)) / 2, (getY(ae) + getY(be)) / 2);
-      return LineSegmentType(s, e);
+      return on_side_of(a, s, e);
     }
 
     // STANDARD: use the two furthest endpoints
@@ -524,7 +683,7 @@ class LineContinuityOptimizer : public ValueManager {
         }
       }
     }
-    return LineSegmentType(pts[pi], pts[pj]);
+    return on_side_of(a, pts[pi], pts[pj]);
   }
 };
 

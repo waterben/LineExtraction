@@ -31,8 +31,8 @@ using namespace std;
 template <class FT>
 class Pose {
  protected:
-  Vec3<FT> trans_;  ///< Translation vector (position).
-  Vec3<FT> rot_;    ///< Rodrigues rotation vector (orientation).
+  Vec3<FT> trans_;  ///< @brief Translation vector (position).
+  Vec3<FT> rot_;    ///< @brief Rodrigues rotation vector (orientation).
 
   /// @brief Update internal cached members.
   ///
@@ -40,6 +40,7 @@ class Pose {
   virtual void updateInternals() {}
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from individual components.

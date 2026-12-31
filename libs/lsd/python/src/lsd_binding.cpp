@@ -12,6 +12,9 @@
 #include "lsd_binding.hpp"
 
 #include <cvnp/cvnp.h>
+#include <edge/edge_drawing.hpp>
+#include <edge/edge_simple.hpp>
+#include <edge/segment_map.hpp>
 #include <geometry/line.hpp>
 #include <geometry/point.hpp>
 #include <lsd/ld_base.hpp>
@@ -23,6 +26,7 @@
 #include <lsd/lsd_ep.hpp>
 #include <lsd/lsd_fbw.hpp>
 #include <lsd/lsd_hcv.hpp>
+#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -77,57 +81,35 @@ void bind_lsd_core_types(py::module_& m) {
 // LdBase<FT> binding (abstract line detector)
 // ============================================================================
 
-/// @brief Type alias to avoid commas in PYBIND11_OVERRIDE macros.
-template <class FT>
-using LdBaseV2 = LdBase<FT, Vec2>;
-
-/// @brief Type alias to avoid commas in PYBIND11_OVERRIDE macros.
-template <class FT>
-using LsdBaseV2 = LsdBase<FT, Vec2>;
-
-/// @brief Trampoline enabling Python subclassing of LdBase<FT>.
-template <class FT>
-class PyLdBase : public LdBaseV2<FT> {
- public:
-  using LdBaseV2<FT>::LdBaseV2;
-  void detect(const cv::Mat& image) override { PYBIND11_OVERRIDE_PURE(void, LdBaseV2<FT>, detect, image); }
-};
-
 template <class FT>
 void bind_ld_base(py::module_& m, const std::string& suffix) {
   using Base = LdBase<FT, Vec2>;
   const std::string cls = "LdBase" + suffix;
 
-  py::class_<Base, ValueManager, PyLdBase<FT>>(m, cls.c_str(),
-                                               ("Abstract base for line detectors" + suffix +
-                                                ".\n\n"
-                                                "Defines the interface for all line detection algorithms.\n"
-                                                "Call detect(image) then access results via lines(),\n"
-                                                "image_data_descriptor(), and image_data().")
-                                                   .c_str())
+  py::class_<Base, ValueManager>(m, cls.c_str(),
+                                 ("Abstract base for line detectors" + suffix +
+                                  ".\n\n"
+                                  "Defines the interface for all line detection algorithms.\n"
+                                  "Call detect(image) then access results via lines(),\n"
+                                  "image_data_descriptor(), and image_data().")
+                                     .c_str())
       .def("detect", static_cast<void (Base::*)(const cv::Mat&)>(&Base::detect), py::arg("image"),
-           "Detect lines in a grayscale input image.")
+           "Detect lines in a grayscale input image.", py::call_guard<py::gil_scoped_release>())
       .def("lines", &Base::lines, py::return_value_policy::reference_internal, "Get detected lines.")
       .def("image_data_descriptor", &Base::imageDataDescriptor, py::return_value_policy::reference_internal,
            "Get descriptors for auxiliary image data layers.")
       .def("image_data", static_cast<const typename Base::ImageData& (Base::*)() const>(&Base::imageData),
-           py::return_value_policy::reference_internal, "Get all auxiliary image data from the last detection.")
+           py::return_value_policy::reference_internal, "Get all auxiliary image data from the last detection.",
+           py::call_guard<py::gil_scoped_release>())
       .def(
           "image_data_by_name", [](const Base& self, const std::string& name) { return self.imageData(name); },
-          py::arg("name"), "Get a single auxiliary image data layer by name.");
+          py::arg("name"), "Get a single auxiliary image data layer by name.",
+          py::call_guard<py::gil_scoped_release>());
 }
 
 // ============================================================================
 // LsdBase<FT> binding (abstract line segment detector)
 // ============================================================================
-
-/// @brief Trampoline enabling Python subclassing of LsdBase<FT>.
-template <class FT>
-class PyLsdBase : public LsdBaseV2<FT> {
- public:
-  using LsdBaseV2<FT>::LsdBaseV2;
-  void detect(const cv::Mat& image) override { PYBIND11_OVERRIDE_PURE(void, LsdBaseV2<FT>, detect, image); }
-};
 
 template <class FT>
 void bind_lsd_base(py::module_& m, const std::string& suffix) {
@@ -135,13 +117,13 @@ void bind_lsd_base(py::module_& m, const std::string& suffix) {
   using LdB = LdBase<FT, Vec2>;
   const std::string cls = "LsdBase" + suffix;
 
-  py::class_<Base, LdB, PyLsdBase<FT>>(m, cls.c_str(),
-                                       ("Abstract base for line segment detectors" + suffix +
-                                        ".\n\n"
-                                        "Extends LdBase with line segment and endpoint access.\n"
-                                        "Call detect(image) then access results via line_segments(),\n"
-                                        "end_points(), or lines().")
-                                           .c_str())
+  py::class_<Base, LdB>(m, cls.c_str(),
+                        ("Abstract base for line segment detectors" + suffix +
+                         ".\n\n"
+                         "Extends LdBase with line segment and endpoint access.\n"
+                         "Call detect(image) then access results via line_segments(),\n"
+                         "end_points(), or lines().")
+                            .c_str())
       .def("line_segments", &Base::lineSegments, py::return_value_policy::reference_internal,
            "Get detected line segments with full geometric information.")
       .def(
@@ -155,6 +137,27 @@ void bind_lsd_base(py::module_& m, const std::string& suffix) {
             return out;
           },
           "Get line endpoints as (x1, y1, x2, y2) tuples.")
+      .def(
+          "line_segments_array",
+          [](const Base& det) {
+            const auto& segments = det.lineSegments();
+            py::array_t<FT> out({static_cast<py::ssize_t>(segments.size()), py::ssize_t{6}});
+            auto rows = out.template mutable_unchecked<2>();
+            py::ssize_t row = 0;
+            for (const auto& segment : segments) {
+              const auto start = segment.startPoint();
+              const auto end = segment.endPoint();
+              rows(row, 0) = getX(start);
+              rows(row, 1) = getY(start);
+              rows(row, 2) = getX(end);
+              rows(row, 3) = getY(end);
+              rows(row, 4) = segment.normalX();
+              rows(row, 5) = segment.normalY();
+              ++row;
+            }
+            return out;
+          },
+          "Get the line segments as a new (n, 6) array with x1, y1, x2, y2, normal_x, normal_y per line.")
       .def("lines", &Base::lines, py::return_value_policy::reference_internal,
            "Get detected lines (converted from segments).");
 }
@@ -186,12 +189,12 @@ void bind_lsd_cc(py::module_& m, const std::string& suffix) {
            py::arg("th_high") = static_cast<FT>(0.012), py::arg("min_pix") = 10, py::arg("max_gap") = 0,
            py::arg("err_dist") = static_cast<FT>(2), py::arg("flags") = 0, "Construct CC detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
-           py::return_value_policy::reference_internal);
+           py::return_value_policy::reference_internal, py::call_guard<py::gil_scoped_release>());
 }
 
 // ============================================================================
@@ -214,20 +217,26 @@ void bind_lsd_cp(py::module_& m, const std::string& suffix) {
                          "    'edge_min_pixels': Min supporting pixels\n"
                          "    'edge_max_gap': Maximum gap\n"
                          "    'split_error_distance': Max split error\n"
-                         "    'edge_pat_tol': Pattern tolerance\n"
-                         "    'line_flags': Detection flags (CP_* constants)")
+                         "    'edge_pattern_tolerance': Pixels a primitive may change before a new pattern starts\n"
+                         "    'line_flags': Detection flags (1: complex near search, 2: corner rule,\n"
+                         "        4: merge instead of split)")
                             .c_str())
       .def(py::init<FT, FT, int, int, FT, int, int>(), py::arg("th_low") = static_cast<FT>(0.004),
            py::arg("th_high") = static_cast<FT>(0.012), py::arg("min_pix") = 10, py::arg("max_gap") = 0,
            py::arg("err_dist") = static_cast<FT>(2), py::arg("pat_tol") = 2, py::arg("flags") = 0,
            "Construct CP detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
-           py::return_value_policy::reference_internal);
+           py::return_value_policy::reference_internal, py::call_guard<py::gil_scoped_release>())
+      .def(
+          "pattern_map",
+          [](const Det& det) { return segmentMap(det.patterns(), det.indexes(), det.grad().gx().size()); },
+          py::call_guard<py::gil_scoped_release>(),
+          "Get a new int32 image holding at each pixel the index of its pattern, and -1 outside every pattern.");
 }
 
 // ============================================================================
@@ -249,19 +258,19 @@ void bind_lsd_burns(py::module_& m, const std::string& suffix) {
                          "    'nms_th_low': Lower gradient threshold\n"
                          "    'nms_th_high': Upper gradient threshold\n"
                          "    'edge_min_pixels': Min supporting pixels\n"
-                         "    'burns_partitions': Number of direction partitions\n"
+                         "    'edge_partitions': Number of gradient direction partitions\n"
                          "    'line_flags': Detection flags (BURNS_NMS)")
                             .c_str())
       .def(py::init<FT, FT, int, int, int>(), py::arg("th_low") = static_cast<FT>(0.004),
            py::arg("th_high") = static_cast<FT>(0.012), py::arg("min_pix") = 5, py::arg("part_num") = 12,
            py::arg("flags") = 0, "Construct Burns detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
-           py::return_value_policy::reference_internal);
+           py::return_value_policy::reference_internal, py::call_guard<py::gil_scoped_release>());
 }
 
 // ============================================================================
@@ -284,18 +293,18 @@ void bind_lsd_fbw(py::module_& m, const std::string& suffix) {
                          "    'nms_th_high': Upper gradient threshold\n"
                          "    'edge_min_pixels': Min supporting pixels\n"
                          "    'angle_th': Gradient angle tolerance (degrees)\n"
-                         "    'line_flags': Detection flags (FBW_NMS, FBW_PATAN)")
+                         "    'line_flags': Detection flags (FBW_NMS, FBW_PATAN for the faster atan2)")
                             .c_str())
       .def(py::init<FT, FT, int, FT, int>(), py::arg("th_low") = static_cast<FT>(0.004),
            py::arg("th_high") = static_cast<FT>(0.012), py::arg("min_pix") = 0,
            py::arg("ang_th") = static_cast<FT>(22.5), py::arg("flags") = 0, "Construct FBW detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
-           py::return_value_policy::reference_internal);
+           py::return_value_policy::reference_internal, py::call_guard<py::gil_scoped_release>());
 }
 
 // ============================================================================
@@ -318,8 +327,8 @@ void bind_lsd_el(py::module_& m, const std::string& suffix) {
                          "    'nms_th_high': Upper gradient threshold\n"
                          "    'edge_min_pixels': Min edge segment pixels\n"
                          "    'split_error_distance': Split distance\n"
-                         "    'split_min_len': Min segment length after split\n"
-                         "    'nfa_log_eps': NFA epsilon (logarithmic)\n"
+                         "    'split_min_length': Min pixels of a segment after a split\n"
+                         "    'nfa_log_e': NFA acceptance threshold, -log10(epsilon)\n"
                          "    'line_flags': Flags (EL_USE_NFA, EL_USE_PRECISE_SPE)")
                             .c_str())
       .def(py::init<FT, FT, int, FT, int, FT, int>(), py::arg("th_low") = static_cast<FT>(0.004),
@@ -327,12 +336,17 @@ void bind_lsd_el(py::module_& m, const std::string& suffix) {
            py::arg("min_len") = 5, py::arg("log_eps") = static_cast<FT>(0), py::arg("flags") = 0,
            "Construct EL detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
-           py::return_value_policy::reference_internal);
+           py::return_value_policy::reference_internal, py::call_guard<py::gil_scoped_release>())
+      .def(
+          "segment_map",
+          [](const Det& det) { return segmentMap(det.segments(), det.indexes(), det.edgeSource().gx().size()); },
+          py::call_guard<py::gil_scoped_release>(),
+          "Get a new int32 image holding at each pixel the index of its edge segment, and -1 outside every segment.");
 }
 
 // ============================================================================
@@ -355,7 +369,7 @@ void bind_lsd_ep(py::module_& m, const std::string& suffix) {
                          "    'nms_th_high': Upper gradient threshold\n"
                          "    'edge_min_pixels': Min edge segment pixels\n"
                          "    'split_error_distance': Split distance\n"
-                         "    'split_min_len': Min segment length after split\n"
+                         "    'split_min_length': Min pixels of a segment after a split\n"
                          "    'edge_pat_tol': Pattern tolerance\n"
                          "    'edge_max_gap': Maximum gap\n"
                          "    'edge_mag_mul': Magnitude multiplier\n"
@@ -367,12 +381,22 @@ void bind_lsd_ep(py::module_& m, const std::string& suffix) {
            py::arg("min_len") = 5, py::arg("pat_tol") = 2, py::arg("max_gap") = 3, py::arg("mag_mul") = 3.0f,
            py::arg("mag_th") = 5.0f, py::arg("flags") = 0, "Construct EP detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
-           py::return_value_policy::reference_internal);
+           py::return_value_policy::reference_internal, py::call_guard<py::gil_scoped_release>())
+      .def(
+          "segment_map",
+          [](const Det& det) { return segmentMap(det.segments(), det.indexes(), det.edgeSource().gx().size()); },
+          py::call_guard<py::gil_scoped_release>(),
+          "Get a new int32 image holding at each pixel the index of its edge segment, and -1 outside every segment.")
+      .def(
+          "pattern_map",
+          [](const Det& det) { return segmentMap(det.patterns(), det.indexes(), det.edgeSource().gx().size()); },
+          py::call_guard<py::gil_scoped_release>(),
+          "Get a new int32 image holding at each pixel the index of its pattern, and -1 outside every pattern.");
 }
 
 // ============================================================================
@@ -404,12 +428,67 @@ void bind_lsd_houghp(py::module_& m, const std::string& suffix) {
            py::arg("vote_threshold") = 150, py::arg("min_length") = 10.0, py::arg("max_gap") = 3.0,
            "Construct Probabilistic Hough detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
-           py::return_value_policy::reference_internal);
+           py::return_value_policy::reference_internal, py::call_guard<py::gil_scoped_release>());
+}
+
+// ============================================================================
+// LsdED, LsdES and LsdHough, as the line analyzer has them
+// ============================================================================
+
+namespace {
+
+/// @brief LsdEL with another way to link its edge pixels.
+template <template <class, int> class LINKING>
+using LsdELLinking =
+    LsdEL<double,
+          Vec2,
+          Vec2i,
+          EdgeSourceGRAD<DerivativeGradient<uchar, short, int, double, SobelDerivative, QuadraticMagnitude>,
+                         NonMaximaSuppression<short, int, double>>,
+          LINKING<int, NonMaximaSuppression<short, int, double>::NUM_DIR>>;
+
+/// @brief Bind an edge linking detector with another linking than LsdEL's.
+/// @tparam DET Detector type
+/// @param m The pybind11 module
+/// @param name Python class name
+/// @param linking How it links edge pixels, as a sentence
+template <class DET>
+void bind_edge_linking(py::module_& m, const char* name, const std::string& linking) {
+  auto cls = bind_checked_detector<DET>(m, name,
+                                        linking +
+                                            "\n\n"
+                                            "LsdEL with this way to link the edge pixels, double precision.\n\n"
+                                            "Parameters (via set_value):\n"
+                                            "    'nms_th_low': Lower gradient threshold\n"
+                                            "    'nms_th_high': Upper gradient threshold\n"
+                                            "    'edge_min_pixels': Min edge segment pixels\n"
+                                            "    'split_error_distance': Split distance\n"
+                                            "    'split_min_length': Min pixels of a segment after a split\n"
+                                            "    'nfa_log_e': NFA acceptance threshold, -log10(epsilon)\n"
+                                            "    'line_flags': Flags (EL_USE_NFA, EL_USE_PRECISE_SPE)");
+  def_segment_map(cls);
+}
+
+}  // namespace
+
+void bind_lsd_further(py::module_& m) {
+  bind_edge_linking<LsdELLinking<EsdDrawing>>(m, "LsdED_f64", "Line segments of edges drawn from anchor pixels.");
+  bind_edge_linking<LsdELLinking<EsdSimple>>(m, "LsdES_f64", "Line segments of edges linked by a simple search.");
+  bind_checked_detector<LsdHough<double>>(m, "LsdHough_f64",
+                                          "Line segments along the lines of a Hough transform, double precision.\n\n"
+                                          "Parameters (via set_value):\n"
+                                          "    'nms_th_low': Lower gradient threshold\n"
+                                          "    'nms_th_high': Upper gradient threshold\n"
+                                          "    'hough_rho': Distance resolution (pixels)\n"
+                                          "    'hough_theta': Angle resolution (radians)\n"
+                                          "    'hough_vote_th': Min accumulator votes\n"
+                                          "    'edge_min_pix': Min pixels of a segment\n"
+                                          "    'edge_max_gap': Max gap a segment bridges");
 }
 
 // ============================================================================
@@ -456,8 +535,6 @@ template void bind_lsd_el<double>(py::module_&, const std::string&);
 template void bind_lsd_ep<double>(py::module_&, const std::string&);
 template void bind_lsd_houghp<double>(py::module_&, const std::string&);
 template void bind_lsd_preset<double>(py::module_&, const std::string&);
-
-#undef COMMA
 
 }  // namespace python
 }  // namespace lsfm

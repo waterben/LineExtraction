@@ -56,24 +56,23 @@ class EntryConvCPUMT : public CVPerformanceTaskBase {
 /// @brief OpenCL Gaussian convolution with memory transfer performance task
 template <int KS>
 class EntryConvCL : public CVPerformanceTaskBase {
+  cv::UMat tmp_{};
+  cv::Mat host_{};  // kept between runs, so its allocation is not timed
+
  public:
-  EntryConvCL() : CVPerformanceTaskBase("Conv CL " + std::to_string(KS)) {}
+  EntryConvCL() : CVPerformanceTaskBase("Conv CL " + std::to_string(KS)), tmp_(), host_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
     cv::UMat in = src.getUMat(cv::ACCESS_READ);
-    cv::UMat tmp;
-    cv::GaussianBlur(in, tmp, cv::Size(KS, KS), 0);
-    cv::Mat tmp2;
-    tmp.copyTo(tmp2);
+    cv::GaussianBlur(in, tmp_, cv::Size(KS, KS), 0);
+    tmp_.copyTo(host_);
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& src) override {
     cv::UMat in = src.getUMat(cv::ACCESS_READ);
-    cv::UMat tmp;
-    cv::GaussianBlur(in, tmp, cv::Size(KS, KS), 0);
-    cv::Mat tmp2;
-    tmp.copyTo(tmp2);
+    cv::GaussianBlur(in, tmp_, cv::Size(KS, KS), 0);
+    tmp_.copyTo(host_);
   }
 };
 
@@ -111,6 +110,7 @@ class EntryConvCuda : public CVPerformanceTaskBase {
   cv::Ptr<cv::cuda::Filter> gauss_;
   cv::cuda::GpuMat in_;
   cv::cuda::GpuMat tmp_;
+  cv::Mat host_;  // kept between runs, so its allocation is not timed
 
  public:
   EntryConvCuda() : CVPerformanceTaskBase("Conv Cuda " + std::to_string(KS)) {}
@@ -120,15 +120,13 @@ class EntryConvCuda : public CVPerformanceTaskBase {
     gauss_ = cv::cuda::createGaussianFilter(src.type(), src.type(), cv::Size(KS, KS), 0);
     in_.upload(src);
     gauss_->apply(in_, tmp_);
-    cv::Mat tmp2;
-    tmp_.download(tmp2);
+    tmp_.download(host_);
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& src) override {
     in_.upload(src);
     gauss_->apply(in_, tmp_);
-    cv::Mat tmp2;
-    tmp_.download(tmp2);
+    tmp_.download(host_);
   }
 };
 

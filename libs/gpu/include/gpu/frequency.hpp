@@ -48,7 +48,7 @@ enum class PhaseCongruencyKind : std::uint8_t {
 /// Every parameter that is read must be finite; the filter parameters of the other kind are not read.
 struct PhaseCongruencySpec {
   PhaseCongruencyKind kind = PhaseCongruencyKind::kLgf;  ///< @brief The filter bank
-  int scales = 4;                                        ///< @brief The number of scales, at least 1
+  int scales = 4;                                        ///< @brief The number of scales, 1 to 16
   float min_wavelength = 3;        ///< @brief `kLgf`: the wavelength of the first scale in pixels, positive
   float wavelength_factor = 2.1F;  ///< @brief `kLgf`: the factor between the wavelengths of scales, positive and not 1
   float sigma_on_f = 0.55F;        ///< @brief `kLgf`: the bandwidth, deviation over center frequency, positive, not 1

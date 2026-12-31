@@ -12,6 +12,7 @@
 #include <imgproc/polar.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/range.hpp>
+#include <utility/vector_math.hpp>
 
 #include <string>
 
@@ -26,15 +27,18 @@ namespace lsfm {
 /// @tparam DT Direction output type (float or double)
 template <class GT = short, class DT = float>
 struct Direction {
-  typedef GT grad_type;              ///< Gradient input type
-  typedef DT dir_type;               ///< Direction output type
-  typedef Range<DT> DirectionRange;  ///< Direction range type
+  /// @brief Gradient input type.
+  typedef GT grad_type;
+  /// @brief Direction output type.
+  typedef DT dir_type;
+  /// @brief Direction range type.
+  typedef Range<DT> DirectionRange;
 
   /// @brief Compute direction from gradient components.
   /// @param gx X-direction gradient
   /// @param gy Y-direction gradient
   /// @return Direction angle in radians [-PI, PI]
-  inline static DT process(GT gx, GT gy) { return std::atan2(static_cast<DT>(gy), static_cast<DT>(gx)); }
+  inline static DT process(GT gx, GT gy) { return vmath::atan2(static_cast<DT>(gy), static_cast<DT>(gx)); }
 
   /// @brief Compute direction for arrays.
   /// @param gx Pointer to X-gradient array

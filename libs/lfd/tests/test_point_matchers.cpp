@@ -187,3 +187,25 @@ TYPED_TEST(PointMatcherTest, StereoFilterFollowsANewHeight) {
     EXPECT_EQ(matches[i].matchIdx, expected[i].matchIdx);
   }
 }
+
+TEST(StereoPointFilterTest, SearchesAsFarDownAsUp) {
+  typedef std::vector<cv::KeyPoint> PointVector;
+  const auto count = [](float left, float right) {
+    StereoPointFilter<double, PointVector> filter(120);
+    std::vector<DescriptorMatch<double>> matches;
+    std::vector<size_t> left_matches, right_matches;
+    filter.create(PointVector(1, cv::KeyPoint(50.0f, left, 1.0f)), PointVector(1, cv::KeyPoint(40.0f, right, 1.0f)),
+                  matches, left_matches, right_matches);
+    return matches.size();
+  };
+  // bins of 10 rows: the bin of the point and one on each side
+  EXPECT_EQ(count(55.0f, 45.0f), 1u);
+  EXPECT_EQ(count(55.0f, 55.0f), 1u);
+  EXPECT_EQ(count(55.0f, 65.0f), 1u);
+  EXPECT_EQ(count(55.0f, 35.0f), 0u);
+  EXPECT_EQ(count(55.0f, 75.0f), 0u);
+  // a point on the border or outside the image counts for the bin next to it
+  EXPECT_EQ(count(115.0f, 120.0f), 1u);
+  EXPECT_EQ(count(125.0f, 115.0f), 1u);
+  EXPECT_EQ(count(5.0f, -3.0f), 1u);
+}

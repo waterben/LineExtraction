@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A web app of the analyzer's parts</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; background: light-dark(#fff, #1b1f27); }
+  body {
+    margin: 0;
+    font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: light-dark(#1a1f29, #e6e9ef);
+    background: light-dark(#eef0f3, #12151c);
+  }
+  lsfm-session {
+    display: grid;
+    grid-template-columns: 320px minmax(400px, 1fr) 420px;
+    gap: 10px;
+    height: 100vh;
+    padding: 10px;
+    box-sizing: border-box;
+  }
+  .column { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
+  .column > * {
+    flex: none;
+    overflow: hidden;
+    background: light-dark(#fff, #1b1f27);
+    border: 1px solid light-dark(#e2e5ea, #323947);
+    border-radius: 8px;
+  }
+  lsfm-detector { height: 560px; }
+  .column > lsfm-lines { flex: 1; height: auto; min-height: 420px; }
+  lsfm-table { height: 260px; }
+  .column > h2 {
+    margin: 2px 0 -4px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: light-dark(#5b6472, #a0aabb);
+    background: none;
+    border: 0;
+  }
+</style>
+<lsfm-session id="session">
+  <div class="column">
+    <h2>Detector</h2>
+    <lsfm-detector></lsfm-detector>
+    <h2>Optimize the selected line</h2>
+    <lsfm-tools tools="Optimize position" style="height: 220px"></lsfm-tools>
+  </div>
+  <div class="column">
+    <lsfm-lines></lsfm-lines>
+    <lsfm-table></lsfm-table>
+  </div>
+  <div class="column">
+    <h2>Quality surface</h2>
+    <lsfm-surface></lsfm-surface>
+    <h2>Profile</h2>
+    <lsfm-profile full></lsfm-profile>
+    <h2>Ground truth</h2>
+    <lsfm-evaluation></lsfm-evaluation>
+  </div>
+</lsfm-session>
+<script type="module" src="{script}"></script>
+<script>
+  // the token stays in the address's fragment, which no server is sent
+  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+  document.getElementById("session").setAttribute("url", "{socket}?token=" + encodeURIComponent(token));
+</script>

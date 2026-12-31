@@ -17,6 +17,7 @@
 #pragma once
 
 #include <imgproc/phase_congruency.hpp>
+#include <utility/check.hpp>
 #include <utility/limit.hpp>
 #include <utility/matlab_helpers.hpp>
 
@@ -87,50 +88,59 @@ class PCLgf : public PhaseCongruency<IT, FT, FT, FT, FT> {
   }
 
  private:
-  int rows_;      ///< Image rows.
-  int cols_;      ///< Image columns.
-  int rows_ext_;  ///< Extended rows for FFT.
-  int cols_ext_;  ///< Extended columns for FFT.
-  int nscale_;    ///< Number of filter scales.
+  int rows_;      ///< @brief Image rows.
+  int cols_;      ///< @brief Image columns.
+  int rows_ext_;  ///< @brief Extended rows for FFT.
+  int cols_ext_;  ///< @brief Extended columns for FFT.
+  int nscale_;    ///< @brief Number of filter scales.
 
-  FT minW_;             ///< Minimum wavelength.
-  FT mult_;             ///< Wavelength multiplier.
-  FT sigmaOnf_;         ///< Bandwidth parameter.
-  FT k_;                ///< Noise threshold multiplier.
-  FT cutOff_;           ///< Weighting function cutoff.
-  FT g_;                ///< Weighting function gain.
-  FT deviationGain_;    ///< Frequency spread penalty.
-  FT T_;                ///< Estimated noise threshold.
-  FT eps_;              ///< Small value to avoid division by zero.
-  double noiseMethod_;  ///< Noise estimation method.
+  /// @brief Refuse a number of scales outside 1 to 16.
+  ///
+  /// Every scale costs a filter of the image's size, so a large number neither
+  /// returns nor fits into memory.
+  /// @param nscale Number of scales.
+  /// @return The value.
+  /// @throws cv::Exception If the value is outside.
+  static int checkScales(int nscale) { return checkBetween("grad_numScales", nscale, 1, 16); }
 
-  cv::Mat_<FT> weight;  ///< Frequency spread weighting.
-  cv::Mat_<FT> sumAn;   ///< Sum of amplitudes across scales.
-  cv::Mat_<FT> ox_;     ///< Odd response X component.
-  cv::Mat_<FT> oy_;     ///< Odd response Y component.
-  cv::Mat_<FT> e_;      ///< Even response.
-  cv::Mat_<FT> zeros;   ///< Zero matrix for max operations.
+  FT minW_;             ///< @brief Minimum wavelength.
+  FT mult_;             ///< @brief Wavelength multiplier.
+  FT sigmaOnf_;         ///< @brief Bandwidth parameter.
+  FT k_;                ///< @brief Noise threshold multiplier.
+  FT cutOff_;           ///< @brief Weighting function cutoff.
+  FT g_;                ///< @brief Weighting function gain.
+  FT deviationGain_;    ///< @brief Frequency spread penalty.
+  FT T_;                ///< @brief Estimated noise threshold.
+  FT eps_;              ///< @brief Small value to avoid division by zero.
+  double noiseMethod_;  ///< @brief Noise estimation method.
 
-  mutable cv::Mat_<FT> odd_;     ///< Cached odd magnitude.
-  mutable cv::Mat_<FT> dir_;     ///< Cached direction.
-  mutable cv::Mat_<FT> phase_;   ///< Cached phase.
-  mutable cv::Mat_<FT> energy_;  ///< Cached energy.
-  mutable cv::Mat_<FT> oddSqr_;  ///< Cached odd squared.
-  mutable cv::Mat_<FT> pc_;      ///< Cached phase congruency.
+  cv::Mat_<FT> weight;  ///< @brief Frequency spread weighting.
+  cv::Mat_<FT> sumAn;   ///< @brief Sum of amplitudes across scales.
+  cv::Mat_<FT> ox_;     ///< @brief Odd response X component.
+  cv::Mat_<FT> oy_;     ///< @brief Odd response Y component.
+  cv::Mat_<FT> e_;      ///< @brief Even response.
+  cv::Mat_<FT> zeros;   ///< @brief Zero matrix for max operations.
 
-  mutable bool dir_done_;     ///< Direction computed flag.
-  mutable bool phase_done_;   ///< Phase computed flag.
-  mutable bool odd_done_;     ///< Odd magnitude computed flag.
-  mutable bool energy_done_;  ///< Energy computed flag.
-  mutable bool oddSqr_done_;  ///< Odd squared computed flag.
-  mutable bool pc_done_;      ///< Phase congruency computed flag.
+  mutable cv::Mat_<FT> odd_;     ///< @brief Cached odd magnitude.
+  mutable cv::Mat_<FT> dir_;     ///< @brief Cached direction.
+  mutable cv::Mat_<FT> phase_;   ///< @brief Cached phase.
+  mutable cv::Mat_<FT> energy_;  ///< @brief Cached energy.
+  mutable cv::Mat_<FT> oddSqr_;  ///< @brief Cached odd squared.
+  mutable cv::Mat_<FT> pc_;      ///< @brief Cached phase congruency.
 
-  cv::Mat_<std::complex<FT>> H_;                 ///< Transfer function.
-  std::vector<cv::Mat_<std::complex<FT>>> lgf_;  ///< Log-Gabor filters.
+  mutable bool dir_done_;     ///< @brief Direction computed flag.
+  mutable bool phase_done_;   ///< @brief Phase computed flag.
+  mutable bool odd_done_;     ///< @brief Odd magnitude computed flag.
+  mutable bool energy_done_;  ///< @brief Energy computed flag.
+  mutable bool oddSqr_done_;  ///< @brief Odd squared computed flag.
+  mutable bool pc_done_;      ///< @brief Phase congruency computed flag.
 
-  Range<FT> energyRange_;  ///< Valid energy range.
-  Range<FT> oddRange_;     ///< Valid odd response range.
-  Range<FT> evenRange_;    ///< Valid even response range.
+  cv::Mat_<std::complex<FT>> H_;                 ///< @brief Transfer function.
+  std::vector<cv::Mat_<std::complex<FT>>> lgf_;  ///< @brief Log-Gabor filters.
+
+  Range<FT> energyRange_;  ///< @brief Valid energy range.
+  Range<FT> oddRange_;     ///< @brief Valid odd response range.
+  Range<FT> evenRange_;    ///< @brief Valid even response range.
 
   /// @brief Update filter bank for new image size.
   void updateFilter() {
@@ -185,19 +195,31 @@ class PCLgf : public PhaseCongruency<IT, FT, FT, FT, FT> {
 
 
  public:
-  typedef IT img_type;     ///< Input image type.
-  typedef FT grad_type;    ///< Gradient type.
-  typedef FT mag_type;     ///< Magnitude type.
-  typedef FT energy_type;  ///< Energy type.
-  typedef FT dir_type;     ///< Direction type.
-  typedef FT phase_type;   ///< Phase type.
+  /// @brief Input image type.
+  typedef IT img_type;
+  /// @brief Gradient type.
+  typedef FT grad_type;
+  /// @brief Magnitude type.
+  typedef FT mag_type;
+  /// @brief Energy type.
+  typedef FT energy_type;
+  /// @brief Direction type.
+  typedef FT dir_type;
+  /// @brief Phase type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range.
-  typedef Range<FT> GradientRange;   ///< Gradient value range.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range.
-  typedef Range<FT> EnergyRange;     ///< Energy value range.
-  typedef Range<FT> DirectionRange;  ///< Direction value range.
-  typedef Range<FT> PhaseRange;      ///< Phase value range.
+  /// @brief Intensity value range.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range.
+  typedef Range<FT> GradientRange;
+  /// @brief Magnitude value range.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct Phase Congruency detector with Log-Gabor filters.
   /// @param nscale Number of filter scales (default: 4).
@@ -227,7 +249,7 @@ class PCLgf : public PhaseCongruency<IT, FT, FT, FT, FT> {
         cols_(0),
         rows_ext_(0),
         cols_ext_(0),
-        nscale_(nscale),
+        nscale_(checkScales(nscale)),
         minW_(minWaveLength),
         mult_(mult),
         sigmaOnf_(sigmaOnf),
@@ -342,11 +364,12 @@ class PCLgf : public PhaseCongruency<IT, FT, FT, FT, FT> {
   }
 
   /// @brief Get or set number of filter scales.
-  /// @param ns Optional new value.
+  /// @param ns Optional new value, from 1 to 16.
   /// @return Current number of scales.
+  /// @throws cv::Exception If the new value is outside 1 to 16; the old one then stays.
   Value numScales(const Value& ns = Value::NAV()) {
     if (ns.type()) {
-      nscale_ = ns;
+      nscale_ = checkScales(ns.getInt());
       max_response();
     }
     return nscale_;

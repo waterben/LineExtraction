@@ -18,12 +18,18 @@ namespace lsfm {
 template <class FT>
 struct LIMITS {
   /// @brief Small threshold for comparisons (1e-7 for double).
+  ///
+  /// @return 1e-7 converted to FT.
   static inline FT tau() { return static_cast<FT>(1.0E-7); }
 
   /// @brief Minimum positive value.
+  ///
+  /// @return std::numeric_limits<FT>::min(), the smallest positive normalized value.
   static inline FT min() { return std::numeric_limits<FT>::min(); }
 
   /// @brief Machine epsilon.
+  ///
+  /// @return std::numeric_limits<FT>::epsilon().
   static inline FT eps() { return std::numeric_limits<FT>::epsilon(); }
 };
 
@@ -31,12 +37,18 @@ struct LIMITS {
 template <>
 struct LIMITS<float> {
   /// @brief Small threshold (uses epsilon for float since eps < 1e-5).
+  ///
+  /// @return The machine epsilon of float.
   static inline float tau() { return std::numeric_limits<float>::epsilon(); }
 
   /// @brief Minimum positive value.
+  ///
+  /// @return The smallest positive normalized float.
   static inline float min() { return std::numeric_limits<float>::min(); }
 
   /// @brief Machine epsilon.
+  ///
+  /// @return The machine epsilon of float.
   static inline float eps() { return std::numeric_limits<float>::epsilon(); }
 };
 

@@ -26,11 +26,11 @@ namespace lsfm {
 
 /// @brief Defines a parameter range for search.
 struct ParamRange {
-  std::string name{};              ///< Parameter name (as registered in ValueManager).
-  Value::Type type{Value::FLOAT};  ///< Parameter type.
-  double min_val{0};               ///< Minimum value (inclusive).
-  double max_val{1};               ///< Maximum value (inclusive).
-  double step{0.1};                ///< Step size for grid search.
+  std::string name{};              ///< @brief Parameter name (as registered in ValueManager).
+  Value::Type type{Value::FLOAT};  ///< @brief Parameter type.
+  double min_val{0};               ///< @brief Minimum value (inclusive).
+  double max_val{1};               ///< @brief Maximum value (inclusive).
+  double step{0.1};                ///< @brief Step size for grid search.
 
   ParamRange() = default;
 
@@ -47,6 +47,7 @@ struct ParamRange {
   /// @param lo Minimum value.
   /// @param hi Maximum value.
   /// @param s Step size (default 1).
+  /// @return The range, of type Value::INT.
   static ParamRange make_int(const std::string& n, int lo, int hi, int s = 1) {
     ParamRange r;
     r.name = n;
@@ -59,6 +60,7 @@ struct ParamRange {
 
   /// @brief Construct a boolean parameter range (true/false).
   /// @param n Parameter name.
+  /// @return The range, of type Value::BOOL.
   static ParamRange make_bool(const std::string& n) {
     ParamRange r;
     r.name = n;
@@ -93,8 +95,13 @@ struct ParamRange {
   }
 
   /// @brief Sample a random value within this range.
+  ///
+  /// Integers and real numbers are drawn uniformly between min_val and max_val, without regard to step; a boolean
+  /// is true or false with equal probability.
+  /// @tparam RNG Uniform random bit generator, for example std::mt19937.
   /// @param gen Random number generator.
   /// @return Random Value within the range.
+  /// @{
   template <class RNG>
   Value sample(RNG& gen) const {
     switch (type) {
@@ -112,6 +119,7 @@ struct ParamRange {
       }
     }
   }
+  /// @}
 };
 
 /// @brief Defines the search space as a collection of parameter ranges.
@@ -234,14 +242,18 @@ class RandomSearchStrategy : public SearchStrategy {
   std::string name() const override { return "RandomSearch"; }
 
   /// @brief Get the number of samples.
+  ///
+  /// @return Number of configurations generate() produces for a non-empty space.
   int n_samples() const { return n_samples_; }
 
   /// @brief Set the number of samples.
+  ///
+  /// @param n Number of configurations to generate.
   void set_n_samples(int n) { n_samples_ = n; }
 
  private:
-  int n_samples_;      ///< Number of random configurations.
-  unsigned int seed_;  ///< Random seed.
+  int n_samples_;      ///< @brief Number of random configurations.
+  unsigned int seed_;  ///< @brief Random seed.
 };
 
 }  // namespace lsfm

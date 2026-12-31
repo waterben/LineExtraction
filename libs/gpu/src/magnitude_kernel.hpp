@@ -29,17 +29,21 @@ void square_magnitude(
 
 /// @brief Count magnitudes into bins on the current device and its default stream, as `ThresholdOtsu` does.
 ///
-/// A magnitude `m` falls into bin `m * scale`, rounded down, and is left out where that is not below `bin_count`.
+/// A magnitude `m` falls into bin `(m - lower) * scale`, rounded down; one below the bins counts for the first and
+/// one above them for the last.
 /// @tparam FT The type the product is computed in: `float` or `double`.
 /// @param magnitude The image; no value is negative.
 /// @param rows Its rows.
 /// @param cols Its columns.
+/// @param lower The magnitude at which the first bin begins.
 /// @param scale The bins per unit of magnitude, positive and finite.
 /// @param bin_count The number of bins, at most `kMaxDeviceBins`.
 /// @param bins The counts in device memory; the caller sets them to 0.
+/// @param tops The largest magnitude of each bin in device memory; the caller sets them to 0.
 /// @throws std::runtime_error When a CUDA call fails.
 template <class FT>
-void count_magnitudes(DeviceImage<const int> magnitude, int rows, int cols, FT scale, int bin_count, int* bins);
+void count_magnitudes(
+    DeviceImage<const int> magnitude, int rows, int cols, FT lower, FT scale, int bin_count, int* bins, int* tops);
 
 /// @brief Find the largest magnitude inside a border on the current device and its default stream.
 /// @param magnitude The image.

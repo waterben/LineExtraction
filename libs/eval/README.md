@@ -1,366 +1,117 @@
 # Evaluation and Performance Benchmarking Library
 
-Framework for evaluating line and edge detection algorithms with comprehensive performance metrics, ground truth comparison, and statistical analysis tools.
+The base of the benchmarks and of the programs that make the evaluation figures:
+data providers, timed tasks, timing statistics and a result table.
 
-## Overview
-
-The `eval` library provides infrastructure for:
-
-- **Algorithm evaluation**: Comparing detection results against ground truth
-- **Performance measurement**: Precision, recall, F-measure, timing
-- **Data management**: Loading, storing, and organizing benchmark datasets
-- **Task execution**: Standardized evaluation workflows
-- **Statistical analysis**: Results aggregation and reporting
+Precision and recall against ground truth are not part of this library. They are in
+[`libs/algorithm`](../algorithm/README.md) (`algorithm/accuracy_measure.hpp`,
+`algorithm/ground_truth.hpp`).
 
 All code resides in the `lsfm` namespace.
 
-## Key Components
+## Headers
 
-### Core Evaluation Framework
+| Header | Contents |
+|--------|----------|
+| `data_provider.hpp` | `DataProvider<T>`: `get()`, `rewind()`, `clear()` |
+| `cv_data_provider.hpp` | `CVData` (name and image) and `FileCVDataProvider`, the images of a directory |
+| `task.hpp` | `ITask`, `Task`, `TaskRunner` and `GenericInputData` |
+| `input_task.hpp` | `InputTask<T>` and `InputTaskRunner`, tasks fed by data providers |
+| `measure_task.hpp` | `MeasureTask` and `MeasureTaskRunner`, tasks that collect a measure per image |
+| `performance_task.hpp` | `PerformanceTask` and `PerformanceTest`, the timed benchmark and its result table |
+| `cv_performance_task.hpp` | `CVPerformanceData`, `FileCVPerformanceDataProvider`, `CVPerformanceTaskBase` and `CVPerformanceTest` for images |
+| `measure.hpp`, `performance_measure.hpp`, `cv_measure.hpp` | Durations and their total, mean and standard deviation |
+| `eval_app.hpp` | `EvalApp`, the base of an evaluation program with the common options |
+| `results.hpp` | Helpers that save edge maps, directions and phases as images |
+| `runfiles.hpp` | Paths of data files under `bazel run` and `bazel test` |
 
-#### Performance Measures
+```
+DataProvider<T>
+  ├─ FileCVDataProvider             (DataProvider<CVData>)
+  └─ FileCVPerformanceDataProvider  (DataProvider<CVPerformanceData>)
 
-**Performance Measure** (`performance_measure.hpp`):
+Task
+  └─ InputTask<T>
+       └─ MeasureTask<T, Measures>
+            └─ PerformanceTask<T>
+                 └─ CVPerformanceTaskBase
+
+TaskRunner
+  └─ InputTaskRunner
+       └─ MeasureTaskRunner
+            └─ PerformanceTest<Task>   (CVPerformanceTest)
+
+ConsoleApp (libs/utility)
+  └─ EvalApp
+```
+
+## Usage
+
+### Benchmark over the images of a directory
+
+A task overrides `prepareImpl()`, which is not timed, and `runImpl()`, which is.
+Each image is run once to warm up and then `loops` times.
 
 ```cpp
-class PerformanceMeasure {
-  // Compute metrics for detection evaluation
-  // - Precision: TP / (TP + FP)
-  // - Recall: TP / (TP + FN)
-  // - F-measure: Harmonic mean of precision and recall
-  // - Timing: Algorithm execution time
+#include <eval/cv_performance_task.hpp>
+#include <opencv2/imgproc.hpp>
+
+#include <iostream>
+#include <memory>
+
+struct BlurTask : lsfm::CVPerformanceTaskBase {
+  BlurTask() : lsfm::CVPerformanceTaskBase("Blur", lsfm::TASK_SQR) {}  // gray input
+
+  cv::Mat blurred;
+
+ protected:
+  void runImpl(const std::string& /*name*/, const cv::Mat& src) override { cv::blur(src, blurred, {5, 5}); }
 };
-```
 
-**Features:**
+int main() {
+  auto provider = std::make_shared<lsfm::FileCVPerformanceDataProvider>(std::filesystem::path("dataset"), "dataset");
+  lsfm::CVPerformanceTest test({provider}, "blur");
+  test.input_tasks.push_back(std::make_shared<BlurTask>());
 
-- Per-image metrics computation
-- Aggregate statistics
-- Threshold-dependent evaluation
-- Statistical confidence intervals
-
-#### OpenCV Integration
-
-**CV Measure** (`cv_measure.hpp`):
-
-- OpenCV matrix-based measurements
-- Image correlation metrics
-- Morphological analysis
-- Pixel-level comparisons
-
-### Data Management
-
-#### Data Provider Framework
-
-**Base Data Provider** (`data_provider.hpp`):
-
-```cpp
-class DataProvider {
-  virtual const cv::Mat& getImage(size_t id) = 0;
-  virtual const LineSegmentVector& getGroundTruth(size_t id) = 0;
-  virtual const ImageData& getImageData(size_t id) = 0;
-};
-```
-
-**CV Data Provider** (`cv_data_provider.hpp`):
-
-- OpenCV-based image loading
-- Directory scanning
-- Format conversion
-- Caching support
-
-#### Results Management
-
-**Results** (`results.hpp`):
-
-```cpp
-struct Results {
-  // Per-image results
-  std::vector<PerformanceMeasure> metrics;
-
-  // Aggregate statistics
-  double mean_precision;
-  double mean_recall;
-  double mean_f_measure;
-  double total_time;
-};
-```
-
-**Features:**
-
-- Structured result storage
-- Serialization support
-- Result aggregation
-- Statistical summaries
-
-### Task Framework
-
-#### Input Task
-
-**Input Task** (`input_task.hpp`):
-
-- Load image data from dataset
-- Manage dataset iteration
-- Handle preprocessing
-- Configure data sources
-
-#### Measurement Task
-
-**Measure Task** (`measure_task.hpp`):
-
-```cpp
-class MeasureTask {
-  virtual void execute(
-    const cv::Mat& image,
-    const LineSegmentVector& ground_truth,
-    Results& results) = 0;
-};
-```
-
-**Features:**
-
-- Run detection algorithm
-- Compare with ground truth
-- Compute metrics
-- Store intermediate results
-
-#### Application Framework
-
-**Evaluation Application** (`eval_app.hpp`):
-
-```cpp
-class EvalApp {
-  // Complete evaluation workflow
-  // - Load data
-  // - Run detection
-  // - Compute metrics
-  // - Store results
-  // - Generate reports
-};
-```
-
-### Utility Components
-
-#### Run Files Management
-
-**Run Files** (`runfiles.hpp`):
-
-- Store evaluation configurations
-- Manage result files
-- Track algorithm parameters
-- Version control
-
-#### Generic Measures
-
-**Measure** (`measure.hpp`):
-
-- Generic metric computation
-- Extensible measure interface
-- Multiple distance metrics
-
-## Architecture
-
-### Evaluation Workflow
-
-```
-1. Input Task
-   ├─ Load dataset
-   ├─ Iterate images
-   └─ Prepare data
-
-2. Detection Algorithm
-   ├─ Run detector
-   └─ Extract features
-
-3. Measurement Task
-   ├─ Compare with ground truth
-   ├─ Compute metrics
-   └─ Store results
-
-4. Results Aggregation
-   ├─ Compute statistics
-   ├─ Generate reports
-   └─ Export data
-```
-
-### Design Patterns
-
-1. **Task Pattern**
-   - Encapsulated evaluation steps
-   - Composable tasks
-   - Configuration management
-
-2. **Provider Pattern**
-   - Data abstraction
-   - Format independence
-   - Extensible data sources
-
-3. **Measurement Framework**
-   - Flexible metric definition
-   - Statistical analysis
-   - Threshold analysis
-
-## Core Classes
-
-### Hierarchies
-
-```
-DataProvider (abstract)
-  └─ CVDataProvider (OpenCV-based)
-
-Measure (abstract)
-  ├─ PerformanceMeasure
-  ├─ CVMeasure
-  └─ Custom measures
-
-Task (abstract)
-  ├─ InputTask
-  ├─ MeasureTask
-  └─ Custom tasks
-
-EvalApp (application)
-  ├─ Coordinate tasks
-  ├─ Manage workflow
-  └─ Generate results
-```
-
-## Usage Examples
-
-### Basic Evaluation
-
-```cpp
-#include <eval/eval_app.hpp>
-#include <eval/cv_data_provider.hpp>
-
-// Create data provider
-auto provider = std::make_unique<CVDataProvider>("dataset/");
-
-// Create evaluation app
-EvalApp evaluator;
-evaluator.setDataProvider(std::move(provider));
-
-// Run evaluation
-Results results = evaluator.evaluate();
-
-// Print statistics
-std::cout << "Mean Precision: " << results.mean_precision << std::endl;
-std::cout << "Mean Recall: " << results.mean_recall << std::endl;
-std::cout << "Mean F-measure: " << results.mean_f_measure << std::endl;
-```
-
-### Custom Measurement Task
-
-```cpp
-#include <eval/measure_task.hpp>
-
-class CustomMeasureTask : public MeasureTask {
-  void execute(const cv::Mat& image,
-               const LineSegmentVector& ground_truth,
-               Results& results) override {
-    // Run custom detection
-    auto detected = myDetector.detect(image);
-
-    // Compute metrics
-    auto metrics = PerformanceMeasure::compute(
-      detected, ground_truth);
-
-    results.metrics.push_back(metrics);
-  }
-};
-```
-
-### Batch Evaluation
-
-```cpp
-// Evaluate multiple algorithms
-for (const auto& algo : algorithms) {
-  EvalApp evaluator;
-  evaluator.setDetector(algo);
-
-  Results results = evaluator.evaluate();
-  report(algo.name(), results);
+  test.run(10);
+  std::cout << test.resultTable() << std::endl;
 }
 ```
 
-## Metrics
+The benchmarks of the library are written this way
+([evaluation/performance](../../evaluation/performance/README.md)).
 
-### Standard Performance Metrics
+### Evaluation program
 
-- **Precision**: True Positives / (True Positives + False Positives)
-- **Recall**: True Positives / (True Positives + False Negatives)
-- **F-measure**: 2 *(Precision* Recall) / (Precision + Recall)
-
-### Computational Metrics
-
-- **Execution Time**: Algorithm runtime in milliseconds
-- **Memory Usage**: Peak memory consumption (optional)
-- **Throughput**: Images processed per second
-
-### Matching Criteria
-
-- **Distance threshold**: Maximum allowed distance for match
-- **Overlap ratio**: Minimum overlap for line segments
-- **Angular tolerance**: Maximum angle difference
-
-## Dataset Format
-
-Expected directory structure:
-
-```
-dataset/
-├─ images/
-│  ├─ image_001.png
-│  ├─ image_002.png
-│  └─ ...
-└─ ground_truth/
-   ├─ image_001_gt.txt
-   ├─ image_002_gt.txt
-   └─ ...
-```
-
-Ground truth format: Line segments as (x1, y1, x2, y2) per line
-
-## Configuration
-
-Most components are configurable via ValueManager:
+`EvalApp` adds the options of the evaluation programs, such as `--output` and
+`--write-visuals`. `--help` lists them. The
+[thesis examples](../../examples/thesis/README.md) are built on it.
 
 ```cpp
-// Example configuration
-evaluator.valueMinOverlap(Value(0.5));
-evaluator.valueDistanceThreshold(Value(1.0));
-evaluator.valueMatchingStrategy(Value("greedy"));
+#include <eval/eval_app.hpp>
+
+struct MyEval : lsfm::EvalApp {
+  using lsfm::EvalApp::EvalApp;
+  using lsfm::ConsoleAppInterface::run;  // run(argc, argv)
+
+ protected:
+  void runEval() override {}
+};
+
+int main(int argc, char** argv) {
+  MyEval app("my_eval");
+  return app.run(argc, argv);
+}
 ```
 
-## Extensibility
-
-The library is designed for extension:
-
-1. **Custom Measures**: Implement `Measure` interface
-2. **Custom Tasks**: Implement `Task` or specific task types
-3. **Custom Providers**: Implement `DataProvider` interface
-4. **Custom Applications**: Extend `EvalApp`
+`EvalApp` requires `--input`. A program that has a default input overrides
+`defineArgs()`, calls `lsfm::ConsoleApp::defineArgs()` and adds its own options.
 
 ## Dependencies
 
-- **OpenCV**: Image loading, matrix operations, display
-- **Geometry library**: Line, LineSegment types
-- **Edge library**: Edge detection components
-- **LSD library**: Line segment detection
-- **Utility library**: ValueManager, data structures
-
-## Performance Considerations
-
-1. **Caching**: Data providers cache loaded images
-2. **Lazy Computation**: Metrics computed on demand
-3. **Parallel Evaluation**: Image batches can be processed in parallel
-4. **Memory Management**: Results aggregation without storing all images
-
-## Integration with Other Libraries
-
-- **With Edge Library**: Evaluate edge detection quality
-- **With LSD Library**: Compare line segment detectors
-- **With LFD Library**: Evaluate feature descriptor performance
-- **Benchmark Data**: BSDS500, BSD, custom datasets
+- **OpenCV**: image loading and matrices
+- **Utility library**: console application, string table
+- **Bazel runfiles**: locating data files
 
 ## See Also
 

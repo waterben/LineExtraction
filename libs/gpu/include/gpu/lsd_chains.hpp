@@ -139,7 +139,7 @@ class LsdChains : public LsdBase<FT> {
   [[nodiscard]] FT distance() const { return static_cast<FT>(settings_.error_distance); }
 
   /// @brief Set the error distance, the named value `split_error_distance`.
-  /// @param pixels A finite distance above 0.
+  /// @param pixels A finite distance of at least 0.
   /// @throws std::invalid_argument When it is not.
   void distance(FT pixels) { set(&detail::ChainSettings::error_distance, static_cast<float>(pixels)); }
 

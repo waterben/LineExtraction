@@ -631,7 +631,8 @@ class FmBruteForce : public OptionManager {
   }
 
   /// @brief Find the single best (closest) match for each query descriptor.
-  /// @param[out] matches Output vector filled with the best match per query.
+  /// Queries without a candidate are left out, so the position of a match is not its query index.
+  /// @param[out] matches Output vector filled with the best match per query, see queryIdx.
   void best(match_vector& matches) {
     auto iter = graph_.distances.cbegin();
     matches.reserve(graph_.relations.size());

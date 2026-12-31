@@ -4,10 +4,11 @@ Interactive Jupyter Notebooks for learning and exploring the LineExtraction libr
 
 ## Prerequisites
 
-1. **Python Bindings built** — the native C++ modules must be compiled first:
+1. **Python Bindings built** — the native C++ modules must be compiled and made
+   importable first (the setup does it too):
 
    ```bash
-   bazel build //libs/...
+   python3 -m tools.ci.targets run bindings-env
    ```
 
 2. **Python environment active** — the `.venv` must be set up (includes Jupyter):
@@ -77,7 +78,7 @@ The tutorial series is the recommended way to learn the Python bindings. Work th
 | 0 | [`intro_cv_primer.ipynb`](../examples/notebooks/intro_cv_primer.ipynb) | **Computer Vision Primer** — Self-contained introduction to CV concepts (images as arrays, gradients, edge detection, lines & LSD taxonomy). Uses only NumPy + Matplotlib — no library dependencies. Ideal prerequisite for newcomers to computer vision. | — |
 | 1 | [`tutorial_1_fundamentals.ipynb`](../examples/notebooks/tutorial_1_fundamentals.ipynb) | **Library Fundamentals** — Foundational modules: gradient filters, geometry primitives (Line, LineSegment, Polygon), drawing utilities, ValueManager configuration, and test image loading. | `le_imgproc`, `le_geometry` |
 | 2 | [`tutorial_2_pipelines.ipynb`](../examples/notebooks/tutorial_2_pipelines.ipynb) | **Edge & Line Detection Pipelines** — Full detection pipeline from edge sources through NMS, ESD variants, all 9 LSD detectors, grand comparison, line optimization, and noise robustness analysis. | `le_edge`, `le_lsd`, `le_lsd_contrib`, `le_imgproc`, `le_geometry` |
-| 3 | [`tutorial_3_evaluation.ipynb`](../examples/notebooks/tutorial_3_evaluation.ipynb) | **Performance Evaluation Framework** — Deep dive into benchmarking: StringTable, performance primitives, data providers, custom tasks, CVPerformanceTest orchestrator, result analysis, and full benchmark runs. | `le_eval`, `le_lsd`, `le_lsd_contrib`, `le_edge`, `le_imgproc` |
+| 3 | [`tutorial_3_evaluation.ipynb`](../examples/notebooks/tutorial_3_evaluation.ipynb) | **Performance Evaluation Framework** — Deep dive into benchmarking: StringTable, performance primitives, data providers, custom tasks, CVPerformanceTest orchestrator, result analysis, full benchmark runs, and precision and recall against ground truth with the web Line Analyzer's views. | `le_eval`, `le_lsd`, `le_lsd_contrib`, `le_edge`, `le_imgproc`, `lsfm_analyzer` |
 | 4 | [`tutorial_4_algorithm.ipynb`](../examples/notebooks/tutorial_4_algorithm.ipynb) | **Algorithm Library** — Post-processing (LineMerge, LineConnect, LineContinuityOptimizer), accuracy evaluation, detector profiling, hyperparameter search (ParamOptimizer), sub-pixel refinement (PrecisionOptimize), and preset management (PresetStore). | `le_algorithm`, `le_geometry` |
 | 5 | [`tutorial_5_advanced_filters.ipynb`](../examples/notebooks/tutorial_5_advanced_filters.ipynb) | **Advanced Gradient & Quadrature Filters** — SUSAN gradient, RCMG color/grayscale morphological gradient, and all four quadrature filters (G2, LGF, S, SF) with parameter sweeps and comparative analysis. | `le_imgproc`, `le_imgproc_contrib` |
 | 6 | [`tutorial_6_image_operators.ipynb`](../examples/notebooks/tutorial_6_image_operators.ipynb) | **Image Operators & Pipelines** — All 13 ImageOperator subclasses (blur, denoise, noise, geometric transforms), PipelineOperator composition, custom Python operators, and data augmentation workflows. | `le_imgproc` |
@@ -89,33 +90,39 @@ The tutorial series is the recommended way to learn the Python bindings. Work th
 |----------|-------------|---------|
 | [`intro_line_extraction_overview.ipynb`](../examples/notebooks/intro_line_extraction_overview.ipynb) | **API Reference Guide** — Compact tour of all Python binding modules with interactive visualizations, zero-copy NumPy integration, Python subclassing, and performance comparisons. | all |
 | [`demo_pytorch_esd.ipynb`](../examples/notebooks/demo_pytorch_esd.ipynb) | **PyTorch Integration Demo** — Combines PyTorch-based object segmentation (SAM / YOLO) with the ESD line extraction framework. Interactive click-to-segment, automatic instance segmentation, and contour-to-line-segment conversion. | `le_edge`, PyTorch |
+| [`demo_whats_new.ipynb`](../examples/notebooks/demo_whats_new.ipynb) | **What Is New** — Matching two views by the line graph, detector scores by shared length, the test of lines against chance, and the color gradient, each on an example with a known answer. | `le_lfd`, `le_lsd`, `le_algorithm`, `le_imgproc`, `le_geometry`, `lsfm.synthetic` |
 | [`demo_rerun_lsd.ipynb`](../examples/notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with inline [Rerun.io](https://rerun.io/) viewer widget. | `le_lsd`, `le_lsd_contrib`, Rerun |
 | [`demo_line_features.ipynb`](../examples/notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD/LR descriptors, brute-force matching, GlobalRotationFilter, interactive [Rerun.io](https://rerun.io/) visualization. | `le_lfd`, `le_lsd`, Rerun |
-| [`demo_stereo_reconstruction.ipynb`](../examples/notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction Demo** — A rendered stereo pair (or a calibrated Middlebury one, if downloaded), LSD detection, LBD descriptors, stereo-filtered matching, triangulation, reprojection error analysis, and interactive [Rerun.io](https://rerun.io/) visualization. | `le_lsd`, `le_lfd`, `le_geometry`, `lsfm.synthetic`, Rerun |
+| [`demo_stereo_reconstruction.ipynb`](../examples/notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction Demo** — A rendered stereo pair (or a calibrated Middlebury one, if downloaded), LSD detection, LBD descriptors, stereo-filtered matching, triangulation, reprojection error analysis, and interactive [Rerun.io](https://rerun.io/) visualization, then the same pair in the web Line Analyzer's matching and 3D views. | `le_lsd`, `le_lfd`, `le_geometry`, `lsfm.synthetic`, `lsfm_analyzer`, Rerun |
+| [`demo_web_line_analyzer.ipynb`](../examples/notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — The [`lsfm_analyzer`](../python/lsfm_analyzer/README.md) widget to detect, tune and inspect lines in a cell, with the result in Python, and its server and HTML element. | `lsfm_analyzer`, `le_lsd`, `le_imgproc`, `le_geometry`, `le_algorithm` |
 | [`demo_3d_recon_synthetic.ipynb`](../examples/notebooks/demo_3d_recon_synthetic.ipynb) | **Synthetic 3D Line Reconstruction** — Stereo and multi-view reconstruction on a synthetic scene with known ground truth, comparing ground-truth, GT-assisted, and descriptor-based matching. | `le_lsd`, `le_lfd`, `le_geometry`, `le_edge`, `lsfm.synthetic`, Rerun |
+
+The full Line Analyzer widget fits its workspace to the notebook output.
+Drag the dividers to resize the controls and results panes, or focus a divider
+and use the arrow keys, Home or End. The tab bars stay available while you
+scroll the controls or plots inside their panes.
 
 ## Module Import Path
 
-The Python bindings are native C++ shared libraries built by Bazel. The notebook automatically adds the Bazel output directories to `sys.path`:
+The Python bindings are native C++ shared libraries built by Bazel.
+`bindings-env` copies them into `build/bindings/` and names that folder and
+`python/` in the `.venv`, so a notebook on the `.venv` kernel imports them by
+name:
 
 ```python
-import sys, pathlib
-
-workspace = pathlib.Path.cwd()
-# ... (handled in notebook cell 1)
-
 import le_imgproc
 import le_edge
 import le_geometry
 import le_eval
 import le_lsd
 import le_algorithm
+from lsfm.data import TestImages
 ```
 
-If imports fail, make sure you have built the bindings:
+If imports fail, build the bindings again:
 
 ```bash
-bazel build //libs/...
+python3 -m tools.ci.targets run bindings-env
 ```
 
 ## Environment Setup
@@ -161,11 +168,11 @@ Or copy the URL from the terminal output (with token) and paste it into your Win
 
 ### "Module not found: le_imgproc"
 
-The native bindings are not on `sys.path`. Ensure:
+The environment does not know the native bindings. Ensure:
 
-1. You built the bindings: `bazel build //libs/...`
-2. The notebook's first code cell ran successfully (it adds paths automatically)
-3. You are using the correct Python kernel (`.venv`)
+1. You built them: `python3 -m tools.ci.targets run bindings-env`
+2. You are using the correct Python kernel (`.venv`)
+3. You restarted the kernel after building
 
 ### "No kernel found"
 
@@ -195,24 +202,9 @@ jupyter lab --port 8889
 
 ## Creating New Notebooks
 
-Place new notebooks under `examples/notebooks/`. The import pattern for the bindings is:
-
-```python
-import sys, pathlib
-
-# Find workspace root (parent of examples/)
-workspace = pathlib.Path.cwd()
-while workspace.name != "LineExtraction" and workspace != workspace.parent:
-    workspace = workspace.parent
-
-# Add Bazel output paths
-for lib in ["imgproc", "edge", "geometry", "eval", "lsd", "lfd", "algorithm"]:
-    p = workspace / f"bazel-bin/libs/{lib}/python"
-    if p.exists():
-        sys.path.insert(0, str(p))
-
-import le_imgproc, le_edge, le_geometry, le_eval, le_lsd, le_lfd, le_algorithm
-```
+Place new notebooks under `examples/notebooks/` and import the packages by
+name, without editing `sys.path`. The rules a committed notebook follows are
+in [Notebooks](development/notebooks.md).
 
 ## Further Reading
 

@@ -12,6 +12,8 @@
 #include <geometry/polygon.hpp>
 #include <imgproc/image_operator.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <iostream>
 
@@ -20,7 +22,8 @@ using namespace std;
 using namespace lsfm;
 
 
-int main() {
+int main(int /*argc*/, char** argv) {
+  lsfm::TestImages::init(argv[0]);
   cv::Mat out(600, 800, CV_8UC3);
   out.setTo(0);
 
@@ -45,9 +48,9 @@ int main() {
   p2.fillComplex(out, cv::Scalar(0, 255, 0));
   p3.draw(out, cv::Scalar(255, 0, 0), 5);
 
-  cv::imshow("poly", out);
+  showImage("poly", out);
 
-  cv::waitKey();
+  waitForKey();
 
   cv::Mat out2(32000, 32000, CV_8U);
   out2.setTo(0);
@@ -64,9 +67,9 @@ int main() {
   poly.fill(out2, 180);
 
   cv::resize(out2, out, cv::Size(), 0.01, 0.01, cv::INTER_AREA);
-  cv::imshow("poly hires", out);
+  showImage("poly hires", out);
 
-  cv::waitKey();
+  waitForKey();
 
   return 0;
 }

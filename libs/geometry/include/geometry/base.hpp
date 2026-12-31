@@ -94,11 +94,15 @@ struct Major {
 template <class FT, int _rows, int _cols>
 class Matx : public Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> {
  public:
-  typedef FT float_type;  ///< Scalar element type.
+  /// @brief Scalar element type.
+  typedef FT float_type;
 
-  typedef Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> MatrixBase;  ///< Underlying Eigen matrix type.
-  typedef typename MatrixBase::Base Base;                                         ///< Eigen base class.
-  typedef typename MatrixBase::Index Index;                                       ///< Index type for element access.
+  /// @brief Underlying Eigen matrix type.
+  typedef Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> MatrixBase;
+  /// @brief Eigen base class of MatrixBase, whose assignment operators are forwarded to.
+  typedef typename MatrixBase::Base Base;
+  /// @brief Index type for element access.
+  typedef typename MatrixBase::Index Index;
 
   // typedef typename Base::PlainObject PlainObject;
   // using Base::base;
@@ -132,14 +136,29 @@ class Matx : public Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> {
   /// @brief Default constructor (uninitialized).
   Matx() : Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type>() {}
 
-  /// @brief Construct 2-element matrix/vector.
+  /// @brief Construct a 2-element vector from its coefficients.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
   Matx(const FT& v0, const FT& v1) : Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type>(v0, v1) {}
 
-  /// @brief Construct 3-element matrix/vector.
+  /// @brief Construct a 3-element vector from its coefficients.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
+  /// @param v2 Coefficient 2.
   Matx(const FT& v0, const FT& v1, const FT& v2)
       : Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type>(v0, v1, v2) {}
 
-  /// @brief Construct 4-element matrix/vector.
+  /// @brief Construct a 4-element vector or 2x2 matrix from its coefficients.
+  ///
+  /// The coefficients are given row by row. If either dimension is 4, they are written to the first four
+  /// elements of the storage, and any further elements stay uninitialized.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
+  /// @param v2 Coefficient 2.
+  /// @param v3 Coefficient 3.
   Matx(const FT& v0, const FT& v1, const FT& v2, const FT& v3)
       : Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type>() {
     if (_rows == 4 || _cols == 4) {
@@ -152,31 +171,71 @@ class Matx : public Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> {
     *this << v0, v1, v2, v3;
   }
 
-  /// @brief Construct 5-element matrix/vector.
+  /// @brief Construct a 5-element matrix or vector from its coefficients, row by row.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
+  /// @param v2 Coefficient 2.
+  /// @param v3 Coefficient 3.
+  /// @param v4 Coefficient 4.
   Matx(const FT& v0, const FT& v1, const FT& v2, const FT& v3, const FT& v4)
       : Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type>() {
     *this << v0, v1, v2, v3, v4;
   }
 
-  /// @brief Construct 6-element matrix/vector (e.g., 2x3 or 3x2).
+  /// @brief Construct a 6-element matrix or vector (such as 2x3 or 3x2) from its coefficients, row by row.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
+  /// @param v2 Coefficient 2.
+  /// @param v3 Coefficient 3.
+  /// @param v4 Coefficient 4.
+  /// @param v5 Coefficient 5.
   Matx(const FT& v0, const FT& v1, const FT& v2, const FT& v3, const FT& v4, const FT& v5)
       : Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type>() {
     *this << v0, v1, v2, v3, v4, v5;
   }
 
-  /// @brief Construct 7-element matrix/vector.
+  /// @brief Construct a 7-element matrix or vector from its coefficients, row by row.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
+  /// @param v2 Coefficient 2.
+  /// @param v3 Coefficient 3.
+  /// @param v4 Coefficient 4.
+  /// @param v5 Coefficient 5.
+  /// @param v6 Coefficient 6.
   Matx(const FT& v0, const FT& v1, const FT& v2, const FT& v3, const FT& v4, const FT& v5, const FT& v6)
       : Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type>() {
     *this << v0, v1, v2, v3, v4, v5, v6;
   }
 
-  /// @brief Construct 8-element matrix/vector.
+  /// @brief Construct an 8-element matrix or vector from its coefficients, row by row.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
+  /// @param v2 Coefficient 2.
+  /// @param v3 Coefficient 3.
+  /// @param v4 Coefficient 4.
+  /// @param v5 Coefficient 5.
+  /// @param v6 Coefficient 6.
+  /// @param v7 Coefficient 7.
   Matx(const FT& v0, const FT& v1, const FT& v2, const FT& v3, const FT& v4, const FT& v5, const FT& v6, const FT& v7)
       : Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type>() {
     *this << v0, v1, v2, v3, v4, v5, v6, v7;
   }
 
-  /// @brief Construct 9-element matrix (e.g., 3x3).
+  /// @brief Construct a 9-element matrix (such as 3x3) from its coefficients, row by row.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
+  /// @param v2 Coefficient 2.
+  /// @param v3 Coefficient 3.
+  /// @param v4 Coefficient 4.
+  /// @param v5 Coefficient 5.
+  /// @param v6 Coefficient 6.
+  /// @param v7 Coefficient 7.
+  /// @param v8 Coefficient 8.
   Matx(const FT& v0,
        const FT& v1,
        const FT& v2,
@@ -190,7 +249,20 @@ class Matx : public Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> {
     *this << v0, v1, v2, v3, v4, v5, v6, v7, v8;
   }
 
-  /// @brief Construct 12-element matrix (e.g., 3x4 or 4x3).
+  /// @brief Construct a 12-element matrix (such as 3x4 or 4x3) from its coefficients, row by row.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
+  /// @param v2 Coefficient 2.
+  /// @param v3 Coefficient 3.
+  /// @param v4 Coefficient 4.
+  /// @param v5 Coefficient 5.
+  /// @param v6 Coefficient 6.
+  /// @param v7 Coefficient 7.
+  /// @param v8 Coefficient 8.
+  /// @param v9 Coefficient 9.
+  /// @param v10 Coefficient 10.
+  /// @param v11 Coefficient 11.
   Matx(const FT& v0,
        const FT& v1,
        const FT& v2,
@@ -207,7 +279,24 @@ class Matx : public Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> {
     *this << v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11;
   }
 
-  /// @brief Construct 16-element matrix (e.g., 4x4).
+  /// @brief Construct a 16-element matrix (such as 4x4) from its coefficients, row by row.
+  ///
+  /// @param v0 Coefficient 0.
+  /// @param v1 Coefficient 1.
+  /// @param v2 Coefficient 2.
+  /// @param v3 Coefficient 3.
+  /// @param v4 Coefficient 4.
+  /// @param v5 Coefficient 5.
+  /// @param v6 Coefficient 6.
+  /// @param v7 Coefficient 7.
+  /// @param v8 Coefficient 8.
+  /// @param v9 Coefficient 9.
+  /// @param v10 Coefficient 10.
+  /// @param v11 Coefficient 11.
+  /// @param v12 Coefficient 12.
+  /// @param v13 Coefficient 13.
+  /// @param v14 Coefficient 14.
+  /// @param v15 Coefficient 15.
   Matx(const FT& v0,
        const FT& v1,
        const FT& v2,
@@ -228,8 +317,10 @@ class Matx : public Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> {
     *this << v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15;
   }
 
-  /// @brief Construct from raw data pointer.
-  /// @param vals Pointer to array with at least rows*cols elements.
+  /// @brief Construct from a raw data array, copying its elements.
+  ///
+  /// The array is read in storage order: row by row for a matrix with more than one row and column.
+  /// @param vals Pointer to an array of at least rows*cols elements.
   explicit Matx(const FT* vals) : Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type>(vals) {}
 
   /*Matx& operator=(const MyMatrixBase& other) {
@@ -269,124 +360,192 @@ class Matx : public Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> {
 
   /// @name Linear element access
   /// @{
+
   /// @brief Access element by linear index.
-  /// @param idx Linear index (0 to rows*cols-1).
+  /// @param idx Linear index in storage order (0 to rows*cols-1), not bounds-checked.
   /// @return Reference to element.
   inline FT& operator[](Index idx) { return this->m_storage.data()[idx]; }
 
   /// @brief Access element by linear index (const).
-  /// @param idx Linear index (0 to rows*cols-1).
+  /// @param idx Linear index in storage order (0 to rows*cols-1), not bounds-checked.
   /// @return Const reference to element.
   inline const FT& operator[](Index idx) const { return this->m_storage.data()[idx]; }
   /// @}
 
   /// @name Named coordinate accessors
   /// @{
-  inline FT& x() { return this->m_storage.data()[0]; }              ///< Access first element (x coordinate).
-  inline const FT& x() const { return this->m_storage.data()[0]; }  ///< Access first element (const).
 
-  inline FT& y() { return this->m_storage.data()[1]; }              ///< Access second element (y coordinate).
-  inline const FT& y() const { return this->m_storage.data()[1]; }  ///< Access second element (const).
+  /// @brief Access the first element (x coordinate).
+  /// @return Reference to the first element in storage order.
+  inline FT& x() { return this->m_storage.data()[0]; }
+  /// @brief Access the first element (x coordinate), read-only.
+  /// @return Const reference to the first element in storage order.
+  inline const FT& x() const { return this->m_storage.data()[0]; }
 
-  inline FT& z() { return this->m_storage.data()[2]; }              ///< Access third element (z coordinate).
-  inline const FT& z() const { return this->m_storage.data()[2]; }  ///< Access third element (const).
+  /// @brief Access the second element (y coordinate).
+  /// @return Reference to the second element in storage order.
+  inline FT& y() { return this->m_storage.data()[1]; }
+  /// @brief Access the second element (y coordinate), read-only.
+  /// @return Const reference to the second element in storage order.
+  inline const FT& y() const { return this->m_storage.data()[1]; }
 
-  inline FT& w() { return this->m_storage.data()[3]; }              ///< Access fourth element (w/homogeneous).
-  inline const FT& w() const { return this->m_storage.data()[3]; }  ///< Access fourth element (const).
+  /// @brief Access the third element (z coordinate).
+  /// @return Reference to the third element in storage order.
+  inline FT& z() { return this->m_storage.data()[2]; }
+  /// @brief Access the third element (z coordinate), read-only.
+  /// @return Const reference to the third element in storage order.
+  inline const FT& z() const { return this->m_storage.data()[2]; }
+
+  /// @brief Access the fourth element (w, homogeneous coordinate).
+  /// @return Reference to the fourth element in storage order.
+  inline FT& w() { return this->m_storage.data()[3]; }
+  /// @brief Access the fourth element (w, homogeneous coordinate), read-only.
+  /// @return Const reference to the fourth element in storage order.
+  inline const FT& w() const { return this->m_storage.data()[3]; }
   /// @}
 };
 
 /// @name Matrix type aliases
 /// @{
+
+/// @brief 2x2 matrix.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Matx22 = Matx<FT, 2, 2>;  ///< 2x2 matrix alias.
+using Matx22 = Matx<FT, 2, 2>;
 
+/// @brief 2x3 matrix.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Matx23 = Matx<FT, 2, 3>;  ///< 2x3 matrix alias.
+using Matx23 = Matx<FT, 2, 3>;
 
+/// @brief 3x2 matrix.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Matx32 = Matx<FT, 3, 2>;  ///< 3x2 matrix alias.
+using Matx32 = Matx<FT, 3, 2>;
 
+/// @brief 3x3 matrix.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Matx33 = Matx<FT, 3, 3>;  ///< 3x3 matrix alias.
+using Matx33 = Matx<FT, 3, 3>;
 
+/// @brief 3x4 matrix.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Matx34 = Matx<FT, 3, 4>;  ///< 3x4 matrix alias.
+using Matx34 = Matx<FT, 3, 4>;
 
 
+/// @brief 4x3 matrix.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Matx43 = Matx<FT, 4, 3>;  ///< 4x3 matrix alias.
+using Matx43 = Matx<FT, 4, 3>;
 
+/// @brief 4x4 matrix.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Matx44 = Matx<FT, 4, 4>;  ///< 4x4 matrix alias.
+using Matx44 = Matx<FT, 4, 4>;
 
-typedef Matx22<float> Matx22f;   ///< 2x2 float matrix.
-typedef Matx22<double> Matx22d;  ///< 2x2 double matrix.
+typedef Matx22<float> Matx22f;   ///< @brief 2x2 float matrix.
+typedef Matx22<double> Matx22d;  ///< @brief 2x2 double matrix.
 
-typedef Matx23<float> Matx23f;   ///< 2x3 float matrix.
-typedef Matx23<double> Matx23d;  ///< 2x3 double matrix.
+typedef Matx23<float> Matx23f;   ///< @brief 2x3 float matrix.
+typedef Matx23<double> Matx23d;  ///< @brief 2x3 double matrix.
 
-typedef Matx32<float> Matx32f;   ///< 3x2 float matrix.
-typedef Matx32<double> Matx32d;  ///< 3x2 double matrix.
+typedef Matx32<float> Matx32f;   ///< @brief 3x2 float matrix.
+typedef Matx32<double> Matx32d;  ///< @brief 3x2 double matrix.
 
-typedef Matx33<float> Matx33f;   ///< 3x3 float matrix.
-typedef Matx33<double> Matx33d;  ///< 3x3 double matrix.
+typedef Matx33<float> Matx33f;   ///< @brief 3x3 float matrix.
+typedef Matx33<double> Matx33d;  ///< @brief 3x3 double matrix.
 
-typedef Matx34<float> Matx34f;   ///< 3x4 float matrix.
-typedef Matx34<double> Matx34d;  ///< 3x4 double matrix.
+typedef Matx34<float> Matx34f;   ///< @brief 3x4 float matrix.
+typedef Matx34<double> Matx34d;  ///< @brief 3x4 double matrix.
 
-typedef Matx43<float> Matx43f;   ///< 4x3 float matrix.
-typedef Matx43<double> Matx43d;  ///< 4x3 double matrix.
+typedef Matx43<float> Matx43f;   ///< @brief 4x3 float matrix.
+typedef Matx43<double> Matx43d;  ///< @brief 4x3 double matrix.
 
-typedef Matx44<float> Matx44f;   ///< 4x4 float matrix.
-typedef Matx44<double> Matx44d;  ///< 4x4 double matrix.
+typedef Matx44<float> Matx44f;   ///< @brief 4x4 float matrix.
+typedef Matx44<double> Matx44d;  ///< @brief 4x4 double matrix.
 /// @}
 
 /// @name Vector type aliases
 /// @{
+
+/// @brief Column vector.
+///
+/// @tparam FT Scalar element type.
+/// @tparam rows Number of elements.
 template <class FT, int rows>
-using Vec = Matx<FT, rows, 1>;  ///< Column vector alias.
+using Vec = Matx<FT, rows, 1>;
 
+/// @brief 2D column vector.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Vec2 = Vec<FT, 2>;  ///< 2D column vector alias.
+using Vec2 = Vec<FT, 2>;
 
+/// @brief 3D column vector.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Vec3 = Vec<FT, 3>;  ///< 3D column vector alias.
+using Vec3 = Vec<FT, 3>;
 
+/// @brief 4D column vector.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using Vec4 = Vec<FT, 4>;  ///< 4D column vector alias.
+using Vec4 = Vec<FT, 4>;
 
-typedef Vec2<float> Vec2f;   ///< 2D float vector.
-typedef Vec2<double> Vec2d;  ///< 2D double vector.
-typedef Vec2<int> Vec2i;     ///< 2D integer vector.
-typedef Vec3<float> Vec3f;   ///< 3D float vector.
-typedef Vec3<double> Vec3d;  ///< 3D double vector.
-typedef Vec3<int> Vec3i;     ///< 3D integer vector.
-typedef Vec4<float> Vec4f;   ///< 4D float vector.
-typedef Vec4<double> Vec4d;  ///< 4D double vector.
-typedef Vec4<int> Vec4i;     ///< 4D integer vector.
+typedef Vec2<float> Vec2f;   ///< @brief 2D float vector.
+typedef Vec2<double> Vec2d;  ///< @brief 2D double vector.
+typedef Vec2<int> Vec2i;     ///< @brief 2D integer vector.
+typedef Vec3<float> Vec3f;   ///< @brief 3D float vector.
+typedef Vec3<double> Vec3d;  ///< @brief 3D double vector.
+typedef Vec3<int> Vec3i;     ///< @brief 3D integer vector.
+typedef Vec4<float> Vec4f;   ///< @brief 4D float vector.
+typedef Vec4<double> Vec4d;  ///< @brief 4D double vector.
+typedef Vec4<int> Vec4i;     ///< @brief 4D integer vector.
 /// @}
 
 /// @name Row vector type aliases
 /// @{
+
+/// @brief Row vector.
+///
+/// @tparam FT Scalar element type.
+/// @tparam cols Number of elements.
 template <class FT, int cols>
-using RowVec = Matx<FT, 1, cols>;  ///< Row vector alias.
+using RowVec = Matx<FT, 1, cols>;
 
+/// @brief 2D row vector.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using RowVec2 = RowVec<FT, 2>;  ///< 2D row vector alias.
+using RowVec2 = RowVec<FT, 2>;
 
+/// @brief 3D row vector.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using RowVec3 = RowVec<FT, 3>;  ///< 3D row vector alias.
+using RowVec3 = RowVec<FT, 3>;
 
+/// @brief 4D row vector.
+///
+/// @tparam FT Scalar element type.
 template <class FT>
-using RowVec4 = RowVec<FT, 4>;  ///< 4D row vector alias.
+using RowVec4 = RowVec<FT, 4>;
 
-typedef RowVec2<float> RowVec2f;   ///< 2D float row vector.
-typedef RowVec2<double> RowVec2d;  ///< 2D double row vector.
-typedef RowVec3<float> RowVec3f;   ///< 3D float row vector.
-typedef RowVec3<double> RowVec3d;  ///< 3D double row vector.
-typedef RowVec4<float> RowVec4f;   ///< 4D float row vector.
-typedef RowVec4<double> RowVec4d;  ///< 4D double row vector.
+typedef RowVec2<float> RowVec2f;   ///< @brief 2D float row vector.
+typedef RowVec2<double> RowVec2d;  ///< @brief 2D double row vector.
+typedef RowVec3<float> RowVec3f;   ///< @brief 3D float row vector.
+typedef RowVec3<double> RowVec3d;  ///< @brief 3D double row vector.
+typedef RowVec4<float> RowVec4f;   ///< @brief 4D float row vector.
+typedef RowVec4<double> RowVec4d;  ///< @brief 4D double row vector.
 /// @}
 
 /// @name Rodrigues rotation conversions
@@ -581,16 +740,20 @@ namespace internal {
 /// @tparam Cols_ Number of columns at compile time.
 template <typename Scalar_, int Rows_, int Cols_>
 struct traits<lsfm::Matx<Scalar_, Rows_, Cols_> > {
-  typedef Scalar_ Scalar;           ///< Scalar element type.
-  typedef Dense StorageKind;        ///< Dense storage.
-  typedef DenseIndex StorageIndex;  ///< Index type.
-  typedef MatrixXpr XprKind;        ///< Expression kind.
+  /// @brief Scalar element type.
+  typedef Scalar_ Scalar;
+  /// @brief Storage kind: dense.
+  typedef Dense StorageKind;
+  /// @brief Index type.
+  typedef DenseIndex StorageIndex;
+  /// @brief Expression kind: matrix.
+  typedef MatrixXpr XprKind;
   /// @brief The properties Eigen reads at compile time.
   enum {
-    RowsAtCompileTime = Rows_,       ///< Compile-time rows.
-    ColsAtCompileTime = Cols_,       ///< Compile-time columns.
-    MaxRowsAtCompileTime = Dynamic,  ///< Maximum rows (dynamic).
-    MaxColsAtCompileTime = Dynamic,  ///< Maximum columns (dynamic).
+    RowsAtCompileTime = Rows_,       ///< @brief Compile-time rows.
+    ColsAtCompileTime = Cols_,       ///< @brief Compile-time columns.
+    MaxRowsAtCompileTime = Dynamic,  ///< @brief Maximum rows (dynamic).
+    MaxColsAtCompileTime = Dynamic,  ///< @brief Maximum columns (dynamic).
     Flags = compute_matrix_flags<Scalar_, Rows_, Cols_, lsfm::Major<Rows_, Cols_>::type, Dynamic, Dynamic>::ret,
     CoeffReadCost = NumTraits<Scalar>::ReadCost,
     Options = lsfm::Major<Rows_, Cols_>::type,

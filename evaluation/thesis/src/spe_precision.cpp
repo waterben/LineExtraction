@@ -18,6 +18,7 @@
 #include <opencv2/ximgproc.hpp>
 #include <utility/matlab_helpers.hpp>
 #include <utility/response_convert.hpp>
+#include <utility/show_image.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -185,8 +186,8 @@ struct GroundTruth {
     }
 
     if (show_gt) {
-      cv::imshow("gt", img);
-      cv::waitKey();
+      showImage("gt", img);
+      waitForKey();
     }
     poly.scale(scale);
     segments = poly.edges();
@@ -913,7 +914,7 @@ class SpeApp : public EvalApp {
   }
 
   void initEval() override {
-    fs::create_directory(output_.c_str());
+    fs::create_directories(output_);
 
     gt = make_unique<GroundTruth<FT, cv::Point_>>(output_, show_visuals_, verbose_);
 
@@ -1156,6 +1157,7 @@ class SpeApp : public EvalApp {
 };
 
 int main(int argc, char** argv) {
+  TestImages::init(argv[0]);
   SpeApp app("eval_spe_precision");
   return app.run(argc, argv);
 }

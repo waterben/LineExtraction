@@ -77,13 +77,18 @@ seeds  = es.seeds()              # list[int] strong-edge seeds
 All edge sources inherit from `ValueManager` (see `le_imgproc`) for runtime
 parameter tuning.
 
+A Python class can stand in for an edge source: subclass `le_edge.EdgeSourceI`,
+call `super().__init__()` and override the methods under their Python names,
+such as `magnitude_max` and `direction_map`. The segment detectors accept it in
+`detect()`.
+
 ## Non-Maximum Suppression
 
 Use `NonMaximaSuppression` directly when you already have gradient data:
 
 ```python
-nms = le_edge.NonMaximaSuppression(th_low=20.0, th_high=50.0)
-nms.process(gx, gy, mag, low_threshold=20.0, high_threshold=50.0)
+nms = le_edge.NonMaximaSuppression(low=20.0, high=50.0)
+nms.process(gx, gy, mag, low=20.0, high=50.0)
 
 dmap  = nms.direction_map()   # int8 direction labels
 seeds = nms.seeds()           # strong-edge seed indices

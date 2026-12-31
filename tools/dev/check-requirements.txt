@@ -25,3 +25,8 @@ bindings-lock bazel
 bindings-env bazel
 test-py bazel
 typecheck-py bazel
+# The front end is bundled through Bazel and its types are checked by tsc,
+# which runs on Node; its browser tests build the bindings and run that check.
+web bazel
+web-check bazel node
+test-browser bazel node

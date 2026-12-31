@@ -4,31 +4,10 @@ Sub-pixel line localization via numerical optimization.
 
 [← Back to Line Analyzer](../../README.md)
 
-## Overview
-
-Optimizes sub-pixel line localization by maximizing the mean gradient response along a line segment's profile. Uses numerical optimization to refine the position and angle of detected lines for higher geometric accuracy.
-
-## How It Works
-
-The optimizer searches over two degrees of freedom — orthogonal offset `d` and rotation angle `r` — to find the line position that maximizes the mean gradient magnitude sampled perpendicular to the line.
-
-```
-  Original detected line:
-
-       ●══════════════●   (coarse position from detector)
-
-  Optimization search space:
-
-       ←── d (profile offset, ±pixels) ──→
-
-              ╱  r (rotation, ±degrees)
-       ●═════╱══════════●
-             ╱
-            ╱
-       ●══════════════════●   ← optimized position (max gradient)
-```
-
-The objective function is the average gradient magnitude along the line's support region. The optimizer moves the line orthogonally and rotates it slightly to find the peak response.
+<!-- help:include ../../../../resources/help/optimize-position.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [optimize-position.md](../../../../resources/help/optimize-position.md).
+<!-- help:end-ignore -->
 
 ## Controls
 
