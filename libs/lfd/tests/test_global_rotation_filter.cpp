@@ -103,6 +103,24 @@ TYPED_TEST(GlobalRotationFilterTest, LeavesNoGapBetweenRotationsThatFit) {
   for (int turn = 0; turn != 36; ++turn) EXPECT_FALSE(this->filter.filter(0, turn)) << turn * 10 << " degrees";
 }
 
+// Three rectangles, seen at half the size. The histograms fit at every right angle, and best without
+// a turn; lengths a pixel off must not count as nearly as good as that.
+TYPED_TEST(GlobalRotationFilterTest, KeepsOnlyTheRotationThatFitsClearlyBest) {
+  typename TestFixture::LineVector left, right;
+  const double directions[] = {90, 0, -90, 180};
+  const double long_sides[] = {339, 279, 339, 277, 119, 159, 119, 157, 139, 159, 139, 157};
+  const double short_sides[] = {168, 140, 169, 138, 59, 79, 60, 77, 69, 79, 70, 77};
+  for (int i = 0; i != 12; ++i) {
+    left.push_back(this->line(directions[i % 4], long_sides[i]));
+    right.push_back(this->line(directions[i % 4], short_sides[i]));
+  }
+  this->filter.train(left, right);
+  EXPECT_FALSE(this->filter.filter(4, 4));
+  EXPECT_TRUE(this->filter.filter(4, 5)) << "a quarter turn back";
+  EXPECT_TRUE(this->filter.filter(4, 6)) << "half a turn";
+  EXPECT_TRUE(this->filter.filter(4, 7)) << "a quarter turn";
+}
+
 // The many short lines were not turned, but the long one was.
 TYPED_TEST(GlobalRotationFilterTest, IgnoresTheAnglesIfNumbersAndLengthsDisagree) {
   typename TestFixture::LineVector left(5, this->line(0, 10)), right = left;

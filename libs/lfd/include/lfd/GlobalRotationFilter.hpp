@@ -210,7 +210,7 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
       return;
 
     for (std::size_t shift = 0; shift != binCount; ++shift) {
-      if (distances[best] + roundingError >= maxAmbiguity * distances[shift])
+      if (distances[shift] <= distances[best] + roundingError || distances[best] >= maxAmbiguity * distances[shift])
         rotations_.push_back(wrap(static_cast<FT>(shift) * binSize));
     }
   }
