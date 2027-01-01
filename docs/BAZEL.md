@@ -258,6 +258,9 @@ bazel test --config=tsan //libs/...
 ```
 
 **Note:** Sanitizer builds are slower and use more memory. Don't combine multiple sanitizers.
+With `--//tools/bazel/features:cuda=true` the configurations also instrument the host code
+of the `.cu` files, through rules_cuda's `host_copts`. Kernels on the GPU are not covered;
+NVIDIA's `compute-sanitizer` checks those.
 
 ### Package Macros and Warnings
 
