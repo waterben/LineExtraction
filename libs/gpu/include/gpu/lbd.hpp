@@ -83,7 +83,7 @@ class SwitchedLbd {
   /// @param dy The gradient in y, with the type and size of `dx`.
   /// @param lines The line segments.
   /// @return The descriptors, `descriptors()`: one row per line in their order, and no row without a line. The row
-  /// of a line shorter than a pixel, or over a region without a gradient, is not a number, as `FdcLBD` gives it.
+  /// of a line shorter than a pixel, or over a region without a gradient, is all zeros, as `FdcLBD` gives it.
   /// @throws std::invalid_argument When the images are not 2-D matrices of one size, both `CV_16SC1` or both
   /// `CV_32FC1`, are empty while there is a line (two empty images of any type are accepted without one), when a line
   /// is not finite, or when its region reaches beyond 2^24 pixels from the origin: the center's coordinate plus half

@@ -168,6 +168,7 @@ print(evaluate_reconstruction(result.segments_3d, gt.gt_lines_3d))
 |-------|---------|---------|
 | `min_length` | 25.0 | Segments no longer than this, in pixels, are dropped |
 | `ratio_threshold` | 0.75 | Ratio test: a match is kept if its descriptor distance is at most this share of the second best one; 1.0 keeps all ([report](../../docs/results/reconstruction-benchmark.md#the-ratio-test)) |
+| `cross_check` | `True` | Keep a match only if its left line is also the closest candidate of its right line, so no right line is matched twice ([report](../../docs/results/reconstruction-benchmark.md#the-cross-check)) |
 | `use_stereo_filter` | `True` | Restrict matching with `StereoLineFilter`, for a rectified pair; it rejects a negative disparity |
 | `stereo_max_distance` | 10000.0 | Filter: largest disparity of the segment midpoints in pixels |
 | `stereo_angle_threshold` | 30.0 | Filter: largest angle between the segments in degrees |

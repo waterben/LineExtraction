@@ -478,3 +478,27 @@ TEST_F(NMSTest, LargeSobelKeepsDiagonalEdges) {
     }
   }
 }
+
+// Linking and pattern detectors size their direction tables with NUM_DIR, so it has to cover every index map() gives.
+TEST(NmsDirectionTest, DirectionCountCoversEveryIndex) {
+  EXPECT_EQ((lsfm::EMap8<float>::NUM_DIR), 8);
+  EXPECT_EQ((lsfm::PreciseNMS<float, float, false, float>::NUM_DIR), 8);
+  int largest = 0;
+  for (int i = 0; i < 360; ++i) {
+    const float angle = static_cast<float>(i) * 3.14159265f / 180.f;
+    char dir = 0;
+    lsfm::EMap8<float>::map(dir, std::cos(angle), std::sin(angle));
+    largest = std::max(largest, static_cast<int>(dir));
+  }
+  EXPECT_EQ(largest + 1, lsfm::EMap8<float>::NUM_DIR);
+}
+
+// A suppression that was assigned from a temporary reads and sets its own settings.
+TEST(NonMaximaSuppressionSettings, AnAssignedSuppressionSetsItsOwnThresholds) {
+  NonMaximaSuppression<short, int, double> nms;
+  nms = NonMaximaSuppression<short, int, double>(0.1, 0.2);
+  EXPECT_DOUBLE_EQ(nms.value("nms_th_low").getDouble(), 0.1);
+  nms.value("nms_th_low", Value(0.05));
+  EXPECT_DOUBLE_EQ(nms.thresholdLow(), 0.05);
+  EXPECT_DOUBLE_EQ(nms.thresholdHigh(), 0.2);
+}

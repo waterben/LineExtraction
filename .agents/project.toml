@@ -198,7 +198,7 @@ sanitize-cpp-ubsan = '''patterns="$(python3 -m tools.cpp.roots --patterns)" && b
 sanitize-cpp-tsan = '''patterns="$(python3 -m tools.cpp.roots --patterns)" && bazel test --config=tsan {BAZEL_FLAGS:} $patterns'''
 coverage-cpp = '''patterns="$(python3 -m tools.cpp.roots --patterns)" && bazel coverage --combined_report=lcov {BAZEL_FLAGS:} $patterns && uv run python -m tools.cpp.coverage_check'''
 # Optimized, and one after another, since two at once measure each other.
-bench-cpp = '''universe="$(python3 -m tools.cpp.roots --universe)" && targets="$(bazel query {BAZEL_FLAGS:} "attr(tags, '\bbenchmark\b', $universe)")" && for target in $targets; do bazel run -c opt {BAZEL_FLAGS:} "$target" || exit 1; done'''
+bench-cpp = '''universe="$(python3 -m tools.cpp.roots --universe)" && targets="$(bazel query "attr(tags, '\bbenchmark\b', $universe)")" && for target in $targets; do bazel run -c opt {BAZEL_FLAGS:} "$target" || exit 1; done'''
 py-test-exit-check = "python3 -m tools.quality.py_test_exit"
 license-check = "python3 tools/license_check.py --bazel bazel"
 core-build = "bazel build --build_tag_filters=-contrib //libs/... //python/... && bazel test --build_tag_filters=-contrib --test_tag_filters=-contrib //libs/... //python/..."
@@ -211,7 +211,9 @@ compile-commands = "uv run python -m tools.cpp.compile_commands {BAZEL_FLAGS:}"
 cpp-roots = "python3 -m tools.cpp.roots --write"
 cpp-roots-check = "python3 -m tools.cpp.roots --check"
 docs-cpp = "uv run python -m tools.cpp.api_docs"
-wheel = '''universe="$(python3 -m tools.cpp.roots --universe)" && wheels="$(bazel query {BAZEL_FLAGS:} "kind('^py_wheel rule$', $universe)")" && bazel build {BAZEL_FLAGS:} $wheels'''
+# The wheels are in python/, beside the C++ roots. `bazel query` takes no build
+# option, so BAZEL_FLAGS go to the build alone, here and in bench-cpp.
+wheel = '''universe="$(python3 -m tools.cpp.roots --universe) + //python/..." && wheels="$(bazel query "kind('^py_wheel rule$', $universe)")" && bazel build {BAZEL_FLAGS:} $wheels'''
 bindings-env = "uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}"
 bindings-lock = '''uv pip compile tools/bazel/python/requirements.in -o tools/bazel/python/requirements_lock.txt --python-version "$(cat .python-version)" --generate-hashes --custom-compile-command "python3 -m tools.ci.targets run bindings-lock" --quiet'''
 clean = '''set -e

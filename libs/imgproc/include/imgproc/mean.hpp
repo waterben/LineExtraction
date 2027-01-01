@@ -73,9 +73,12 @@ inline FT sampleDistance(FT length, FT samples) {
 /// @tparam IP Interpolator type (defaults to LinearInterpolator).
 template <class FT, class MT, class IP = LinearInterpolator<FT, MT>>
 struct Mean {
-  typedef FT float_type;          ///< Floating-point type for calculations.
-  typedef MT mat_type;            ///< Matrix element type.
-  typedef IP interpolation_type;  ///< Interpolation policy type.
+  /// @brief Floating-point type for calculations.
+  typedef FT float_type;
+  /// @brief Matrix element type.
+  typedef MT mat_type;
+  /// @brief Interpolation policy type.
+  typedef IP interpolation_type;
 
   /// @brief Compute mean value along a line segment.
   ///
@@ -192,9 +195,12 @@ struct Mean {
 /// @tparam IP Interpolator type (defaults to LinearInterpolator).
 template <class FT, class MT, class IP = LinearInterpolator<FT, MT>>
 struct MeanSampled {
-  typedef FT float_type;          ///< Floating-point type for calculations.
-  typedef MT mat_type;            ///< Matrix element type.
-  typedef IP interpolation_type;  ///< Interpolation policy type.
+  /// @brief Floating-point type for calculations.
+  typedef FT float_type;
+  /// @brief Matrix element type.
+  typedef MT mat_type;
+  /// @brief Interpolation policy type.
+  typedef IP interpolation_type;
 
   /// @brief Compute mean value along a line segment.
   /// @tparam PT Point template type (e.g., Vec2).
@@ -246,9 +252,12 @@ struct MeanSampled {
 /// @tparam IP Interpolator type (defaults to LinearInterpolator).
 template <class FT, class MT, class IP = LinearInterpolator<FT, MT>>
 struct FastMean {
-  typedef FT float_type;          ///< Floating-point type for calculations.
-  typedef MT mat_type;            ///< Matrix element type.
-  typedef IP interpolation_type;  ///< Interpolation policy type.
+  /// @brief Floating-point type for calculations.
+  typedef FT float_type;
+  /// @brief Matrix element type.
+  typedef MT mat_type;
+  /// @brief Interpolation policy type.
+  typedef IP interpolation_type;
 
   /// @brief Compute mean value along a line segment using fast axis-aligned traversal.
   ///
@@ -307,11 +316,11 @@ struct FastMean {
  private:
   /// @brief Whole positions of a line along its main axis, with the position across it.
   struct Range {
-    int beg;                             ///< First position along the main axis.
-    int end;                             ///< Position after the last one.
-    FT cross;                            ///< Position across the main axis at the first position.
-    FT slope;                            ///< Change across the main axis for each step.
-    detail::SampleRange<FT, IP> across;  ///< Positions across the main axis the interpolator can read.
+    int beg;                             ///< @brief First position along the main axis.
+    int end;                             ///< @brief Position after the last one.
+    FT cross;                            ///< @brief Position across the main axis at the first position.
+    FT slope;                            ///< @brief Change across the main axis for each step.
+    detail::SampleRange<FT, IP> across;  ///< @brief Positions across the main axis the interpolator can read.
 
     /// @brief Position of a sample across the main axis.
     /// @param n Index of the sample.
@@ -396,9 +405,12 @@ struct FastMean {
 /// @tparam IP Interpolator type (defaults to LinearInterpolator).
 template <class FT, class MT, class IP = LinearInterpolator<FT, MT>>
 struct FastMeanSampled {
-  typedef FT float_type;          ///< Floating-point type for calculations.
-  typedef MT mat_type;            ///< Matrix element type.
-  typedef IP interpolation_type;  ///< Interpolation policy type.
+  /// @brief Floating-point type for calculations.
+  typedef FT float_type;
+  /// @brief Matrix element type.
+  typedef MT mat_type;
+  /// @brief Interpolation policy type.
+  typedef IP interpolation_type;
 
   /// @brief Compute mean value along a line segment.
   /// @tparam PT Point template type (e.g., Vec2).
@@ -456,10 +468,10 @@ struct FastMeanSampled {
 /// @tparam PT Point template type (e.g., Vec2).
 template <class FT, template <class> class PT>
 struct MeanHelper {
-  /// Function pointer type for mean computation.
+  /// @brief Function pointer type for mean computation.
   typedef FT (*func_type)(const cv::Mat&, const LineSegment<FT, PT>&, FT param);
 
-  /// Function pointer type for mean computation with variance output.
+  /// @brief Function pointer type for mean computation with variance output.
   typedef FT (*func_type_variance)(FT&, const cv::Mat&, const LineSegment<FT, PT>&, FT param);
 };
 

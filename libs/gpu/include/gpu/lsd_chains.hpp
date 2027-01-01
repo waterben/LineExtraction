@@ -196,53 +196,53 @@ class LsdChains : public LsdBase<FT> {
   }
 
   void init() {
-    this->add(
+    this->template addOwned<LsdChains>(
         "nms_th_low",
-        [this](const Value& v) {
-          if (v.type()) thresholdLow(v.get<FT>());
-          return Value(thresholdLow());
+        [](LsdChains& self, const Value& v) {
+          if (v.type()) self.thresholdLow(v.get<FT>());
+          return Value(self.thresholdLow());
         },
         "Lower threshold.");
-    this->add(
+    this->template addOwned<LsdChains>(
         "nms_th_high",
-        [this](const Value& v) {
-          if (v.type()) thresholdHigh(v.get<FT>());
-          return Value(thresholdHigh());
+        [](LsdChains& self, const Value& v) {
+          if (v.type()) self.thresholdHigh(v.get<FT>());
+          return Value(self.thresholdHigh());
         },
         "Upper threshold.");
-    this->add(
+    this->template addOwned<LsdChains>(
         "edge_min_pixels",
-        [this](const Value& v) {
-          if (v.type()) minPixels(v.getInt());
-          return Value(minPixels());
+        [](LsdChains& self, const Value& v) {
+          if (v.type()) self.minPixels(v.getInt());
+          return Value(self.minPixels());
         },
         "Minimal number of support pixels for line segment.");
-    this->add(
+    this->template addOwned<LsdChains>(
         "edge_max_gap",
-        [this](const Value& v) {
-          if (v.type()) maxGap(v.getInt());
-          return Value(maxGap());
+        [](LsdChains& self, const Value& v) {
+          if (v.type()) self.maxGap(v.getInt());
+          return Value(self.maxGap());
         },
         "Maximum pixel number of gaps.");
-    this->add(
+    this->template addOwned<LsdChains>(
         "split_error_distance",
-        [this](const Value& v) {
-          if (v.type()) distance(v.get<FT>());
-          return Value(distance());
+        [](LsdChains& self, const Value& v) {
+          if (v.type()) self.distance(v.get<FT>());
+          return Value(self.distance());
         },
         "Maximum error distance before line segment is split.");
-    this->add(
+    this->template addOwned<LsdChains>(
         "line_flags",
-        [this](const Value& v) {
-          if (v.type()) flags(v.getInt());
-          return Value(flags());
+        [](LsdChains& self, const Value& v) {
+          if (v.type()) self.flags(v.getInt());
+          return Value(self.flags());
         },
         "Flags for line detector: 0 - none, 2 - corner rule.");
-    this->add(
+    this->template addOwned<LsdChains>(
         "grad_kernel_size",
-        [this](const Value& v) {
-          if (v.type()) kernelSize(v.getInt());
-          return Value(kernelSize());
+        [](LsdChains& self, const Value& v) {
+          if (v.type()) self.kernelSize(v.getInt());
+          return Value(self.kernelSize());
         },
         "Kernel size of the Sobel derivative, 3, 5 or 7.");
   }

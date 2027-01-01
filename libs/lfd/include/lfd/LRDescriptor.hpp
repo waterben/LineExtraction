@@ -88,10 +88,14 @@ class FdcGenericLR : public Fdc<FT, GT, LRDescritpor<FT, Helper::dscSize>> {
   }
 
  public:
-  typedef typename Fdc<FT, GT, LRDescritpor<FT, Helper::dscSize>>::Ptr FdcPtr;           ///< Combined creator pointer
-  typedef typename FdcObj<FT, GT, LRDescritpor<FT, Helper::dscSize>>::Ptr CustomFdcPtr;  ///< Object creator pointer
-  typedef typename FdcMat<FT, GT>::Ptr SimpleFdcPtr;                                     ///< Matrix creator pointer
-  typedef LRDescritpor<FT, Helper::dscSize> descriptor_type;                             ///< Descriptor type produced
+  /// @brief Combined creator pointer
+  typedef typename Fdc<FT, GT, LRDescritpor<FT, Helper::dscSize>>::Ptr FdcPtr;
+  /// @brief Object creator pointer
+  typedef typename FdcObj<FT, GT, LRDescritpor<FT, Helper::dscSize>>::Ptr CustomFdcPtr;
+  /// @brief Matrix creator pointer
+  typedef typename FdcMat<FT, GT>::Ptr SimpleFdcPtr;
+  /// @brief Descriptor type produced
+  typedef LRDescritpor<FT, Helper::dscSize> descriptor_type;
 
   /// @brief Construct a left-right descriptor creator.
   /// @param data Input data map (images, gradients, etc.)
@@ -147,10 +151,10 @@ class FdcGenericLR : public Fdc<FT, GT, LRDescritpor<FT, Helper::dscSize>> {
     }
   }
 
-  std::vector<cv::Mat> data_;  ///< Input image/gradient data
-  FT pos_;                     ///< Position offset from line center
-  FT stepDir_;                 ///< Step direction for sampling
-  FT lstep_;                   ///< Length step for sampling along the line
+  std::vector<cv::Mat> data_;  ///< @brief Input image/gradient data
+  FT pos_;                     ///< @brief Position offset from line center
+  FT stepDir_;                 ///< @brief Step direction for sampling
+  FT lstep_;                   ///< @brief Length step for sampling along the line
 
  protected:
   /// @brief Create a descriptor into raw float pointer.

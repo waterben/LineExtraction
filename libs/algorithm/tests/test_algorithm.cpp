@@ -663,3 +663,13 @@ TEST(SearchResultTest, TopN) {
   EXPECT_DOUBLE_EQ(top3[1].score, 0.8);
   EXPECT_DOUBLE_EQ(top3[2].score, 0.7);
 }
+
+// A copy reads and sets its own settings and leaves the source as it was.
+TEST(LineMergeTest, ACopySetsItsOwnSettings) {
+  LineMerge<double> source;
+  const double before = source.value("max_dist").getDouble();
+  LineMerge<double> copy(source);
+  copy.value("max_dist", Value(before + 5.0));
+  EXPECT_DOUBLE_EQ(copy.value("max_dist").getDouble(), before + 5.0);
+  EXPECT_DOUBLE_EQ(source.value("max_dist").getDouble(), before);
+}

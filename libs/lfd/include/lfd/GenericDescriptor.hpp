@@ -119,8 +119,8 @@ struct GenericDescritpor {
 /// @tparam Interpolator Sub-pixel interpolation strategy
 template <class FT, uint size = 3, uint step = 2, class Interpolator = FastRoundNearestInterpolator<FT, uchar>>
 struct GchImgInterpolate {
-  static constexpr int numBands = size / step + (size % step ? 1 : 0);  ///< Number of bands across the line
-  static constexpr int dscSize = numBands * 2;                          ///< Descriptor size (mean + variance per band)
+  static constexpr int numBands = size / step + (size % step ? 1 : 0);  ///< @brief Number of bands across the line
+  static constexpr int dscSize = numBands * 2;  ///< @brief Descriptor size (mean + variance per band)
 
   /// @brief Create descriptor from image data along a line segment.
   /// @param data Pointer to input image matrices (data[0] = intensity image)
@@ -199,8 +199,8 @@ template <class FT,
           class Align = RotationAlign<FT>,
           class Interpolator = FastRoundNearestInterpolator<FT, short>>
 struct GchGradInterpolate {
-  static constexpr int numBands = size / step + (size % step ? 1 : 0);  ///< Number of bands across the line
-  static constexpr int dscSize = numBands * 8;  ///< Descriptor size (4 means + 4 variances per band)
+  static constexpr int numBands = size / step + (size % step ? 1 : 0);  ///< @brief Number of bands across the line
+  static constexpr int dscSize = numBands * 8;  ///< @brief Descriptor size (4 means + 4 variances per band)
 
   /// @brief Create descriptor from gradient data along a line segment.
   /// @param data Pointer to input matrices (data[0] = dx, data[1] = dy)
@@ -299,8 +299,8 @@ template <class FT,
           class InterpolatorG = FastRoundNearestInterpolator<FT, short>,
           class InterpolatorI = FastRoundNearestInterpolator<FT, uchar>>
 struct GchGradImgInterpolate {
-  static constexpr int numBands = size / step + (size % step ? 1 : 0);  ///< Number of bands across the line
-  static constexpr int dscSize = numBands * 10;  ///< Descriptor size (5 means + 5 variances per band)
+  static constexpr int numBands = size / step + (size % step ? 1 : 0);  ///< @brief Number of bands across the line
+  static constexpr int dscSize = numBands * 10;  ///< @brief Descriptor size (5 means + 5 variances per band)
 
   /// @brief Create descriptor from gradient and image data along a line segment.
   /// @param data Pointer to input matrices (data[0] = dx, data[1] = dy, data[2] = image)
@@ -375,11 +375,14 @@ struct GchGradImgInterpolate {
 template <class FT, class GT = LineSegment<FT>, class Helper = GchImgInterpolate<FT>>
 class FdcGeneric : public Fdc<FT, GT, GenericDescritpor<FT, Helper::dscSize>> {
  public:
-  typedef typename Fdc<FT, GT, GenericDescritpor<FT, Helper::dscSize>>::Ptr FdcPtr;  ///< Pointer to base Fdc type
-  typedef typename FdcObj<FT, GT, GenericDescritpor<FT, Helper::dscSize>>::Ptr
-      CustomFdcPtr;                                                ///< Pointer to object-based Fdc type
-  typedef typename FdcMat<FT, GT>::Ptr SimpleFdcPtr;               ///< Pointer to matrix-based Fdc type
-  typedef GenericDescritpor<FT, Helper::dscSize> descriptor_type;  ///< The descriptor type produced
+  /// @brief Pointer to base Fdc type
+  typedef typename Fdc<FT, GT, GenericDescritpor<FT, Helper::dscSize>>::Ptr FdcPtr;
+  /// @brief Pointer to object-based Fdc type
+  typedef typename FdcObj<FT, GT, GenericDescritpor<FT, Helper::dscSize>>::Ptr CustomFdcPtr;
+  /// @brief Pointer to matrix-based Fdc type
+  typedef typename FdcMat<FT, GT>::Ptr SimpleFdcPtr;
+  /// @brief The descriptor type produced
+  typedef GenericDescritpor<FT, Helper::dscSize> descriptor_type;
 
   /// @brief Construct a generic descriptor creator.
   /// @param data Map of named input matrices (e.g., "img", "gx", "gy")
@@ -437,8 +440,8 @@ class FdcGeneric : public Fdc<FT, GT, GenericDescritpor<FT, Helper::dscSize>> {
     }
   }
 
-  std::vector<cv::Mat> data_;  ///< Input image/gradient data matrices
-  FT pos_, stepDir_, lstep_;   ///< Orthogonal offset, step direction, and step size along the line
+  std::vector<cv::Mat> data_;  ///< @brief Input image/gradient data matrices
+  FT pos_, stepDir_, lstep_;   ///< @brief Orthogonal offset, step direction, and step size along the line
 
  protected:
   /// @brief Create descriptor into a raw float buffer (internal implementation).

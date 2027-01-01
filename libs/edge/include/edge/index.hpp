@@ -467,7 +467,7 @@ struct IndexConvert<index_type> {
     if (p.empty()) return;
     size_t s = p.size();
     ret.resize(s);
-    toVec(&p[0], &p[0] + s, &ret[0], cols);
+    toIndex(&p[0], &p[0] + s, &ret[0], cols);
   }
 
   static inline void convert(const index_type* beg,

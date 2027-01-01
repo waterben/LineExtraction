@@ -557,13 +557,11 @@ class FastNlMeansOperator : public ImageOperator {
   virtual ~FastNlMeansOperator() {}
 
   /// @brief Denoise the image with non-local means.
+  ///
+  /// The channels of a color image are compared and averaged together. OpenCV's cv::fastNlMeansDenoisingColored,
+  /// which splits brightness from color first, removed less noise at the same strength.
   /// @param[in,out] img Image to denoise.
-  virtual void apply(cv::Mat& img) {
-    if (img.depth() == 3)
-      cv::fastNlMeansDenoisingColored(img, img, h_, h_, tmpWinSize_, searchWinSize_);
-    else
-      cv::fastNlMeansDenoising(img, img, h_, tmpWinSize_, searchWinSize_);
-  }
+  virtual void apply(cv::Mat& img) { cv::fastNlMeansDenoising(img, img, h_, tmpWinSize_, searchWinSize_); }
 
   using ImageOperator::apply;
   using ImageOperator::name;
@@ -621,6 +619,10 @@ class UniformNoiseOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator.
+  /// @param l Lower bound of the noise.
+  /// @param u Upper bound of the noise.
+  /// @return The operator.
   static ImageOperatorPtr create(double l, double u) { return ImageOperatorPtr(new UniformNoiseOperator(l, u)); }
 };
 
@@ -630,8 +632,8 @@ class UniformNoiseOperator : public ImageOperator {
 /// Adds noise sampled from a Gaussian (normal) distribution N(mean, sigma²)
 /// to each pixel. Commonly used for simulating sensor noise.
 class GaussianNoiseOperator : public ImageOperator {
-  double sigma_;  ///< Standard deviation of Gaussian noise.
-  double mean_;   ///< Mean of Gaussian noise.
+  double sigma_;  ///< @brief Standard deviation of Gaussian noise.
+  double mean_;   ///< @brief Mean of Gaussian noise.
 
  public:
   /// @brief Construct a Gaussian noise operator.
@@ -640,6 +642,8 @@ class GaussianNoiseOperator : public ImageOperator {
   GaussianNoiseOperator(double s, double m = 0) : ImageOperator("GaussionNoise"), sigma_(s), mean_(m) {}
   virtual ~GaussianNoiseOperator() {}
 
+  /// @brief Add the noise to an image.
+  /// @param img [in,out] Image to add noise to.
   virtual void apply(cv::Mat& img) {
     cv::Mat noise(img.size(), CV_64F, cv::Scalar(0));
     int type = img.type();
@@ -664,6 +668,10 @@ class GaussianNoiseOperator : public ImageOperator {
   using ImageOperator::apply;
   using ImageOperator::name;
 
+  /// @brief Create the operator.
+  /// @param s Standard deviation of the noise.
+  /// @param m Mean of the noise.
+  /// @return The operator.
   static ImageOperatorPtr create(double s, double m = 0) { return ImageOperatorPtr(new GaussianNoiseOperator(s, m)); }
 };
 

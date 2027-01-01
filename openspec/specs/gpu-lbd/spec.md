@@ -70,7 +70,7 @@ the origin, and bands or a band width outside 1 to 100 MUST be refused with
 ### Requirement: The GPU descriptors equal the CPU descriptors
 
 On a CUDA device `describe` SHALL return the CPU path's descriptors value for
-value, with a value that is not a number where the CPU path has one, in a build
+value, with a row of zeros where the CPU path has one, in a build
 whose CPU code does not fuse a multiplication and an addition.
 
 #### Scenario: Device and CPU agree

@@ -574,7 +574,7 @@ lines.
 
 The reference `describe` returns shows the last call's result; a `cv::Mat` copied
 from it keeps its own. A line shorter than a pixel, or one over a region without
-a gradient, gets a row that is not a number, as `FdcLBD` gives it; leave such
+a gradient, gets a row of zeros, as `FdcLBD` gives it; leave such
 rows out of a match with the matcher's masks. A line that is not finite is
 refused with `std::invalid_argument`, and so is one whose region reaches beyond
 2^24 pixels from the origin: the center's coordinate plus half the length plus

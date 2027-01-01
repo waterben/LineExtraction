@@ -19,6 +19,7 @@ tools/agents/tests/openspec_schemas_test.sh
 tools/release/build.sh
 .vscode/find_debug_targets.sh
 tools/scripts/benchmark_at_commit.sh
+tools/scripts/color_test_first_version.sh
 tools/scripts/detect_bazel_features.sh
 tools/scripts/setup_eth3d.sh
 tools/scripts/setup_hpatches.sh

@@ -179,17 +179,15 @@ class PCLgf : public PhaseCongruency<IT, FT, FT, FT, FT> {
 
   /// @brief Initialize ValueManager parameters.
   void init() {
-    this->add("grad_numScales", std::bind(&PCLgf::numScales, this, std::placeholders::_1), "Number of scales.");
-    this->add("grad_minWaveLength", std::bind(&PCLgf::minWaveLength, this, std::placeholders::_1),
-              "Minimal wave length.");
-    this->add("grad_mult", std::bind(&PCLgf::mult, this, std::placeholders::_1), "mult.");
-    this->add("grad_sigmaOnf", std::bind(&PCLgf::sigmaOnf, this, std::placeholders::_1), "sigmaOnf.");
-    this->add("grad_k", std::bind(&PCLgf::k, this, std::placeholders::_1), "k.");
-    this->add("grad_cutOff", std::bind(&PCLgf::cutOff, this, std::placeholders::_1), "cutOff.");
-    this->add("grad_g", std::bind(&PCLgf::g, this, std::placeholders::_1), "g.");
-    this->add("grad_deviationGain", std::bind(&PCLgf::deviationGain, this, std::placeholders::_1), "deviationGain.");
-    this->add("grad_noiseMethod", std::bind(&PCLgf::noiseMethod, this, std::placeholders::_1),
-              "Noise method: 0 = none, -1 = dsdf, -2 = sdf, > 0 = threshold.");
+    this->add("grad_numScales", &PCLgf::numScales, "Number of scales.");
+    this->add("grad_minWaveLength", &PCLgf::minWaveLength, "Minimal wave length.");
+    this->add("grad_mult", &PCLgf::mult, "mult.");
+    this->add("grad_sigmaOnf", &PCLgf::sigmaOnf, "sigmaOnf.");
+    this->add("grad_k", &PCLgf::k, "k.");
+    this->add("grad_cutOff", &PCLgf::cutOff, "cutOff.");
+    this->add("grad_g", &PCLgf::g, "g.");
+    this->add("grad_deviationGain", &PCLgf::deviationGain, "deviationGain.");
+    this->add("grad_noiseMethod", &PCLgf::noiseMethod, "Noise method: 0 = none, -1 = dsdf, -2 = sdf, > 0 = threshold.");
     max_response();
   }
 

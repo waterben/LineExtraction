@@ -34,22 +34,28 @@ namespace lsfm {
 template <class FT, class GV, class descriptor_type = lsfm::FdMat<FT>>
 class MotionPointMatcher : public OptionManager {
  public:
-  typedef FT float_type;                                         ///< Float type used
-  typedef GV geometric_vector;                                   ///< Geometric vector type
-  typedef typename geometric_vector::value_type geometric_type;  ///< Geometric element type
-  typedef std::vector<descriptor_type> descriptor_vector;        ///< Descriptor vector type
-  typedef DescriptorMatch<FT> match_type;                        ///< Match result type
-  typedef std::vector<match_type> match_vector;                  ///< Match result vector type
+  /// @brief Float type used
+  typedef FT float_type;
+  /// @brief Geometric vector type
+  typedef GV geometric_vector;
+  /// @brief Geometric element type
+  typedef typename geometric_vector::value_type geometric_type;
+  /// @brief Descriptor vector type
+  typedef std::vector<descriptor_type> descriptor_vector;
+  /// @brief Match result type
+  typedef DescriptorMatch<FT> match_type;
+  /// @brief Match result vector type
+  typedef std::vector<match_type> match_vector;
 
 
  private:
-  MotionLineFilter<FT, GV> mlf;                       ///< Motion line filter for candidates
-  FmBruteForce<FT, descriptor_type, match_type> bfm;  ///< Brute force matcher
-  descriptor_vector dscLeft_;                         ///< New frame descriptors
-  descriptor_vector dscRight_;                        ///< Previous frame descriptors
-  std::vector<size_t> mLeft_;                         ///< New frame match counts
-  std::vector<size_t> mRight_;                        ///< Previous frame match counts
-  FT distTh_;                                         ///< Largest distance in pixels
+  MotionLineFilter<FT, GV> mlf;                       ///< @brief Motion line filter for candidates
+  FmBruteForce<FT, descriptor_type, match_type> bfm;  ///< @brief Brute force matcher
+  descriptor_vector dscLeft_;                         ///< @brief New frame descriptors
+  descriptor_vector dscRight_;                        ///< @brief Previous frame descriptors
+  std::vector<size_t> mLeft_;                         ///< @brief New frame match counts
+  std::vector<size_t> mRight_;                        ///< @brief Previous frame match counts
+  FT distTh_;                                         ///< @brief Largest distance in pixels
 
  public:
   /// @brief Construct a motion point matcher.

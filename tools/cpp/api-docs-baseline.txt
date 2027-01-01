@@ -111,7 +111,6 @@ libs/geometry/include/geometry/camera.hpp: variable lsfm::CameraPluecker::camMCO
 libs/geometry/include/geometry/camera.hpp: variable lsfm::CameraPluecker::rotMt_
 libs/geometry/include/geometry/eigen2cv.hpp: enum cv::DataType< lsfm::Matx< FT, m, n > >::
 libs/geometry/include/geometry/eigen2cv.hpp: namespace cv
-libs/geometry/include/geometry/eigen2cv.hpp: type alias cv::DataType< lsfm::Matx< FT, m, n > >::vec_type
 libs/geometry/include/geometry/line.hpp: variable lsfm::Line::nx_
 libs/geometry/include/geometry/line.hpp: variable lsfm::Line::ny_
 libs/geometry/include/geometry/line.hpp: variable lsfm::LineSegment::beg_
@@ -128,7 +127,6 @@ libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::AffineOperator::
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::BilateralOperator::~BilateralOperator
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::BlurOperator::~BlurOperator
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::GaussianBlurOperator::~GaussianBlurOperator
-libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::GaussianNoiseOperator::create
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::GaussianNoiseOperator::~GaussianNoiseOperator
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::ImageOperator::~ImageOperator
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::MedianBlurOperator::~MedianBlurOperator
@@ -139,13 +137,10 @@ libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::ResizeOperator::
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::RotateOperator::~RotateOperator
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::ScaleOperator::~ScaleOperator
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::TranslateOperator::~TranslateOperator
-libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::UniformNoiseOperator::create
 libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::UniformNoiseOperator::~UniformNoiseOperator
 libs/imgproc/include/imgproc/interpolate.hpp: type alias lsfm::Fixed2BorderInterpolator::float_type
 libs/imgproc/include/imgproc/interpolate.hpp: type alias lsfm::Fixed2BorderInterpolator::mat_type
 libs/imgproc/include/imgproc/laplace.hpp: function lsfm::LaplaceI::~LaplaceI
-libs/imgproc/include/imgproc/magnitude.hpp: function lsfm::AbsoluteMagnitude::AbsoluteMagnitude
-libs/imgproc/include/imgproc/magnitude.hpp: function lsfm::Magnitude::Magnitude
 libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyI::PhaseCongruencyI
 libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyI::~PhaseCongruencyI
 libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyLaplaceI::PhaseCongruencyLaplaceI
@@ -184,18 +179,7 @@ libs/lsd/include/lsd/lsd_edta.hpp: variable LS::ex
 libs/lsd/include/lsd/lsd_edta.hpp: variable LS::ey
 libs/lsd/include/lsd/lsd_edta.hpp: variable LS::sx
 libs/lsd/include/lsd/lsd_edta.hpp: variable LS::sy
-libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::ImageData
-libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::Line
-libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::LineSegment
-libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::LineSegmentVector
-libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::LineVector
-libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::PointVector
-libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::float_type
-libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::line_point
-libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::point_type
-libs/lsd/include/lsd/lsd_fgioi.hpp: function lsfm::LsdFGioi::lineData
 libs/lsd/include/lsd/lsd_ld.hpp: function lsfm::LsdLd::init
-libs/lsd/include/lsd/lsd_ld.hpp: function lsfm::LsdLdES::init
 libs/lsd/include/lsd/lsd_ld.hpp: variable lsfm::LsdLd::points_
 libs/utility/include/utility/console_app.hpp: function lsfm::ConsoleApp::~ConsoleApp
 libs/utility/include/utility/console_app_interface.hpp: function lsfm::ConsoleAppInterface::~ConsoleAppInterface

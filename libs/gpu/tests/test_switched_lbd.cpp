@@ -9,7 +9,6 @@
 
 #include <gtest/gtest.h>
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -96,20 +95,14 @@ cv::Mat reference(const cv::Mat& dx, const cv::Mat& dy, const Lines& lines, cons
   return descriptors;
 }
 
-/// @brief Expect the same matrix value by value, a value that is not a number matching one that is not either.
+/// @brief Expect the same matrix value by value.
 void expect_same(const cv::Mat& actual, const cv::Mat& expected) {
   ASSERT_EQ(actual.type(), expected.type());
   ASSERT_EQ(actual.rows, expected.rows);
   ASSERT_EQ(actual.cols, expected.cols);
   for (int row = 0; row != actual.rows; ++row) {
     for (int col = 0; col != actual.cols; ++col) {
-      const float a = actual.at<float>(row, col);
-      const float e = expected.at<float>(row, col);
-      if (std::isnan(e)) {
-        ASSERT_TRUE(std::isnan(a)) << "line " << row << ", value " << col;
-      } else {
-        ASSERT_EQ(a, e) << "line " << row << ", value " << col;
-      }
+      ASSERT_EQ(actual.at<float>(row, col), expected.at<float>(row, col)) << "line " << row << ", value " << col;
     }
   }
 }
@@ -122,8 +115,10 @@ TEST(CpuPath, ShortGradientsGiveTheDescriptorsOfFdcLbd) {
   EXPECT_EQ(&descriptors, &lbd.descriptors());
   EXPECT_EQ(descriptors.cols, 72);
   expect_same(descriptors, reference<short>(dx, dy, several_lines()));
-  // The comparison is not one of values that are all not a number.
-  EXPECT_TRUE(cv::checkRange(descriptors.row(0)));
+  // The comparison is not one of zeros alone, which only the line shorter than a pixel and the point give.
+  EXPECT_TRUE(cv::checkRange(descriptors));
+  EXPECT_GT(cv::norm(descriptors.row(0)), 0.0);
+  EXPECT_EQ(cv::norm(descriptors.row(8)), 0.0);
 }
 
 TEST(CpuPath, FloatGradientsGiveTheDescriptorsOfFdcLbd) {
@@ -131,7 +126,7 @@ TEST(CpuPath, FloatGradientsGiveTheDescriptorsOfFdcLbd) {
   const cv::Mat dy = gradient(CV_32FC1, 4);
   SwitchedLbd lbd = cpu_lbd();
   expect_same(lbd.describe(dx, dy, several_lines()), reference<float>(dx, dy, several_lines()));
-  EXPECT_TRUE(cv::checkRange(lbd.descriptors().row(0)));
+  EXPECT_GT(cv::norm(lbd.descriptors().row(0)), 0.0);
 }
 
 TEST(CpuPath, OtherBandsAndWidthsGiveTheDescriptorsOfFdcLbd) {

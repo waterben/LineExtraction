@@ -45,6 +45,8 @@ How to call them is in the [library's README](../../libs/lfd/README.md#feature-d
   a segment along its contrast, which gives that. The Hough detectors do not: turn
   their segments with `directedSegments` first.
 - LBD does not adapt to a change of scale.
+- A segment shorter than one pixel, or one without any gradient around it, gets an LBD
+  descriptor of zeros. Two such descriptors are alike, so they say nothing about a match.
 - It cannot tell lines apart that look alike, as on a facade. The
   [line graph](line-graph.md) helps there.
 - On a strong change of the perspective, matches of LBD fall behind those of OpenCV's

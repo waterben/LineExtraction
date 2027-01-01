@@ -48,8 +48,8 @@ class FdcMatI {
   void createMat(const GV<GT, Args...>& input, cv::Mat& dst) {
     int rows = static_cast<int>(input.size()), cols = static_cast<int>(this->size());
 
-    // if dst is not initialized properly, do it now
-    if (dst.empty() || dst.rows != rows || dst.cols != cols) dst.create(rows, cols, cv::DataType<FT>::type);
+    // keeps a matrix that already has this size and element type
+    dst.create(rows, cols, cv::DataType<FT>::type);
 
     int r = 0;
     for_each(input.begin(), input.end(), [this, &r, &dst](const GT& gt) {

@@ -184,3 +184,11 @@ TEST(SpeTest, MixedTypeCombinations) {
 }
 
 }  // namespace
+
+// An integer magnitude gives the same fraction of a pixel as a floating-point one.
+TEST(SpeTest, IntegerMagnitudesKeepTheFraction) {
+  EXPECT_FLOAT_EQ((lsfm::QuadraticEstimate<float, int>::estimate(10, 4, 8)), 0.25f);
+  EXPECT_FLOAT_EQ((lsfm::SobelEstimate<float, int>::estimate(10, 4, 8)), 0.2f);
+  EXPECT_FLOAT_EQ((lsfm::QuadraticEstimate<float, int>::estimate(10, 8, 4)), -0.25f);
+  EXPECT_FLOAT_EQ((lsfm::SobelEstimate<float, int>::estimate(10, 8, 4)), -0.2f);
+}

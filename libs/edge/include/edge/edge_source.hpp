@@ -107,8 +107,8 @@ class EdgeSourceT : public EdgeSourceI {
   EdgeSourceT(const EdgeSourceT&);
 
   inline void init() {
-    this->addManager(erf_);
-    this->addManager(epe_);
+    this->addMember(&EdgeSourceT::erf_);
+    this->addMember(&EdgeSourceT::epe_);
   }
 
  protected:
@@ -261,7 +261,7 @@ class EdgeSourceGRAD : public EdgeSourceNMS<GRAD, NMS> {
   bool useDir_;
 
   inline void init() {
-    this->add("es_use_dir", std::bind(&EdgeSourceGRAD<GRAD, NMS>::valueUseDir, this, std::placeholders::_1),
+    this->add("es_use_dir", &EdgeSourceGRAD<GRAD, NMS>::valueUseDir,
               "If true, uses direction for non maxima suppression instead of gx and gy.");
   }
 
@@ -344,8 +344,8 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
   EdgeSourceLAPLACE(const EdgeSourceLAPLACE&);
 
   inline void init() {
-    this->addManager(laplace_);
-    this->add("es_dir_ops", std::bind(&EdgeSourceLAPLACE<LAPLACE, GRAD, ZC>::valueDirOps, this, std::placeholders::_1),
+    this->addMember(&EdgeSourceLAPLACE::laplace_);
+    this->add("es_dir_ops", &EdgeSourceLAPLACE<LAPLACE, GRAD, ZC>::valueDirOps,
               "Set direction options: None - 0, gxgy - 1 or dir - 2.");
   }
 
@@ -467,9 +467,9 @@ class EdgeSourceQUAD : public EdgeSourceNMS<QUAD, NMS> {
   EdgeSourceQUAD(const EdgeSourceQUAD&);
 
   inline void init() {
-    this->add("es_use_dir", std::bind(&EdgeSourceQUAD<QUAD, NMS>::valueUseDir, this, std::placeholders::_1),
+    this->add("es_use_dir", &EdgeSourceQUAD<QUAD, NMS>::valueUseDir,
               "If true, uses direction for non maxima suppression instead of gx and gy.");
-    this->add("es_quad_ops", std::bind(&EdgeSourceQUAD<QUAD, NMS>::valueQuadOps, this, std::placeholders::_1),
+    this->add("es_quad_ops", &EdgeSourceQUAD<QUAD, NMS>::valueQuadOps,
               "Select quadrature magnitude: odd magnitude - 0, energy - 1, pc - 2 (if available).");
   }
 
@@ -652,9 +652,9 @@ class EdgeSourceQUADZC : public EdgeSourceZC<QUAD, ZC> {
   EdgeSourceQUADZC(const EdgeSourceQUADZC&);
 
   inline void init() {
-    this->add("es_dir_ops", std::bind(&EdgeSourceQUADZC<QUAD, ZC>::valueDirOps, this, std::placeholders::_1),
+    this->add("es_dir_ops", &EdgeSourceQUADZC<QUAD, ZC>::valueDirOps,
               "Set direction options: None - 0, gxgy - 1 or dir - 2.");
-    this->add("es_quad_ops", std::bind(&EdgeSourceQUADZC<QUAD, ZC>::valueQuadOps, this, std::placeholders::_1),
+    this->add("es_quad_ops", &EdgeSourceQUADZC<QUAD, ZC>::valueQuadOps,
               "Select quadrature magnitude: odd magnitude - 0, energy - 1, pc - 2 (if available).");
   }
 

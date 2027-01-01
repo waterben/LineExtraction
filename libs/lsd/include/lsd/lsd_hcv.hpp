@@ -78,32 +78,30 @@ template <class FT,
 class LdHough : public LdBase<FT, LPT> {
   using LdBase<FT, LPT>::lines_;
 
-  ESOURCE esource_{};                 ///< Edge source for gradient and NMS
-  std::vector<cv::Vec2f> cvLines_{};  ///< Raw OpenCV Hough line output (rho, theta)
+  ESOURCE esource_{};                 ///< @brief Edge source for gradient and NMS
+  std::vector<cv::Vec2f> cvLines_{};  ///< @brief Raw OpenCV Hough line output (rho, theta)
 
-  cv::Mat binaryEdgeMap_{};                                   ///< Binary edge map from hysteresis thresholding
-  mutable typename LsdBase<FT, LPT>::ImageData imageData_{};  ///< Cached auxiliary image data
+  cv::Mat binaryEdgeMap_{};                                   ///< @brief Binary edge map from hysteresis thresholding
+  mutable typename LsdBase<FT, LPT>::ImageData imageData_{};  ///< @brief Cached auxiliary image data
 
-  double rho_{};          ///< Distance resolution of the accumulator in pixels
-  double theta_{};        ///< Angle resolution of the accumulator in radians
-  double rho_msdiv_{};    ///< Multi-scale rho divisor (0 = disabled)
-  double theta_msdiv_{};  ///< Multi-scale theta divisor (0 = disabled)
-  int voteThreshold_{};   ///< Minimum votes to accept a line
+  double rho_{};          ///< @brief Distance resolution of the accumulator in pixels
+  double theta_{};        ///< @brief Angle resolution of the accumulator in radians
+  double rho_msdiv_{};    ///< @brief Multi-scale rho divisor (0 = disabled)
+  double theta_msdiv_{};  ///< @brief Multi-scale theta divisor (0 = disabled)
+  int voteThreshold_{};   ///< @brief Minimum votes to accept a line
 
   void init() {
-    this->addManager(esource_);
+    this->addMember(&LdHough::esource_);
 
-    this->add("hough_rho", std::bind(&LdHough<FT, LPT, ESOURCE>::valueRho, this, std::placeholders::_1),
-              "Distance resolution of the accumulator in pixels.");
-    this->add("hough_theta", std::bind(&LdHough<FT, LPT, ESOURCE>::valueTheta, this, std::placeholders::_1),
-              "Angle resolution of the accumulator in radians.");
-    this->add("hough_vote_th", std::bind(&LdHough<FT, LPT, ESOURCE>::valueVoteTh, this, std::placeholders::_1),
+    this->add("hough_rho", &LdHough<FT, LPT, ESOURCE>::valueRho, "Distance resolution of the accumulator in pixels.");
+    this->add("hough_theta", &LdHough<FT, LPT, ESOURCE>::valueTheta, "Angle resolution of the accumulator in radians.");
+    this->add("hough_vote_th", &LdHough<FT, LPT, ESOURCE>::valueVoteTh,
               "Accumulator threshold parameter. Only those lines are returned that get enough votes.");
     this->add(
-        "hough_rho_msdiv", std::bind(&LdHough<FT, LPT, ESOURCE>::valueRhoMsDiv, this, std::placeholders::_1),
+        "hough_rho_msdiv", &LdHough<FT, LPT, ESOURCE>::valueRhoMsDiv,
         "For the multi-scale Hough transform, it is a divisor for the distance resolution rho (0 - no multi scale)");
     this->add(
-        "hough_theta_msdiv", std::bind(&LdHough<FT, LPT, ESOURCE>::valueThetaMsDiv, this, std::placeholders::_1),
+        "hough_theta_msdiv", &LdHough<FT, LPT, ESOURCE>::valueThetaMsDiv,
         "For the multi-scale Hough transform, it is a divisor for the distance resolution theta (0 - no multi scale)");
   }
 
@@ -114,13 +112,19 @@ class LdHough : public LdBase<FT, LPT> {
   }
 
  public:
-  typedef FT float_type;       ///< Floating-point type
-  typedef LPT<FT> line_point;  ///< Line point type
+  /// @brief Floating-point type
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
 
-  typedef typename LdBase<FT, LPT>::Line Line;              ///< Line type
-  typedef typename LdBase<FT, LPT>::LineVector LineVector;  ///< Vector of lines
-  typedef typename LdBase<FT, LPT>::ImageData ImageData;    ///< Image data type
-  typedef ESOURCE EdgeSource;                               ///< Edge source type
+  /// @brief Line type
+  typedef typename LdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Image data type
+  typedef typename LdBase<FT, LPT>::ImageData ImageData;
+  /// @brief Edge source type
+  typedef ESOURCE EdgeSource;
 
   /// @brief Create a Standard Hough Transform line detector.
   /// @param th_low Lower gradient threshold for edge detection (normalized)
@@ -310,30 +314,29 @@ template <class FT,
 class LsdHoughP : public LsdBase<FT, LPT> {
   using LsdBase<FT, LPT>::lineSegments_;
 
-  ESOURCE esource_;                 ///< Edge source for gradient and NMS
-  std::vector<cv::Vec4i> cvLines_;  ///< Raw OpenCV HoughLinesP output (x1,y1,x2,y2)
+  ESOURCE esource_;                 ///< @brief Edge source for gradient and NMS
+  std::vector<cv::Vec4i> cvLines_;  ///< @brief Raw OpenCV HoughLinesP output (x1,y1,x2,y2)
 
-  cv::Mat binaryEdgeMap_;                                   ///< Binary edge map from hysteresis thresholding
-  mutable typename LsdBase<FT, LPT>::ImageData imageData_;  ///< Cached auxiliary image data
+  cv::Mat binaryEdgeMap_;                                   ///< @brief Binary edge map from hysteresis thresholding
+  mutable typename LsdBase<FT, LPT>::ImageData imageData_;  ///< @brief Cached auxiliary image data
 
-  double rho_;         ///< Distance resolution of the accumulator in pixels
-  double theta_;       ///< Angle resolution of the accumulator in radians
-  double minLength_;   ///< Minimum segment length to accept
-  double maxGap_;      ///< Maximum gap to merge collinear segments
-  int voteThreshold_;  ///< Minimum votes to accept a line
+  double rho_;         ///< @brief Distance resolution of the accumulator in pixels
+  double theta_;       ///< @brief Angle resolution of the accumulator in radians
+  double minLength_;   ///< @brief Minimum segment length to accept
+  double maxGap_;      ///< @brief Maximum gap to merge collinear segments
+  int voteThreshold_;  ///< @brief Minimum votes to accept a line
 
   void init() {
-    this->addManager(esource_);
+    this->addMember(&LsdHoughP::esource_);
 
-    this->add("hough_rho", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueRho, this, std::placeholders::_1),
-              "Distance resolution of the accumulator in pixels.");
-    this->add("hough_theta", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueTheta, this, std::placeholders::_1),
+    this->add("hough_rho", &LsdHoughP<FT, LPT, ESOURCE>::valueRho, "Distance resolution of the accumulator in pixels.");
+    this->add("hough_theta", &LsdHoughP<FT, LPT, ESOURCE>::valueTheta,
               "Angle resolution of the accumulator in radians.");
-    this->add("hough_vote_th", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueVoteTh, this, std::placeholders::_1),
+    this->add("hough_vote_th", &LsdHoughP<FT, LPT, ESOURCE>::valueVoteTh,
               "Accumulator threshold parameter. Only those lines are returned that get enough votes.");
-    this->add("edge_min_len", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueMinLen, this, std::placeholders::_1),
+    this->add("edge_min_len", &LsdHoughP<FT, LPT, ESOURCE>::valueMinLen,
               "Minimum line length. Line segments shorter than that are rejected.");
-    this->add("edge_max_gap", std::bind(&LsdHoughP<FT, LPT, ESOURCE>::valueMaxGap, this, std::placeholders::_1),
+    this->add("edge_max_gap", &LsdHoughP<FT, LPT, ESOURCE>::valueMaxGap,
               "Maximum allowed gap between points on the same line to link them.");
   }
 
@@ -343,14 +346,21 @@ class LsdHoughP : public LsdBase<FT, LPT> {
   }
 
  public:
-  typedef FT float_type;       ///< Floating-point type
-  typedef LPT<FT> line_point;  ///< Line point type
+  /// @brief Floating-point type
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
 
-  typedef typename LsdBase<FT, LPT>::Line Line;                            ///< Line type
-  typedef typename LsdBase<FT, LPT>::LineVector LineVector;                ///< Vector of lines
-  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;              ///< Line segment type
-  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of line segments
-  typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
+  /// @brief Line type
+  typedef typename LsdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LsdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;
+  /// @brief Vector of line segments
+  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;
+  /// @brief Image data type
+  typedef typename LsdBase<FT, LPT>::ImageData ImageData;
 
   /// @brief Create a Probabilistic Hough Transform detector.
   /// @param th_low Lower gradient threshold for edge detection (normalized)

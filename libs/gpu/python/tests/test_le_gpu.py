@@ -848,9 +848,9 @@ def test_switched_lbd_cpu_mode(dtype: str, bands: int, band_width: int) -> None:
         dx.astype(np.float32), dy.astype(np.float32), bands, band_width
     )
     np.testing.assert_array_equal(descriptors, creator.create_mat(_lines()))
-    # The comparison is not one of NaN alone, which only the short line gives.
+    # The comparison is not one of zeros alone, which only the short line gives.
     np.testing.assert_array_equal(
-        np.isnan(descriptors).any(axis=1), [False, False, False, True]
+        (descriptors == 0).all(axis=1), [False, False, False, True]
     )
 
 

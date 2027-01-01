@@ -58,3 +58,23 @@ TEST(PolygonTest, TranslateRotateScale) {
   EXPECT_NEAR((verts[0] + pv).x(), 2.f + 0.f * 2.f, 1e-5f);
   EXPECT_NEAR((verts[0] + pv).y(), 3.f + 1.f * 2.f, 1e-5f);
 }
+
+TEST(PolygonTest, WorldVerticesAndEdgesAreOffsetByThePivot) {
+  Poly polygon(P2f(10.f, 20.f));
+  polygon.push_back(P2f(0.f, 0.f));
+  polygon.push_back(P2f(4.f, 0.f));
+  polygon.push_back(P2f(0.f, 3.f));
+  const Poly& view = polygon;
+
+  const auto vertices = view.wolrdVerticies();
+  ASSERT_EQ(vertices.size(), 3u);
+  EXPECT_FLOAT_EQ(vertices[1].x(), 14.f);
+  EXPECT_FLOAT_EQ(vertices[1].y(), 20.f);
+  const auto edges = view.worldEdges();
+  ASSERT_EQ(edges.size(), 3u);
+  EXPECT_FLOAT_EQ(edges[2].startPoint().x(), 10.f);
+  EXPECT_FLOAT_EQ(edges[2].startPoint().y(), 23.f);
+
+  polygon.clear();
+  EXPECT_TRUE(polygon.empty());
+}

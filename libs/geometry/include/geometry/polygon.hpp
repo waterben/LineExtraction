@@ -109,7 +109,8 @@ class Polygon {
   inline VertexVector wolrdVerticies() const {
     VertexVector ret;
     ret.reserve(verticies_.size());
-    for_each(verticies_.begin(), verticies_.end(), [&, this](point_type& p) { ret.push_back(p + this->piviot_); });
+    for_each(verticies_.begin(), verticies_.end(),
+             [&, this](const point_type& p) { ret.push_back(p + this->piviot_); });
     return ret;
   }
 
@@ -118,7 +119,7 @@ class Polygon {
   inline LineSegment2Vector<FT, PT> worldEdges() const {
     LineSegment2Vector<FT, PT> ret;
     if (verticies_.size() == 2)
-      ret.push_back(LineSegment2<FT, PT>(verticies_[0] + piviot_, verticies_[1] + piviot_));
+      ret.push_back(LineSegment2<FT, PT>(point_type(verticies_[0] + piviot_), point_type(verticies_[1] + piviot_)));
     else if (verticies_.size() > 2) {
       VertexVector tmp = wolrdVerticies();
       ret.reserve(tmp.size());
@@ -135,7 +136,7 @@ class Polygon {
   /// @{
 
   /// @brief Clear all vertices.
-  inline void clear() const { verticies_.clear(); }
+  inline void clear() { verticies_.clear(); }
 
   /// @brief Add vertex in local coordinates.
   /// @param vertex Vertex to add (local coordinates).
@@ -179,7 +180,7 @@ class Polygon {
   /// @param angle Rotation angle in radians.
   /// @param o Center of rotation.
   inline void rotate(FT angle, const point_type& o) {
-    FT sa = sin(angle), ca = cos(angle);
+    FT sa = static_cast<FT>(sin(angle)), ca = static_cast<FT>(cos(angle));
     point_type t = piviot_ - o;
     for_each(verticies_.begin(), verticies_.end(), [&](point_type& p) {
       p += t;

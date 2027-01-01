@@ -144,9 +144,8 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
 
   /// @brief Initialize option manager entries.
   void init() {
-    this->add("grad_waveLength", std::bind(&QuadratureLGF<IT, FT, P>::valueWaveLength, this, std::placeholders::_1),
-              "Wave length of scale filter.");
-    this->add("grad_sigmaOnf", std::bind(&QuadratureLGF<IT, FT, P>::valueSigmaOnf, this, std::placeholders::_1),
+    this->add("grad_waveLength", &QuadratureLGF<IT, FT, P>::valueWaveLength, "Wave length of scale filter.");
+    this->add("grad_sigmaOnf", &QuadratureLGF<IT, FT, P>::valueSigmaOnf,
               "Ratio of the standard deviation of the Gaussian describing the log Gabor filter's transfer function in "
               "the frequency domain to the filter center frequency.");
 

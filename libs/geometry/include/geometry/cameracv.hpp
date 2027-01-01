@@ -29,8 +29,8 @@ namespace lsfm {
 template <class FT>
 class CameraCV : public CameraHom<FT> {
  protected:
-  cv::Matx33<FT> camM_;   ///< @brief OpenCV camera matrix.
-  cv::Vec3<FT> transCV_;  ///< @brief Translation in OpenCV convention.
+  cv::Matx33<FT> camM_{};   ///< @brief OpenCV camera matrix.
+  cv::Vec3<FT> transCV_{};  ///< @brief Translation in OpenCV convention.
   using CameraHom<FT>::trans_;
   using CameraHom<FT>::rot_;
   using CameraHom<FT>::focal_;
@@ -134,7 +134,10 @@ class CameraCV : public CameraHom<FT> {
            const Vec3<FT>& trans,
            const Vec3<FT>& rot = Vec3<FT>(FT(0), FT(0), FT(0)),
            const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)))
-      : CameraHom<FT>(cam, trans, rot, imageSize), camM_(cam.data()) {}
+      : CameraHom<FT>(cam, trans, rot, imageSize) {
+    camM_ = cv::Matx33<FT>(Camera<FT>::composeCameraMatrix(focal_, offset_).data());
+    transCV_ = cv::Vec3<FT>(Vec3<FT>(-rodrigues(rot_).transpose() * trans_).data());
+  }
 
   /// @brief Construct from camera and rotation matrices.
   /// @param cam Camera intrinsic matrix (3x3).
@@ -145,7 +148,8 @@ class CameraCV : public CameraHom<FT> {
            const Vec3<FT>& trans,
            const Matx33<FT>& rot,
            const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)))
-      : CameraHom<FT>(cam, trans, rot, imageSize), camM_(cam.data()) {
+      : CameraHom<FT>(cam, trans, rot, imageSize) {
+    camM_ = cv::Matx33<FT>(Camera<FT>::composeCameraMatrix(focal_, offset_).data());
     transCV_ = cv::Vec3<FT>(Vec3<FT>(-rodrigues(rot_).transpose() * trans_).data());
   }
 
