@@ -825,7 +825,9 @@ class TestThreads:
     @pytest.mark.parametrize("name", ["LsdEL", "LsdEP", "LsdHoughP"])
     def test_layer_lets_other_threads_run(self, name: str, read: str) -> None:
         detector = getattr(le_lsd, name)()
-        detector.detect(_noisy_image())
+        # large, so that the direction takes long enough to count the other thread
+        # also in a release build
+        detector.detect(np.tile(_noisy_image(), (3, 3)))
         # the direction is computed when it is first read, by name or in the list
         calls: dict[str, Callable[[], object]] = {
             "by_name": lambda: detector.image_data_by_name("dir"),
