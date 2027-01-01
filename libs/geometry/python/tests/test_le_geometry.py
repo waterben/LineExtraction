@@ -853,6 +853,14 @@ class TestLine3:
         np_ = line.nearest_point(3, 5, 7)
         assert np_ == pytest.approx((3.0, 0.0, 0.0))
 
+    def test_nearest_point_to_line(self) -> None:
+        line = le_geometry.Line3(0, 0, 0, 1, 0, 0)
+        across = le_geometry.Line3(3, 5, 7, 0, 1, 0)
+        assert line.nearest_point_to_line(across) == pytest.approx((3.0, 0.0, 0.0))
+        # parallel lines have no single nearest point: the origin of the line
+        parallel = le_geometry.Line3(3, 5, 0, 1, 0, 0)
+        assert line.nearest_point_to_line(parallel) == pytest.approx((0.0, 0.0, 0.0))
+
     def test_distance_origin(self) -> None:
         line = le_geometry.Line3(0, 0, 0, 0, 0, 1)
         pt = line.distance_origin(10.0)

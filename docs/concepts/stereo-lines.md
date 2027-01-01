@@ -41,6 +41,15 @@ In a browser or a notebook, the two pictures lie side by side with their
 matches, which are removed and joined by hand, and the 3D lines can be turned;
 see [there](../../python/lsfm_analyzer/README.md#in-the-browser).
 
+`lsfm.reconstruction.reconstruct_lines_stereo` does the same in one call, with LBD
+matching on a rectified pair. Its neighbor check, `neighbor_check=True`, looks for
+wrong matches in the 3D lines: a match of the wrong lines gives a depth that the
+lines around it in the left image do not have. A 3D line stays if one of the
+segments nearest to its own has about the same depth where the two come closest.
+One is enough, because at a depth edge the neighbors have two depths.
+[Measured](../results/reconstruction-benchmark.md#the-neighbor-check), it keeps
+fewer lines, and more of them are right.
+
 ## Limits
 
 - Two pictures, and the cameras have to be known: nothing estimates a
@@ -48,7 +57,8 @@ see [there](../../python/lsfm_analyzer/README.md#in-the-browser).
 - A line along the epipolar line has no depth, so a rectified pair gives no 3D
   line for a level edge.
 - A wrong match can give a line at a wrong depth: nothing checks a 3D line
-  against a third view.
+  against a third view. The helper's neighbor check finds part of them, is off by
+  default, and also drops right lines that have no neighbor at their depth.
 - The matcher defaults were chosen on the scenes of the report.
 
 ## Since the thesis
@@ -58,7 +68,8 @@ Python. The pair with its choice of matchers, editing matches by hand, the
 least angle to the epipolar line and the export are new.
 `reconstruct_lines_stereo` named the wrong left line for most matches, which is
 fixed, it applies its ratio test, which it only checked before, and it keeps a match
-only if each of its lines is the other's closest candidate. `StereoPlane` gives segments for level image lines, which it refused also
+only if each of its lines is the other's closest candidate. It can also drop a 3D
+line whose depth no neighbor shares. `StereoPlane` gives segments for level image lines, which it refused also
 where the cameras are one above the other.
 
 ## Sources

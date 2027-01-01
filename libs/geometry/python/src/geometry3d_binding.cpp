@@ -100,6 +100,15 @@ void bind_line3(py::module_& m, const std::string& suffix) {
           },
           py::arg("x"), py::arg("y"), py::arg("z"), "Nearest point on line to given point, as (x,y,z) tuple.")
       .def(
+          "nearest_point_to_line",
+          [](const L3& l, const L3& other) {
+            auto np = l.nearestPointOnLine(other);
+            return py::make_tuple(np[0], np[1], np[2]);
+          },
+          py::arg("other"),
+          "Point on this line nearest to another line, as (x,y,z) tuple.\n\n"
+          "For parallel lines, which have no single such point, the origin of this line.")
+      .def(
           "distance_origin",
           [](const L3& l, FT d) {
             auto p = l.distanceOrigin(d);

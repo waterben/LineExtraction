@@ -150,7 +150,8 @@ goes further, to several views.
 `reconstruct_lines_stereo(img_left, img_right, cam_left, cam_right, config)`
 takes two grayscale `uint8` images and two `le_geometry.Camera_f64`. It detects
 with `LsdCC`, describes with LBD, matches, triangulates, drops lines that
-project too far from their left segment and merges colinear ones. Continuing
+project too far from their left segment, on request checks each line against
+its neighbors, and merges colinear ones. Continuing
 the example above:
 
 ```python
@@ -176,6 +177,9 @@ print(evaluate_reconstruction(result.segments_3d, gt.gt_lines_3d))
 | `use_rotation_filter` | `True` | Reject matches that `GlobalRotationFilter` rejects |
 | `triangulation_method` | `"midpoint"` | `"midpoint"`, `"plane"` or `"opencv"`: `Stereo_f64`, `StereoPlane_f64` or `StereoCV_f64`. `"midpoint"` and `"opencv"` need a rectified pair; for any other take `"plane"` and set `use_stereo_filter=False` |
 | `max_reproj_error` | 10.0 | Largest distance in pixels between the midpoints of the left segment and of the reprojected line |
+| `neighbor_check` | `False` | Drop a 3D line whose depth none of its neighbors in the left image shares ([report](../../docs/results/reconstruction-benchmark.md#the-neighbor-check)) |
+| `neighbor_count` | 4 | Neighbor check: how many of the nearest left segments are a line's neighbors |
+| `neighbor_tolerance` | 0.05 | Neighbor check: largest share by which two depths may differ and still agree |
 | `merge_enabled` | `True` | Merge 3D segments on one line, whatever the gap along it |
 | `merge_angle_threshold` | 5.0 | Largest angle in degrees for a merge |
 | `merge_distance_threshold` | 1.0 | Largest gap across the line for a merge, in the unit of the camera baseline |
