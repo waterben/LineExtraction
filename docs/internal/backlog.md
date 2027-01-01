@@ -33,15 +33,13 @@ code. These gaps are left:
   only the lines along the three main directions of a scene, so they cannot be compared
   with the [detector scores](../results/detector-scores.md), which use the annotation of
   every line. Score the GPU detector again with that one.
-- **Pages for the GPU in `docs/concepts` and `docs/results`.** These two folders hold a
-  page per idea and a report per question. Split the measurements of
-  `evaluation/performance/README.md` into reports there, one per topic.
-- **GPU figures measured against a slower CPU.** The times, speedups and default
-  thresholds of `auto` were measured when OpenCV was built without its SIMD code and the
-  release build without fast-math. Measure them again on a GPU, and run `test_cuda` and
-  the `//libs/gpu` tests with `--config=release`.
-- **The frequency filters on ETH3D.** The benchmark `GPU Frequency` has not run on
-  these images, since they were not on the machine that measured the rest.
+- **Pages for the GPU in `docs/concepts` and `docs/results`.** The switch has its
+  [concept](../concepts/gpu-backends.md) and its [speed](../results/gpu-speed.md) a
+  report. The other measurements of `evaluation/performance/README.md`, and the ideas
+  behind the single GPU stages, have no pages yet.
+- **GTX 1060 figures measured against a slower CPU.** Its times, speedups and the
+  thresholds taken from them were measured when OpenCV was built without its SIMD code
+  and the release build without fast-math. The ZBook's were measured again.
 
 ## Detectors
 

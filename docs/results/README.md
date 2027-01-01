@@ -32,8 +32,8 @@ One report per question, with the data, the machine and the commands that repeat
 The run times of the C++ code are measured by the programs in
 [`evaluation/performance`](../../evaluation/performance/README.md), and those of the
 thesis by the programs in [`evaluation/thesis`](../../evaluation/thesis/README.md).
-The measurements of the GPU code are on the
-[`cuda` branch](https://github.com/waterben/LineExtraction/blob/cuda/evaluation/performance/README.md#measured-results).
+The speed of the GPU code is in [GPU speed](gpu-speed.md), with older and more detailed
+[measurements](../../evaluation/performance/README.md#measured-results) beside it.
 
 To add a report, copy [`template.md`](template.md), name it in the `reports` of its
 concept, then run `python3 -m tools.ci.targets run docs-pages`.
