@@ -69,7 +69,12 @@ the result, the range of three runs. No frame was dropped.
 | 3840x2160 | none | 9.14 - 11.04 | 10.22 - 10.30 | 10.34 - 10.60 | 10.58 - 10.94 |
 | 3840x2160 | 9x7 | 13.11 - 16.15 | 14.99 - 15.07 | 15.35 - 15.51 | 16.17 - 16.26 |
 
-STREAM_NOTE
+The medians are higher than before, but not because of the code. On the same day as the
+figures "now", the code of the earlier run (92488a61, `-c opt`) took 3.83 to 3.87 ms for
+plain 1920x1080 frames and 16.0 to 16.1 ms for 3840x2160 frames with descriptors. The
+code measured here took 3.75 to 3.78 and 15.3 to 15.5 ms in a `-c opt` build. The
+segments per frame are the same, 2571 and 10260. So the machine's state differed
+between the two days.
 
 ### Convolution, FFT and gradient
 

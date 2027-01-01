@@ -40,6 +40,9 @@ code. These gaps are left:
 - **GTX 1060 figures measured against a slower CPU.** Its times, speedups and the
   thresholds taken from them were measured when OpenCV was built without its SIMD code
   and the release build without fast-math. The ZBook's were measured again.
+- **A timing test fails in safe builds.** `test_surface_lets_other_threads_run` of
+  `//libs/algorithm/python:test_le_algorithm` expects 5 ticks of a second thread during
+  a call of 43 ms, and got 3 in 3 of 5 runs alone on the ZBook with `--config=safe`.
 
 ## Detectors
 
