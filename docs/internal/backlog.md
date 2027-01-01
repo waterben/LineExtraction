@@ -53,11 +53,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
 
 ## Other
 
-- **Wrong matches in `reconstruct_lines_stereo`.** The stereo filter allows any
-  positive disparity, and 15 % of the kept lines are still more than 5 % off in depth
-  ([report](../results/reconstruction-benchmark.md#the-cross-check)). In a trial on the
-  same scenes, asking the disparity of a match to agree with that of its neighbors gave
-  90 % right lines instead of 85 %, and lost about 200 of 3,500 right ones.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth

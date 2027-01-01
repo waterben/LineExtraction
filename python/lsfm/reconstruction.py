@@ -67,6 +67,15 @@ class StereoConfig:
     :type stereo_min_overlap: float
     :param max_reproj_error: Maximum reprojection error for 3D segments.
     :type max_reproj_error: float
+    :param neighbor_check: Drop a 3D line whose depth none of its neighbors in
+        the left image shares. A line with no other line to compare with stays.
+    :type neighbor_check: bool
+    :param neighbor_count: How many of the nearest left segments are the
+        neighbors of a line.
+    :type neighbor_count: int
+    :param neighbor_tolerance: Largest share by which the depths of two
+        neighbors may differ to agree, of the smaller depth.
+    :type neighbor_tolerance: float
     :param triangulation_method: One of ``"midpoint"``, ``"plane"``,
         ``"opencv"``.
     :type triangulation_method: str
@@ -87,6 +96,9 @@ class StereoConfig:
     stereo_angle_threshold: float = 30.0
     stereo_min_overlap: float = 0.3
     max_reproj_error: float = 10.0
+    neighbor_check: bool = False
+    neighbor_count: int = 4
+    neighbor_tolerance: float = 0.05
     triangulation_method: str = "midpoint"
     merge_enabled: bool = True
     merge_angle_threshold: float = 5.0
@@ -119,6 +131,14 @@ class StereoConfig:
             raise ValueError(
                 f"max_reproj_error must be positive, got {self.max_reproj_error}"
             )
+        if self.neighbor_count < 1:
+            raise ValueError(
+                f"neighbor_count must be at least 1, got {self.neighbor_count}"
+            )
+        if not self.neighbor_tolerance > 0:
+            raise ValueError(
+                f"neighbor_tolerance must be positive, got {self.neighbor_tolerance}"
+            )
         if self.merge_angle_threshold < 0:
             raise ValueError(
                 f"merge_angle_threshold must be non-negative, got {self.merge_angle_threshold}"
@@ -145,6 +165,9 @@ class StereoResult:
     :param reproj_errors: Reprojection error per match, before lines are dropped
         or merged.
     :type reproj_errors: numpy.ndarray
+    :param kept: Rows of ``matches`` whose 3D line passed the reprojection
+        error filter and the neighbor check, before merging.
+    :type kept: numpy.ndarray
     :param n_lines_3d: Number of 3D lines after filtering.
     :type n_lines_3d: int
     :param timings: Timing breakdown in seconds.
@@ -158,6 +181,7 @@ class StereoResult:
     segments_right: list = field(default_factory=list)
     matches: NDArray = field(default_factory=lambda: np.zeros((0, 2), dtype=np.int32))
     reproj_errors: NDArray = field(default_factory=lambda: np.zeros(0))
+    kept: NDArray = field(default_factory=lambda: np.zeros(0, dtype=np.int32))
     n_lines_3d: int = 0
     timings: dict[str, float] = field(default_factory=dict)
     config: StereoConfig = field(default_factory=StereoConfig)
@@ -179,7 +203,8 @@ def reconstruct_lines_stereo(
 
     Runs the full pipeline: LSD detection → LBD descriptors → matching
     (with optional stereo / rotation filtering) → triangulation →
-    reprojection error filtering → optional colinear merge.
+    reprojection error filtering → optional neighbor check → optional colinear
+    merge.
 
     :param img_left: Grayscale left image (``uint8``).
     :type img_left: numpy.ndarray
@@ -338,7 +363,22 @@ def reconstruct_lines_stereo(
     filtered_3d = [segs3d[k] for k in good_idx]
     timings["filter"] = time.perf_counter() - t0
 
-    # ---- 6. Optional colinear merge ----
+    # ---- 6. Optional neighbor check ----
+    if config.neighbor_check:
+        t0 = time.perf_counter()
+        agreeing = _neighbor_check(
+            [segs_l[pairs[k][0]] for k in good_idx],
+            filtered_3d,
+            cam_left,
+            count=config.neighbor_count,
+            tolerance=config.neighbor_tolerance,
+        )
+        good_idx = [good_idx[k] for k in agreeing]
+        filtered_3d = [filtered_3d[k] for k in agreeing]
+        timings["neighbor_check"] = time.perf_counter() - t0
+    result.kept = np.array(good_idx, dtype=np.int32)
+
+    # ---- 7. Optional colinear merge ----
     if config.merge_enabled and len(filtered_3d) > 1:
         t0 = time.perf_counter()
         filtered_3d = _merge_colinear_3d(
@@ -402,6 +442,159 @@ def _cross_check(matches: list, candidates: list) -> list:
         if match.match_idx not in closest or found < closest[match.match_idx]:
             closest[match.match_idx] = found
     return [m for m in matches if closest[m.match_idx][1] == m.query_idx]
+
+
+def _closest_points(
+    segment: NDArray, others: NDArray
+) -> tuple[NDArray, NDArray, NDArray]:
+    """Find where one 2D segment comes closest to each of a set of segments.
+
+    :param segment: ``(x1, y1, x2, y2)``.
+    :type segment: numpy.ndarray
+    :param others: One segment of that form per row.
+    :type others: numpy.ndarray
+    :return: Distance to each of the others, the closest point on ``segment``
+        and the closest point on the other segment.
+    :rtype: tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]
+    """
+
+    def nearest(points: NDArray, start: NDArray, along: NDArray) -> NDArray:
+        square = np.maximum(np.sum(along * along, axis=-1), 1e-12)
+        share = np.clip(np.sum((points - start) * along, axis=-1) / square, 0.0, 1.0)
+        return start + share[..., None] * along
+
+    n = len(others)
+    start, along = segment[:2], segment[2:] - segment[:2]
+    other_start, other_along = others[:, :2], others[:, 2:] - others[:, :2]
+
+    # the closest pair has an end of one of the segments in it, unless they cross
+    ends = [np.broadcast_to(segment[:2], (n, 2)), np.broadcast_to(segment[2:], (n, 2))]
+    other_ends = [others[:, :2], others[:, 2:]]
+    on_segment = np.stack(ends + [nearest(e, start, along) for e in other_ends])
+    on_other = np.stack(
+        [nearest(e, other_start, other_along) for e in ends] + other_ends
+    )
+    gaps = np.linalg.norm(on_segment - on_other, axis=-1)
+    best = np.argmin(gaps, axis=0)
+    rows = np.arange(n)
+    distance = gaps[best, rows]
+    here, there = on_segment[best, rows], on_other[best, rows]
+
+    turn = along[0] * other_along[:, 1] - along[1] * other_along[:, 0]
+    offset = other_start - start
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = (offset[:, 0] * other_along[:, 1] - offset[:, 1] * other_along[:, 0]) / turn
+        u = (offset[:, 0] * along[1] - offset[:, 1] * along[0]) / turn
+    crossing = (np.abs(turn) > 1e-9) & (t >= 0) & (t <= 1) & (u >= 0) & (u <= 1)
+    cross_point = start + t[crossing, None] * along
+    distance[crossing] = 0.0
+    here[crossing] = cross_point
+    there[crossing] = cross_point
+    return distance, here, there
+
+
+def _depths(points: NDArray, starts: NDArray, ends: NDArray, camera: object) -> NDArray:
+    """Give the depth of 3D lines where image points see them.
+
+    :param points: One image point per line.
+    :type points: numpy.ndarray
+    :param starts: A point of each line, in camera coordinates.
+    :type starts: numpy.ndarray
+    :param ends: Another point of each line, in camera coordinates.
+    :type ends: numpy.ndarray
+    :param camera: The pinhole camera that sees the points.
+    :type camera: Camera_f64
+    :return: The depth of the point of each line nearest to the viewing ray,
+        ``nan`` where the line runs along the ray.
+    :rtype: numpy.ndarray
+    """
+    rays = np.ones((len(points), 3))
+    rays[:, :2] = (points - np.array(camera.offset)) / np.array(camera.focal)
+    along = ends - starts
+    a = np.sum(rays * rays, axis=1)
+    b = np.sum(rays * along, axis=1)
+    c = np.sum(along * along, axis=1)
+    denom = a * c - b * b
+    open_depth = denom <= 1e-12 * a * c
+    with np.errstate(divide="ignore", invalid="ignore"):
+        share = (
+            b * np.sum(rays * starts, axis=1) - a * np.sum(along * starts, axis=1)
+        ) / denom
+    depths = starts[:, 2] + share * along[:, 2]
+    depths[open_depth] = np.nan
+    return depths
+
+
+def _neighbor_check(
+    segments: list,
+    lines_3d: list,
+    camera: object,
+    *,
+    count: int,
+    tolerance: float,
+) -> list[int]:
+    """Keep the 3D lines whose depth a neighbor in the image shares.
+
+    A wrong match puts its line at a depth that the lines around it in the
+    image do not have. At a depth edge the neighbors have two depths, so one
+    of them agreeing is enough.
+
+    :param segments: The 2D segment of each 3D line, in the camera's image.
+    :type segments: list
+    :param lines_3d: The 3D segments.
+    :type lines_3d: list
+    :param camera: The camera of the 2D segments.
+    :type camera: Camera_f64
+    :param count: How many of the nearest segments are a line's neighbors.
+    :type count: int
+    :param tolerance: Largest share by which two depths may differ to agree,
+        of the smaller one.
+    :type tolerance: float
+    :return: The indices of the lines to keep, in order.
+    :rtype: list[int]
+    """
+    n = len(segments)
+    if n < 2:
+        return list(range(n))
+
+    image = np.array([s.end_points() for s in segments], dtype=np.float64)
+    to_camera = np.array(camera.base_h_matrix())
+    rotation, shift = to_camera[:3, :3], to_camera[:3, 3]
+    starts = np.array([s.start_point() for s in lines_3d]) @ rotation.T + shift
+    ends = np.array([s.end_point() for s in lines_3d]) @ rotation.T + shift
+
+    mids = (image[:, :2] + image[:, 2:]) / 2
+    halves = np.linalg.norm(image[:, 2:] - image[:, :2], axis=1) / 2
+    count = min(count, n - 1)
+
+    kept = []
+    for i in range(n):
+        # two segments are no farther apart than their middles, and no closer
+        # than that less half of both lengths; only those need a closer look
+        between = np.linalg.norm(mids - mids[i], axis=1)
+        between[i] = np.inf
+        bound = np.partition(between, count - 1)[count - 1]
+        close = np.flatnonzero(between - halves - halves[i] <= bound)
+        close = close[close != i]
+        distance, here, there = _closest_points(image[i], image[close])
+        nearest = np.argsort(distance, kind="stable")[:count]
+        near = close[nearest]
+        own = _depths(
+            here[nearest],
+            np.broadcast_to(starts[i], (len(near), 3)),
+            np.broadcast_to(ends[i], (len(near), 3)),
+            camera,
+        )
+        other = _depths(there[nearest], starts[near], ends[near], camera)
+        # a depth that is open or behind the camera agrees with none
+        agrees = (
+            (own > 0)
+            & (other > 0)
+            & (np.abs(own - other) <= tolerance * np.minimum(own, other))
+        )
+        if agrees.any():
+            kept.append(i)
+    return kept
 
 
 def _segments_to_f64(segments: list) -> list:

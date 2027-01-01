@@ -351,6 +351,9 @@ bazel run //evaluation/python:reconstruction_benchmark -- \
 # Compare triangulation methods
 bazel run //evaluation/python:reconstruction_benchmark -- \
     --methods midpoint plane opencv
+
+# With the neighbor check, which drops 3D lines whose depth no neighbor shares
+bazel run //evaluation/python:reconstruction_benchmark -- --neighbor-check
 ```
 
 ## Stereo Matching Diagnostics
