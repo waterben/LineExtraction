@@ -67,15 +67,6 @@ class StereoConfig:
     :type stereo_min_overlap: float
     :param max_reproj_error: Maximum reprojection error for 3D segments.
     :type max_reproj_error: float
-    :param neighbor_check: Drop a 3D line whose depth none of its neighbors in
-        the left image shares. A line with no other line to compare with stays.
-    :type neighbor_check: bool
-    :param neighbor_count: How many of the nearest left segments are the
-        neighbors of a line.
-    :type neighbor_count: int
-    :param neighbor_tolerance: Largest share by which the depths of two
-        neighbors may differ to agree, of the smaller depth.
-    :type neighbor_tolerance: float
     :param triangulation_method: One of ``"midpoint"``, ``"plane"``,
         ``"opencv"``.
     :type triangulation_method: str
@@ -85,6 +76,15 @@ class StereoConfig:
     :type merge_angle_threshold: float
     :param merge_distance_threshold: Max perpendicular gap for merging.
     :type merge_distance_threshold: float
+    :param neighbor_check: Drop a 3D line whose depth none of its neighbors in
+        the left image shares. A line with no other line to compare with stays.
+    :type neighbor_check: bool
+    :param neighbor_count: How many of the nearest left segments are the
+        neighbors of a line.
+    :type neighbor_count: int
+    :param neighbor_tolerance: Largest share by which the depths of two
+        neighbors may differ to agree, of the smaller depth.
+    :type neighbor_tolerance: float
     """
 
     min_length: float = 25.0
@@ -96,13 +96,13 @@ class StereoConfig:
     stereo_angle_threshold: float = 30.0
     stereo_min_overlap: float = 0.3
     max_reproj_error: float = 10.0
-    neighbor_check: bool = False
-    neighbor_count: int = 4
-    neighbor_tolerance: float = 0.05
     triangulation_method: str = "midpoint"
     merge_enabled: bool = True
     merge_angle_threshold: float = 5.0
     merge_distance_threshold: float = 1.0
+    neighbor_check: bool = False
+    neighbor_count: int = 4
+    neighbor_tolerance: float = 0.05
 
     _TRIANGULATION_METHODS = frozenset({"midpoint", "plane", "opencv"})
 
@@ -165,15 +165,15 @@ class StereoResult:
     :param reproj_errors: Reprojection error per match, before lines are dropped
         or merged.
     :type reproj_errors: numpy.ndarray
-    :param kept: Rows of ``matches`` whose 3D line passed the reprojection
-        error filter and the neighbor check, before merging.
-    :type kept: numpy.ndarray
     :param n_lines_3d: Number of 3D lines after filtering.
     :type n_lines_3d: int
     :param timings: Timing breakdown in seconds.
     :type timings: dict[str, float]
     :param config: Configuration used.
     :type config: StereoConfig
+    :param kept: Rows of ``matches`` whose 3D line passed the reprojection
+        error filter and the neighbor check, before merging.
+    :type kept: numpy.ndarray
     """
 
     segments_3d: list = field(default_factory=list)
@@ -181,10 +181,10 @@ class StereoResult:
     segments_right: list = field(default_factory=list)
     matches: NDArray = field(default_factory=lambda: np.zeros((0, 2), dtype=np.int32))
     reproj_errors: NDArray = field(default_factory=lambda: np.zeros(0))
-    kept: NDArray = field(default_factory=lambda: np.zeros(0, dtype=np.int32))
     n_lines_3d: int = 0
     timings: dict[str, float] = field(default_factory=dict)
     config: StereoConfig = field(default_factory=StereoConfig)
+    kept: NDArray = field(default_factory=lambda: np.zeros(0, dtype=np.int32))
 
 
 # ---------------------------------------------------------------------------

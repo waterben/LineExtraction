@@ -227,6 +227,30 @@ def test_the_neighbor_check_keeps_both_sides_of_a_depth_edge() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("depth", "expected"), [(10.0, [0, 1]), (20.0, [])], ids=["agrees", "differs"]
+)
+def test_the_neighbor_check_compares_depths_where_segments_come_closest(
+    depth: float, expected: list[int]
+) -> None:
+    camera = _camera(0.0)
+
+    def world(u: float, v: float, z: float) -> tuple:
+        return ((u - WIDTH / 2) * z / 500.0, (v - HEIGHT / 2) * z / 500.0, z)
+
+    # a line that recedes from depth 10 at its top to 20 at its bottom, and a
+    # short one above its top: only where the two come closest are they at 10
+    found = [
+        _seen(camera, world(320, 100, 10.0), world(320, 400, 20.0)),
+        _seen(camera, world(325, 60, depth), world(325, 95, depth)),
+    ]
+    segments, lines = map(list, zip(*found))
+
+    kept = _neighbor_check(segments, lines, camera, count=1, tolerance=0.05)
+
+    assert kept == expected
+
+
 def test_closest_points_of_segments() -> None:
     segment = np.array([0.0, 0.0, 10.0, 0.0])
     others = np.array(
