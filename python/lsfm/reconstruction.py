@@ -493,36 +493,31 @@ def _closest_points(
     return distance, here, there
 
 
-def _depths(points: NDArray, starts: NDArray, ends: NDArray, camera: object) -> NDArray:
-    """Give the depth of 3D lines where image points see them.
+def _depth(
+    pixel_point: NDArray, line_3d: object, camera: object, to_camera: NDArray
+) -> float:
+    """Give the depth of a 3D line where an image point sees it.
 
-    :param points: One image point per line.
-    :type points: numpy.ndarray
-    :param starts: A point of each line, in camera coordinates.
-    :type starts: numpy.ndarray
-    :param ends: Another point of each line, in camera coordinates.
-    :type ends: numpy.ndarray
-    :param camera: The pinhole camera that sees the points.
+    :param pixel_point: The image point in world coordinates, on the camera's
+        image plane, as ``le_geometry.points_from_pixels_f64`` gives it.
+    :type pixel_point: numpy.ndarray
+    :param line_3d: The 3D line.
+    :type line_3d: Line3_f64
+    :param camera: The camera that sees the point.
     :type camera: Camera_f64
-    :return: The depth of the point of each line nearest to the viewing ray,
+    :param to_camera: Its ``base_h_matrix()``, from world to camera.
+    :type to_camera: numpy.ndarray
+    :return: The depth of the point of the line nearest to the viewing ray,
         ``nan`` where the line runs along the ray.
-    :rtype: numpy.ndarray
+    :rtype: float
     """
-    rays = np.ones((len(points), 3))
-    rays[:, :2] = (points - np.array(camera.offset)) / np.array(camera.focal)
-    along = ends - starts
-    a = np.sum(rays * rays, axis=1)
-    b = np.sum(rays * along, axis=1)
-    c = np.sum(along * along, axis=1)
-    denom = a * c - b * b
-    open_depth = denom <= 1e-12 * a * c
-    with np.errstate(divide="ignore", invalid="ignore"):
-        share = (
-            b * np.sum(rays * starts, axis=1) - a * np.sum(along * starts, axis=1)
-        ) / denom
-    depths = starts[:, 2] + share * along[:, 2]
-    depths[open_depth] = np.nan
-    return depths
+    import le_geometry
+
+    origin = np.array(camera.origin)
+    ray = le_geometry.Line3_f64(*origin, *(pixel_point - origin))
+    if not 1e-6 < ray.angle_to(line_3d) < np.pi - 1e-6:
+        return float("nan")
+    return float(to_camera[2] @ (*line_3d.nearest_point_to_line(ray), 1.0))
 
 
 def _neighbor_check(
@@ -553,15 +548,14 @@ def _neighbor_check(
     :return: The indices of the lines to keep, in order.
     :rtype: list[int]
     """
+    import le_geometry
+
     n = len(segments)
     if n < 2:
         return list(range(n))
 
     image = np.array([s.end_points() for s in segments], dtype=np.float64)
     to_camera = np.array(camera.base_h_matrix())
-    rotation, shift = to_camera[:3, :3], to_camera[:3, 3]
-    starts = np.array([s.start_point() for s in lines_3d]) @ rotation.T + shift
-    ends = np.array([s.end_point() for s in lines_3d]) @ rotation.T + shift
 
     mids = (image[:, :2] + image[:, 2:]) / 2
     halves = np.linalg.norm(image[:, 2:] - image[:, :2], axis=1) / 2
@@ -579,21 +573,19 @@ def _neighbor_check(
         distance, here, there = _closest_points(image[i], image[close])
         nearest = np.argsort(distance, kind="stable")[:count]
         near = close[nearest]
-        own = _depths(
-            here[nearest],
-            np.broadcast_to(starts[i], (len(near), 3)),
-            np.broadcast_to(ends[i], (len(near), 3)),
-            camera,
-        )
-        other = _depths(there[nearest], starts[near], ends[near], camera)
-        # a depth that is open or behind the camera agrees with none
-        agrees = (
-            (own > 0)
-            & (other > 0)
-            & (np.abs(own - other) <= tolerance * np.minimum(own, other))
-        )
-        if agrees.any():
-            kept.append(i)
+        here_3d = le_geometry.points_from_pixels_f64(camera, here[nearest])
+        there_3d = le_geometry.points_from_pixels_f64(camera, there[nearest])
+        for j, here_i, there_j in zip(near, here_3d, there_3d):
+            own = _depth(here_i, lines_3d[i], camera, to_camera)
+            other = _depth(there_j, lines_3d[j], camera, to_camera)
+            # a depth that is open or behind the camera agrees with none
+            if (
+                own > 0
+                and other > 0
+                and abs(own - other) <= tolerance * min(own, other)
+            ):
+                kept.append(i)
+                break
     return kept
 
 

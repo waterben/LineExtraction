@@ -144,7 +144,7 @@ The settings were chosen on these ten scenes. On two other scenes of the trainin
 ArtL and Teddy, the check takes the share from 78.5 % of 233 lines to 82.7 % of 214,
 and keeps 177 of the 183 lines at the right depth.
 
-The check took 0.09 s per scene on average, where detection, description, matching
+The check took 0.07 s per scene on average, where detection, description, matching
 and triangulation take about 0.2 s. It is off by default: `neighbor_check=True` or
 `--neighbor-check` switches it on.
 
