@@ -734,7 +734,8 @@ void bind_gpu(py::module_& m) {
           "The descriptors of a list of le_geometry.LineSegment as a float32 array of one row of 8 * bands values per\n"
           "line. dx and dy are 2-D gradient arrays of one shape, both int16 or both float32. The row of a line "
           "shorter\n"
-          "than a pixel, or over a region without a gradient, is all zeros. Raises ValueError for other arrays and for a "
+          "than a pixel, or over a region without a gradient, is all zeros. Raises ValueError for other arrays and for "
+          "a "
           "line\n"
           "that is not finite or reaches beyond 2^24 pixels.")
       .def_property_readonly(

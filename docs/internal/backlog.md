@@ -40,12 +40,6 @@ code. These gaps are left:
   thresholds of `auto` were measured when OpenCV was built without its SIMD code and the
   release build without fast-math. Measure them again on a GPU, and run `test_cuda` and
   the `//libs/gpu` tests with `--config=release`.
-- **Exact CPU comparisons fail under `--config=release`.** Its fast-math reorders sums,
-  so `//libs/gpu:test_line_pairs`, `//libs/gpu:test_lsd_chains`,
-  `//libs/gpu/python:test_le_gpu` and `//libs/lfd:test_grad_img_rows` fail, while all
-  four pass with `-O3` alone. `test_line_pairs` differs in which pairs on the edge of
-  a limit the stereo test keeps. Decide whether `libs/gpu` is built without fast-math
-  or the comparisons get a tolerance.
 - **The frequency filters on ETH3D.** The benchmark `GPU Frequency` has not run on
   these images, since they were not on the machine that measured the rest.
 
@@ -132,11 +126,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   image. Where a side is no multiple of 4 the position is off, most at the right
   and lower edge. Give `DepthView` the size of a block, test both together with such an
   image, and run the ETH3D part of `line_graph_benchmark` again.
-- **The CUDA wheel lacks the notices of Thrust and CUB.** The kernels compile code
-  of both in, and `python/THIRD_PARTY_NOTICES.txt` lists only what the CPU wheel
-  links. Add their licenses (Apache-2.0, BSD-3-Clause and the parts
-  [the license list](../LICENSES.md#bazel-dependencies) names) from the toolkit's
-  headers before a CUDA wheel is released.
 - **Update Rerun.** The Python and C++ SDKs are far behind: 0.47.0 was
   released on 2026-12-16. The releases in between change the API; 0.34 removed the
   Python `rerun.recording` module, for one
