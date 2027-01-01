@@ -19,6 +19,7 @@ The thesis is cited at the [start page](../README.md).
 | [Line matching](line-matching.md) | Which segment of a second image is the same line, from descriptors, geometry and how lines lie to each other. | Changed | [Line Matching Report](../results/line-matching.md)<br>**Not measured yet:** The point matchers have tests, but no scores on photos. |
 | [Line refinement](line-refinement.md) | Moves a detected segment sideways and turns it until it follows the strongest gradient. | Changed | [Line Optimizer Report](../results/line-optimizer.md)<br>[Line Refinement Report](../results/line-refinement.md) |
 | [Matching lines of two pictures and 3D lines](stereo-lines.md) | Match the lines of two pictures, and cut the planes through each camera and its image line to get 3D lines. | Changed | [Stereo Line Matching and 3D Lines Report](../results/stereo-lines.md)<br>[3D Line Reconstruction Benchmark](../results/reconstruction-benchmark.md)<br>**Not measured yet:** Pairs that are not rectified have tests with known lines, but no scores on photos. |
+| [The CPU or the GPU](gpu-backends.md) | Runs a stage of line extraction on the CPU or on a CUDA device, whichever is faster for the input. | New | [GPU Speed and Thresholds](../results/gpu-speed.md) |
 
 <!-- /overview -->
 

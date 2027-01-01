@@ -23,6 +23,11 @@ detectors on the Laplacian of phase congruency, `Pclsq` and `Pclsqf`
 The line graph, the coverage score, the test against chance and the color gradient can be
 tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
 
+- **[The CPU or the GPU](concepts/gpu-backends.md):** gradients, edges, filters,
+  descriptors, matching and a line detector run with CUDA where that is faster
+  ([73](https://github.com/waterben/LineExtraction/pull/73),
+  [102](https://github.com/waterben/LineExtraction/pull/102),
+  [118](https://github.com/waterben/LineExtraction/pull/118)).
 - **[Line graph](concepts/line-graph.md):** which segments meet and where, and matching
   by the segments around a segment, and by matched points
   ([71](https://github.com/waterben/LineExtraction/pull/71),

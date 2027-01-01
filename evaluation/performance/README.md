@@ -209,6 +209,10 @@ has OpenCL off.
 
 ## Measured results
 
+The tables below were measured in `-c opt` builds, before OpenCV had its SIMD code and
+the release build fast-math. The figures of the ZBook against today's CPU code are in
+[GPU speed](../../docs/results/gpu-speed.md).
+
 The tables of calibration runs over image sizes repeat samples of the files in
 [calibration/](calibration/); `tools/quality/tests/test_calibration_tables.py` fails when
 a cell is no recorded sample, or when a table of the sizes from which the GPU wins differs

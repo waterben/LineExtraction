@@ -93,18 +93,38 @@ struct Tolerance {
 #endif
 };
 
+/// @brief Expect the same segments in the same order. With fast-math a point right on the error distance may split a
+/// segment in one of the two alone: at most two segments, and one in a hundred, may be found by one of them only.
 template <class LineSegments>
 void expect_segments(const LineSegments& actual, const LineSegments& expected, const Tolerance& tolerance = {}) {
-  ASSERT_EQ(actual.size(), expected.size());
   const auto close = [&](auto a, auto b) { return std::abs(static_cast<double>(a - b)) <= tolerance.offset; };
+  const auto turned = [&](auto a, auto b) { return std::abs(static_cast<double>(a - b)) > tolerance.angle; };
+  const auto same = [&](const auto& a, const auto& b) {
+    if (turned(a.normalX(), b.normalX()) || turned(a.normalY(), b.normalY())) return false;
+    const auto near = [&](const auto& p, const auto& q) {
+      return close(lsfm::getX(p), lsfm::getX(q)) && close(lsfm::getY(p), lsfm::getY(q));
+    };
+    return near(a.startPoint(), b.startPoint()) && near(a.endPoint(), b.endPoint());
+  };
+#if defined(LSFM_FAST_MATH)
+  std::size_t shared = 0;
+  std::size_t next = 0;
   for (std::size_t i = 0; i != expected.size(); ++i) {
-    EXPECT_NEAR(actual[i].normalX(), expected[i].normalX(), tolerance.angle) << i;
-    EXPECT_NEAR(actual[i].normalY(), expected[i].normalY(), tolerance.angle) << i;
-    for (const auto& [a, b] : {std::pair(actual[i].startPoint(), expected[i].startPoint()),
-                               std::pair(actual[i].endPoint(), expected[i].endPoint())}) {
-      EXPECT_TRUE(close(lsfm::getX(a), lsfm::getX(b)) && close(lsfm::getY(a), lsfm::getY(b))) << i;
+    // The segments one of the two has alone are few, so a shared one lies close by in the other.
+    for (std::size_t j = next; j != std::min(actual.size(), next + 16); ++j) {
+      if (same(actual[j], expected[i])) {
+        ++shared;
+        next = j + 1;
+        break;
+      }
     }
   }
+  const std::size_t alone = actual.size() + expected.size() - 2 * shared;
+  EXPECT_LE(alone, 2 + expected.size() / 100) << "of " << expected.size() << " segments";
+#else
+  ASSERT_EQ(actual.size(), expected.size());
+  for (std::size_t i = 0; i != expected.size(); ++i) EXPECT_TRUE(same(actual[i], expected[i])) << i;
+#endif
 }
 
 /// @brief Whether two detections found segments between the same points.

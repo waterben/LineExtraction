@@ -273,9 +273,24 @@ void expect_matches(const LineMatches& actual, const LineMatches& expected) {
   }
 }
 
+/// @brief Expect the same matches with the same distances. With fast-math, as `--config=release` builds, a descriptor
+/// sample right between two pixels can be read from either on the CPU and on the device, so a few distances differ:
+/// at most two, or one in twenty, by no more than a quarter.
 void expect_same(const LineMatches& actual, const LineMatches& expected) {
   EXPECT_EQ(indices(actual), indices(expected));
+#if defined(LSFM_FAST_MATH)
+  ASSERT_EQ(actual.size(), expected.size());
+  std::size_t off = 0;
+  for (std::size_t i = 0; i != actual.size(); ++i) {
+    const float e = expected[i].distance;
+    const float scale = std::max(1.0F, std::abs(e));
+    EXPECT_NEAR(actual[i].distance, e, 0.25F * scale) << "match " << i;
+    if (std::abs(actual[i].distance - e) > 1e-5F * scale) ++off;
+  }
+  EXPECT_LE(off, std::max<std::size_t>(2, actual.size() / 20)) << "of " << actual.size() << " matches";
+#else
   EXPECT_EQ(distances(actual), distances(expected));
+#endif
 }
 
 /// @brief Expect a call to be refused with a message that holds `part`.

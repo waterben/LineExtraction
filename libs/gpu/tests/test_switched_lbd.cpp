@@ -95,14 +95,20 @@ cv::Mat reference(const cv::Mat& dx, const cv::Mat& dy, const Lines& lines, cons
   return descriptors;
 }
 
-/// @brief Expect the same matrix value by value.
+/// @brief Expect the same matrix value by value. With fast-math, as `--config=release` builds, the CPU sums in another
+/// order than the device, so the last digits differ.
 void expect_same(const cv::Mat& actual, const cv::Mat& expected) {
   ASSERT_EQ(actual.type(), expected.type());
   ASSERT_EQ(actual.rows, expected.rows);
   ASSERT_EQ(actual.cols, expected.cols);
   for (int row = 0; row != actual.rows; ++row) {
     for (int col = 0; col != actual.cols; ++col) {
+#if defined(LSFM_FAST_MATH)
+      ASSERT_NEAR(actual.at<float>(row, col), expected.at<float>(row, col), 1e-5F)
+          << "line " << row << ", value " << col;
+#else
       ASSERT_EQ(actual.at<float>(row, col), expected.at<float>(row, col)) << "line " << row << ", value " << col;
+#endif
     }
   }
 }

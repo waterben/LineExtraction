@@ -214,13 +214,27 @@ std::unique_ptr<DeviceLineChains> make_device() {
   }
 }
 
-/// @brief Refuse to time a device that does not find what the CPU finds.
+/// @brief Refuse to time a device that does not find what the CPU finds. With fast-math the CPU rounds differently, so
+/// a point right on the error distance may split a segment on one of them alone: those are counted and printed, and
+/// refused above two and one in a hundred.
 void check_same(const LineChains& device, const LineChains& reference) {
-  bool same = device.points == reference.points && device.chains == reference.chains &&
-              device.segments.size() == reference.segments.size();
+  bool same = device.points == reference.points && device.chains == reference.chains;
+#if defined(LSFM_FAST_MATH)
+  std::size_t shared = 0;
+  auto next = device.segments.begin();
+  for (const auto& segment : reference.segments) {
+    while (next != device.segments.end() && next->range.begin < segment.range.begin) ++next;
+    if (next != device.segments.end() && next->range == segment.range) ++shared;
+  }
+  const std::size_t alone = device.segments.size() + reference.segments.size() - 2 * shared;
+  if (alone != 0) std::cout << "  segments found by the CPU or the device alone: " << alone << "\n";
+  same = same && alone <= 2 + reference.segments.size() / 100;
+#else
+  same = same && device.segments.size() == reference.segments.size();
   for (std::size_t i = 0; same && i < device.segments.size(); ++i) {
     same = device.segments[i].range == reference.segments[i].range;
   }
+#endif
   if (!same) throw std::runtime_error("the device does not find the segments of the CPU");
 }
 

@@ -14,6 +14,7 @@ One report per question, with the data, the machine and the commands that repeat
 | [Detector Scores](detector-scores.md) | How well does each line detector find the lines of photos, with its defaults and with the shipped presets? | With the "balanced" preset LsdFGioi, LsdCC and LsdFBW lead with an F1 of 0.68 to 0.70 at about 370 lines per photo. Every detector gains over its defaults. | 2026-12-28 |
 | [Direction Display Report](direction-display.md) | What does the direction layer add to a detection in the Line Analyzer, before and with the display path that skips the float direction? | It adds 10 to 14 % to LsdEL and LsdEP at 2 megapixels, on 4 cores and on 1, down from about 100 %. That is within the target of a fifth. | 2026-12-29 |
 | [Edge Pixel Report](edge-pixels.md) | What did the fixes of the zero crossings and of large Sobel kernels change in the edges found? | On office.png the Laplacian finds 0.5 % fewer edge pixels, since a response that only touches zero is no crossing any more. A Sobel of 7 or 11 taps finds 39 % and 36 % fewer, because its response no longer saturates. | 2026-12-28 |
+| [GPU Speed and Thresholds](gpu-speed.md) | How much time does the GPU save over the CPU code as it is today, and do the default thresholds of auto still fit? | On the ZBook's RTX A3000 a release build finds the segments of a 3840x2160 frame in 7.6 ms on the GPU against 186 ms on all CPU threads, and matches 10000 lines per side in 9 ms against 186 ms on one thread. The default thresholds still fit or are on the safe side. | 2027-01-01 |
 | [Header Defects Report](header-defects.md) | What did the fix of the sub-pixel offsets of integer magnitudes change, and why does non-local means denoise the color channels together? | The mean offset error of a step edge falls from 0.247 px to 0.007 px with the quadratic estimator. On color photos OpenCV's color variant removed about 2 dB less noise than filtering the channels together at the same strength, so the operator keeps the latter. | 2026-12-31 |
 | [LBD Descriptor Benchmark](line-descriptors.md) | Does the library's LBD descriptor match lines better than the one of OpenCV, and with which bands? | 79 % of its 30 best matches are right against 68 % with OpenCV's binary LBD, at 1.05 times the run time. 11 bands did 2 points better than 9 in a sweep over 30 pairs, and no better on 245 other pairs. The left-right and the generic descriptors find less than half as many lines as LBD. | 2026-12-28 |
 | [Line Graph Report](line-graph.md) | Does the line graph find the junctions of a photo, and does it help to match lines between two views? | It finds about half of the annotated junctions. Matching by it raises the average precision over LBD alone from 0.37 to 0.63 on flat scenes and from 0.25 to 0.48 on scenes with depth, and there to 0.63 with matched points. | 2026-12-29 |
@@ -32,8 +33,8 @@ One report per question, with the data, the machine and the commands that repeat
 The run times of the C++ code are measured by the programs in
 [`evaluation/performance`](../../evaluation/performance/README.md), and those of the
 thesis by the programs in [`evaluation/thesis`](../../evaluation/thesis/README.md).
-The measurements of the GPU code are on the
-[`cuda` branch](https://github.com/waterben/LineExtraction/blob/cuda/evaluation/performance/README.md#measured-results).
+The speed of the GPU code is in [GPU speed](gpu-speed.md), with older and more detailed
+[measurements](../../evaluation/performance/README.md#measured-results) beside it.
 
 To add a report, copy [`template.md`](template.md), name it in the `reports` of its
 concept, then run `python3 -m tools.ci.targets run docs-pages`.

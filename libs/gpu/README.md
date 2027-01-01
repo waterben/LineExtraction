@@ -89,8 +89,11 @@ pair for pair, it speaks of a build without fast-math: the default one and
 `--config=safe`. `--config=release`, as the wheels are built, compiles this
 repository's C++ code with fast-math, which reorders sums; the kernels are not
 compiled with it. There the two can differ in the last digits, and a line, a pair
-or a match right on a limit can be kept by one of them alone. The tests that
-compare exactly allow for this in that build.
+or a match right on a limit can be kept by one of them alone. Detected segments
+have whole numbers as end points, so their descriptors often sample right between
+two pixels: up to 3 of 100 values then differ by more than rounding, and a few
+match distances with them ([how much](../../docs/results/gpu-speed.md#release-builds-differ)).
+The tests that compare exactly allow for this in that build.
 
 ### The threshold of auto
 

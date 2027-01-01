@@ -76,8 +76,8 @@ class ChainSwitch {
   /// @return The object assigned to; the function is deleted.
   ChainSwitch& operator=(const ChainSwitch&) = delete;
 
-  /// @brief Find the line chains of an image. A range without a line, whose points spread equally in every direction,
-  /// is not among the segments.
+  /// @brief Find the line chains of an image. A range whose points spread equally in every direction is among the
+  /// segments, with a horizontal line.
   /// @param image The image, `CV_8UC1` with 1 to 32767 rows and columns.
   /// @param settings The settings.
   /// @return The points, the chains and the segments.

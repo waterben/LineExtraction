@@ -195,11 +195,13 @@ Where a specification of a GPU stage says that its results equal the CPU's, the
 equality SHALL hold in a build whose CPU code neither fuses a multiplication and
 an addition nor reorders a sum, as the default build and `--config=safe` are on
 x86-64. A build with fast-math, as `--config=release` is, MAY differ from it in
-the last digits, and MAY keep a line, a pair or a match that lies right on a
-limit on one side only.
+the last digits, MAY keep a line, a pair or a match that lies right on a limit on
+one side only, and MAY differ in the descriptor values and match distances that
+come from samples right between two pixels.
 
 #### Scenario: A release build compares with a tolerance
 
 - **WHEN** the tests that compare CPU and GPU code run in a build with fast-math
-- **THEN** they accept differences in the last digits and pairs right on a limit,
-  and in a build without fast-math they still compare exactly
+- **THEN** they accept differences in the last digits, pairs right on a limit and
+  a small share of other descriptor values and distances, and in a build without
+  fast-math they still compare exactly

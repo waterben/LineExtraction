@@ -94,6 +94,31 @@ bool on_a_limit(const LineSegment2f& left, const LineSegment2f& right, const lsf
   }
   return kept_once && refused_once;
 }
+
+/// @brief The same for a pair of the motion filter.
+bool on_a_limit(const LineSegment2f& current,
+                const LineSegment2f& previous,
+                const lsfm::MotionFilterSpec& spec,
+                const Vec2f& movement) {
+  cv::RNG rng(11);
+  const auto nudge = [&rng] { return rng.uniform(-0.001F, 0.001F); };
+  const auto nudged = [&nudge](const LineSegment2f& l) {
+    const Vec2f a = l.startPoint();
+    const Vec2f b = l.endPoint();
+    return Lines{line(a.x() + nudge(), a.y() + nudge(), b.x() + nudge(), b.y() + nudge())};
+  };
+  bool kept_once = false;
+  bool refused_once = false;
+  for (int trial = 0; trial != 500 && !(kept_once && refused_once); ++trial) {
+    const lsfm::detail::MotionLimits limits{spec.angle_th + nudge(), spec.max_distance + nudge()};
+    const Vec2f moved(movement.x() + nudge(), movement.y() + nudge());
+    const bool keeps =
+        lsfm::detail::is_pair(lsfm::detail::current_motion_lines(nudged(current), spec).front(),
+                              lsfm::detail::previous_motion_lines(nudged(previous), moved, spec).front(), limits);
+    (keeps ? kept_once : refused_once) = true;
+  }
+  return kept_once && refused_once;
+}
 #endif
 
 /// @brief Expect the device's test to keep the pairs of the filter. With fast-math, as `--config=release` builds,
@@ -186,10 +211,21 @@ TEST(LinePairs, TheMotionTestKeepsThePairsOfMotionLineFilter) {
       lsfm::SwitchedMotionLineFilter filter(spec, cpu_policy(), lsfm::BackendContext());
       const Pairs expected = indices(filter.candidates(current, previous, movement));
       EXPECT_FALSE(expected.empty());
-      EXPECT_EQ(kept(lsfm::detail::current_motion_lines(current, spec),
-                     lsfm::detail::previous_motion_lines(previous, movement, spec),
-                     lsfm::detail::MotionLimits{angle, distance}),
-                expected);
+      const Pairs device = kept(lsfm::detail::current_motion_lines(current, spec),
+                                lsfm::detail::previous_motion_lines(previous, movement, spec),
+                                lsfm::detail::MotionLimits{angle, distance});
+#if defined(LSFM_FAST_MATH)
+      Pairs differing;
+      std::set_symmetric_difference(device.begin(), device.end(), expected.begin(), expected.end(),
+                                    std::back_inserter(differing));
+      for (const auto& [i, j] : differing) {
+        EXPECT_TRUE(
+            on_a_limit(current[static_cast<std::size_t>(i)], previous[static_cast<std::size_t>(j)], spec, movement))
+            << "lines " << i << " and " << j;
+      }
+#else
+      EXPECT_EQ(device, expected);
+#endif
     }
   }
 }

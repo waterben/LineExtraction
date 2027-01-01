@@ -638,17 +638,32 @@ struct Deviation {
   double offset = 0.0;
 };
 
-/// Expects the same points, chains and ranges, and the same lines up to the rounding of their fit.
+/// Expects the same points, chains and ranges, and the same lines up to the rounding of their fit. With fast-math, as
+/// `--config=release` builds, the CPU rounds differently than the device, so a point right on the error distance may
+/// split a range on one of them alone: at most two ranges, and one in a hundred, may be found by one of them only.
 void expect_reference(const LineChains& actual, const LineChains& expected, Deviation& deviation) {
   ASSERT_EQ(actual.points.size(), expected.points.size());
   ASSERT_EQ(actual.chains.size(), expected.chains.size());
-  ASSERT_EQ(actual.segments.size(), expected.segments.size());
   EXPECT_TRUE(actual.points == expected.points);
   EXPECT_TRUE(actual.chains == expected.chains);
+#if defined(LSFM_FAST_MATH)
+  std::size_t shared = 0;
+  // Both lists are in the order of the chains' points.
+  auto next = actual.segments.begin();
+#else
+  ASSERT_EQ(actual.segments.size(), expected.segments.size());
+#endif
   for (std::size_t i = 0; i < expected.segments.size(); ++i) {
-    const FittedRange& ours = actual.segments[i];
     const FittedRange& theirs = expected.segments[i];
+#if defined(LSFM_FAST_MATH)
+    while (next != actual.segments.end() && next->range.begin < theirs.range.begin) ++next;
+    if (next == actual.segments.end() || !(next->range == theirs.range)) continue;
+    const FittedRange& ours = *next;
+    ++shared;
+#else
+    const FittedRange& ours = actual.segments[i];
     ASSERT_TRUE(ours.range == theirs.range) << i;
+#endif
     deviation.offset = std::max(deviation.offset, static_cast<double>(std::abs(ours.cx - theirs.cx)));
     deviation.offset = std::max(deviation.offset, static_cast<double>(std::abs(ours.cy - theirs.cy)));
     ASSERT_LE(deviation.offset, 1e-3) << i;
@@ -659,6 +674,10 @@ void expect_reference(const LineChains& actual, const LineChains& expected, Devi
     deviation.angle = std::max(deviation.angle, std::abs(std::atan2(cross, dot)));
     ASSERT_LE(deviation.angle, 1e-4) << i;
   }
+#if defined(LSFM_FAST_MATH)
+  const std::size_t alone = actual.segments.size() + expected.segments.size() - 2 * shared;
+  EXPECT_LE(alone, 2 + expected.segments.size() / 100) << "of " << expected.segments.size() << " ranges";
+#endif
 }
 
 TEST(LineChainsOnDevice, AMissingDeviceThrows) {
@@ -829,16 +848,28 @@ cv::Mat described_on_cpu(const cv::Mat& image, const LineChains& chains, const L
   return lbd.describe(dx, dy, lsfm::detail::to_line_segments<float>(chains));
 }
 
-/// @brief The number of values that differ.
+/// @brief The number of values that differ. With fast-math, as `--config=release` builds, the CPU rounds differently
+/// than the device, and a sample right between two pixels can be read from either; the segments end on whole pixels, so
+/// this happens often. Then only a difference above 0.15 counts, and at most one value in twenty may differ by more
+/// than the last digits.
 int different_values(const cv::Mat& a, const cv::Mat& b) {
   int different = 0;
+  [[maybe_unused]] int off = 0;
   for (int row = 0; row != a.rows; ++row) {
     for (int col = 0; col != a.cols; ++col) {
       const float x = a.at<float>(row, col);
       const float y = b.at<float>(row, col);
+#if defined(LSFM_FAST_MATH)
+      if (!(std::abs(x - y) <= 0.15F)) ++different;
+      if (std::abs(x - y) > 1e-5F) ++off;
+#else
       if (!(x == y)) ++different;
+#endif
     }
   }
+#if defined(LSFM_FAST_MATH)
+  EXPECT_LE(off, static_cast<int>(a.total() / 20)) << "of " << a.total() << " values";
+#endif
   return different;
 }
 
@@ -849,14 +880,13 @@ TEST(LineChainsOnDevice, DescribesTheSegmentsOfTheLastImage) {
   EXPECT_EQ(device->describe(bands).size(), cv::Size(72, 0));
 
   std::vector<cv::Mat> inputs = images();
-  // Closed contours of a few pixels, some of which spread equally in every direction and have no line.
+  // Closed contours of a few pixels, some of which spread equally in every direction and get a horizontal line.
   cv::Mat dots(300, 300, CV_8UC1, cv::Scalar(20));
   for (int i = 0; i != 36; ++i) {
     cv::circle(dots, cv::Point(25 + i % 6 * 50, 25 + i / 6 * 50), i % 4, cv::Scalar(220), cv::FILLED);
   }
   inputs.push_back(dots);
   std::size_t rows = 0;
-  std::size_t without_a_line = 0;
   for (std::size_t i = 0; i != inputs.size(); ++i) {
     for (const int taps : {3, 5, 7}) {
       SCOPED_TRACE(std::to_string(i) + " with " + std::to_string(taps) + " taps");
@@ -870,22 +900,21 @@ TEST(LineChainsOnDevice, DescribesTheSegmentsOfTheLastImage) {
         ASSERT_EQ(descriptors.type(), CV_32FC1);
         ASSERT_EQ(descriptors.size(), expected.size());
         EXPECT_EQ(different_values(descriptors, expected), 0);
+        EXPECT_EQ(static_cast<std::size_t>(expected.rows), found.segments.size());
         rows += static_cast<std::size_t>(expected.rows);
-        without_a_line += found.segments.size() - static_cast<std::size_t>(expected.rows);
       }
     }
   }
-  std::cout << rows << " descriptors, " << without_a_line << " segments without a line\n";
+  std::cout << rows << " descriptors\n";
   EXPECT_GT(rows, 10000U);
-  EXPECT_GT(without_a_line, 0U);
 
-  // The one segment of this image is a contour that has no line.
+  // The one segment of this image is a contour that spreads equally in every direction.
   cv::Mat dot(40, 40, CV_8UC1, cv::Scalar(20));
   cv::circle(dot, cv::Point(20, 20), 3, cv::Scalar(220), cv::FILLED);
   ChainSettings unsplit;
   unsplit.error_distance = 20.F;
   EXPECT_EQ(device->detect(dot, unsplit).segments.size(), 1U);
-  EXPECT_EQ(device->describe(bands).size(), cv::Size(72, 0));
+  EXPECT_EQ(device->describe(bands).size(), cv::Size(72, 1));
 
   // What an image without a segment, or one that is refused, leaves behind has no descriptor.
   static_cast<void>(device->detect(cv::Mat(50, 40, CV_8UC1, cv::Scalar(90)), ChainSettings{}));
