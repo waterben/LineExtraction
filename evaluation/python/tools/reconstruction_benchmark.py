@@ -44,7 +44,7 @@ import csv
 import io
 import logging
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +75,7 @@ class SceneResult:
     :param time_desc: Descriptor time (seconds).
     :param time_match: Matching time (seconds).
     :param time_triang: Triangulation time (seconds).
+    :param time_check: Time of the neighbor check (seconds).
     :param time_total: Total pipeline time (seconds).
     :param reproj_median: Median reprojection error (px).
     :param reproj_mean: Mean reprojection error (px).
@@ -99,6 +100,7 @@ class SceneResult:
     time_desc: float = 0.0
     time_match: float = 0.0
     time_triang: float = 0.0
+    time_check: float = 0.0
     time_total: float = 0.0
     reproj_median: float = 0.0
     reproj_mean: float = 0.0
@@ -201,6 +203,9 @@ def benchmark_scene(
     max_reproj: float = 10.0,
     ratio: float = 0.75,
     cross_check: bool = True,
+    neighbor_check: bool = False,
+    neighbor_count: int = 4,
+    neighbor_tolerance: float = 0.05,
     disparity: np.ndarray | None = None,
     calib: dict[str, Any] | None = None,
 ) -> SceneResult:
@@ -229,6 +234,12 @@ def benchmark_scene(
     :type ratio: float
     :param cross_check: Keep only matches that are the best of both lines.
     :type cross_check: bool
+    :param neighbor_check: Drop lines whose depth no neighbor shares.
+    :type neighbor_check: bool
+    :param neighbor_count: Neighbors of a line in that check.
+    :type neighbor_count: int
+    :param neighbor_tolerance: Share by which two depths may differ there.
+    :type neighbor_tolerance: float
     :param disparity: Ground truth disparity of the left image, or ``None``.
     :type disparity: numpy.ndarray or None
     :param calib: Calibration of the scene, needed with ``disparity``.
@@ -246,9 +257,16 @@ def benchmark_scene(
         ratio_threshold=ratio,
         merge_enabled=False,
     )
-    # not an argument above, so that the program runs on an older library too
+    # not arguments above, so that the program runs on an older library too
     if hasattr(config, "cross_check"):
         config.cross_check = cross_check
+    if neighbor_check:
+        config = replace(
+            config,
+            neighbor_check=True,
+            neighbor_count=neighbor_count,
+            neighbor_tolerance=neighbor_tolerance,
+        )
     sr = reconstruct_lines_stereo(
         img_left, img_right, cam_left, cam_right, config=config
     )
@@ -263,6 +281,7 @@ def benchmark_scene(
     res.time_desc = timings.get("descriptors", 0.0)
     res.time_match = timings.get("matching", 0.0)
     res.time_triang = timings.get("triangulation", 0.0)
+    res.time_check = timings.get("neighbor_check", 0.0)
 
     res.n_3d = sr.n_lines_3d
 
@@ -284,17 +303,23 @@ def benchmark_scene(
             depths.append((sp[2] + ep[2]) / 2.0)
         res.depth_median = float(np.median(depths))
 
-    res.time_total = res.time_detect + res.time_desc + res.time_match + res.time_triang
+    res.time_total = (
+        res.time_detect
+        + res.time_desc
+        + res.time_match
+        + res.time_triang
+        + res.time_check
+    )
 
     if sr.reproj_errors is None or sr.reproj_errors.size == 0:
         return res
 
-    # the 3D segments are those of the matches below the threshold, in order
-    kept = [
-        int(sr.matches[k][0])
-        for k in range(len(sr.matches))
-        if sr.reproj_errors[k] < max_reproj
-    ]
+    # the 3D segments are those of the kept matches, in order; an older library
+    # does not name them, and keeps those below the threshold
+    rows = getattr(sr, "kept", None)
+    if rows is None:
+        rows = [k for k in range(len(sr.matches)) if sr.reproj_errors[k] < max_reproj]
+    kept = [int(sr.matches[k][0]) for k in rows]
     across, along = [], []
     errors = []
     projector = le_geometry.CameraPluecker_f64(cam_left)
@@ -370,9 +395,12 @@ def format_table(results: list[SceneResult]) -> str:
                 f"reproj_med={avg_reproj:.2f} px, "
                 f"avg_time={avg_time:.3f}s"
             )
+            if checked := [r.time_check for r in group if r.time_check]:
+                buf.write(f", neighbor check {np.mean(checked):.3f}s")
             if known := sum(r.depth_known for r in group):
-                share = sum(r.depth_right for r in group) / known
-                buf.write(f", depth within 5 % for {share:.1%} of {known}")
+                right = sum(r.depth_right for r in group)
+                share = right / known
+                buf.write(f", depth within 5 % for {share:.1%} of {known} ({right})")
             buf.write("\n")
 
     return buf.getvalue()
@@ -457,6 +485,23 @@ def main() -> None:
         help="Keep matches whose right line has a closer left candidate.",
     )
     parser.add_argument(
+        "--neighbor-check",
+        action="store_true",
+        help="Drop lines whose depth none of their neighbors in the image shares.",
+    )
+    parser.add_argument(
+        "--neighbor-count",
+        type=int,
+        default=4,
+        help="Neighbors of a line in the neighbor check.",
+    )
+    parser.add_argument(
+        "--neighbor-tolerance",
+        type=float,
+        default=0.05,
+        help="Share by which two depths may differ and still agree.",
+    )
+    parser.add_argument(
         "--csv",
         type=str,
         default=None,
@@ -538,6 +583,9 @@ def main() -> None:
                 max_reproj=args.max_reproj,
                 ratio=args.ratio,
                 cross_check=not args.no_cross_check,
+                neighbor_check=args.neighbor_check,
+                neighbor_count=args.neighbor_count,
+                neighbor_tolerance=args.neighbor_tolerance,
                 disparity=disparity,
                 calib=calib,
             )

@@ -396,6 +396,7 @@ l.empty()       # True if the direction is zero
 l.distance_to_point(x=1, y=2, z=3)  # shortest distance from the point
 l.distance_to_line(l2)              # shortest distance between the lines
 l.nearest_point(x=1, y=2, z=3)      # -> (x, y, z) on the line
+l.nearest_point_to_line(l2)         # -> (x, y, z) on l, nearest to l2
 l.normal_distance(x=1, y=2, z=3)    # how far along the line that point lies
 l.distance_origin(2.0)              # -> (x, y, z) at this distance along the line
 l.angle_to(l2)                      # radians

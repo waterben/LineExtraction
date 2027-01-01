@@ -162,6 +162,9 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
   each of its lines is the other's closest candidate
   ([200](https://github.com/waterben/LineExtraction/pull/200),
   [measured](results/reconstruction-benchmark.md#the-cross-check)).
+- **`reconstruct_lines_stereo(neighbor_check=True)`** drops a 3D line whose depth none
+  of the neighbors of its segment in the left image shares. It is off by default
+  ([measured](results/reconstruction-benchmark.md#the-neighbor-check)).
 - **`StereoPlane`** gives segments for level image lines. It refused them also where the
   cameras are one above the other, and their depth is seen
   ([159](https://github.com/waterben/LineExtraction/pull/159)).

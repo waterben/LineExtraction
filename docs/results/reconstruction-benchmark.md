@@ -1,7 +1,7 @@
 ---
 question: How many 3D lines does the stereo reconstruction build, and how right is their depth?
-answer: On ten Middlebury scenes it keeps 4,371 lines, and 85 % of those whose true depth is known lie within 5 % of it. Without the cross check it keeps 4,704, of which 81 % do. Before a fix of the pairing of the matches it kept 436, of which 19 % did.
-measured: 2026-12-31
+answer: On ten Middlebury scenes it keeps 4,371 lines, and 85 % of those whose true depth is known lie within 5 % of it. With the neighbor check it keeps 3,998, of which 90 % do. Without the cross check it keeps 4,704, of which 81 % do. Before a fix of the pairing of the matches it kept 436, of which 19 % did.
+measured: 2027-01-01
 machine: 4 cores of an Intel Xeon at 2.3 GHz, built with -c opt
 data: Middlebury MiddEval3 training set, ten scenes at half size, with their disparity maps
 program: evaluation/python/tools/reconstruction_benchmark.py
@@ -14,7 +14,8 @@ and the same helper at quarter size.
 
 `reconstruct_lines_stereo` detects segments with `LsdCC` in both images of a rectified
 pair, matches them by LBD, triangulates each pair and drops the lines whose
-reprojection into the left image lies more than 10 px off.
+reprojection into the left image lies more than 10 px off. On request it also runs
+the [neighbor check](#the-neighbor-check), which is off in all other tables.
 
 Two scores judge the result:
 
@@ -108,13 +109,53 @@ depth. Plane and OpenCV triangulation give the same picture: 85.3 % of 4,120 and
 the share from 75.8 % to 81.7 % of 4,896 lines, and from 67.7 % to 80.0 % of 5,526
 without the ratio test. `cross_check=False` switches it off.
 
+## The neighbor check
+
+A wrong match puts its line at a depth that the lines around it in the left image do
+not have. With `neighbor_check=True` the helper drops a 3D line unless one of the
+4 left segments nearest to its own (`neighbor_count`) has a depth within 5 % of its
+depth (`neighbor_tolerance`), both taken where the two segments come closest. One
+neighbor is enough, because at a depth edge the neighbors have two depths. A line
+with no other line to compare with stays.
+
+Midpoint, without and with the check:
+
+| Other settings | Lines, off | Lines, on | Depth within 5 %, off | on | Lines at the right depth, off | on |
+|---|---:|---:|---:|---:|---:|---:|
+| defaults | 4,371 | 3,998 | 85.1 % of 4,129 | 90.3 % of 3,788 | 3,515 | 3,421 |
+| `--ratio 1` | 4,886 | 4,410 | 83.5 % of 4,618 | 89.9 % of 4,178 | 3,858 | 3,756 |
+| `--no-cross-check` | 4,704 | 4,148 | 81.2 % of 4,442 | 89.3 % of 3,927 | 3,606 | 3,508 |
+| `--max-reproj 1e12` | 5,244 | 4,621 | 81.7 % of 4,896 | 88.5 % of 4,381 | 4,002 | 3,878 |
+
+With the defaults the check drops 373 lines, of which 94 were at the right depth.
+All three triangulations give 3,998 lines and 90.3 % with it.
+
+Other settings of the check, with the defaults for everything else:
+
+| `neighbor_count` | `neighbor_tolerance` | Lines | Depth within 5 % | Lines at the right depth |
+|---:|---:|---:|---:|---:|
+| 4 | 0.02 | 3,613 | 92.3 % | 3,174 |
+| 4 | 0.05 (default) | 3,998 | 90.3 % | 3,421 |
+| 4 | 0.1 | 4,145 | 88.7 % | 3,477 |
+| 2 | 0.05 | 3,794 | 91.6 % | 3,298 |
+| 6 | 0.05 | 4,079 | 89.6 % | 3,462 |
+
+The settings were chosen on these ten scenes. On two other scenes of the training set,
+ArtL and Teddy, the check takes the share from 78.5 % of 233 lines to 82.7 % of 214,
+and keeps 177 of the 183 lines at the right depth.
+
+The check took 0.07 s per scene on average, where detection, description, matching
+and triangulation take about 0.2 s. It is off by default: `neighbor_check=True` or
+`--neighbor-check` switches it on.
+
 ## Reading
 
 - The large errors came from the pairing, not from the triangulation: the three
   methods agree before and after.
 - With the ratio test and the cross check, 15 % of the kept lines are still more than
   5 % off in depth. A wrong match that is the best of both its lines passes: the filter
-  of the helper allows any positive disparity.
+  of the helper allows any positive disparity. The neighbor check leaves 10 %. A wrong
+  match still passes it where a neighbor is wrong by the same depth.
 - Lines that run along the rows of the images give no depth with two cameras side by
   side.
 
@@ -133,7 +174,9 @@ bazel run -c opt //evaluation/python:reconstruction_benchmark -- \
 ```
 
 `--ratio 1` switches the ratio test off, `--no-cross-check` the cross check and
-`--max-reproj 1e12` the filter by the reprojection error. The first tables are those of
+`--max-reproj 1e12` the filter by the reprojection error. `--neighbor-check` switches
+the neighbor check on, and `--neighbor-count` and `--neighbor-tolerance` set it;
+`--scenes ArtL Teddy` are the two other scenes. The first tables are those of
 `--ratio 1 --no-cross-check`. The values
 before the fix of the pairing are those of the same program against the library at the
 commit before it, `24264d30`:
