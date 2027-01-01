@@ -16,7 +16,9 @@ import le_geometry
 from lsfm.reconstruction import (
     StereoConfig,
     _merge_colinear_3d,
+    _closest_points,
     _cross_check,
+    _neighbor_check,
     _ratio_test,
     reconstruct_lines_stereo,
 )
@@ -151,6 +153,145 @@ def test_no_right_line_is_in_two_matches() -> None:
 
     assert result.matches is not None and len(result.matches) >= 8
     assert len(set(result.matches[:, 1].tolist())) == len(result.matches)
+
+
+def _seen(
+    camera: le_geometry.Camera_f64, start: tuple, end: tuple
+) -> tuple[le_geometry.LineSegment_f64, le_geometry.LineSegment3_f64]:
+    """Give a 3D segment and the 2D segment the camera sees of it."""
+    projector = le_geometry.CameraHom_f64(camera)
+    segment = le_geometry.LineSegment_f64.from_endpoints(
+        *projector.project_point(*start), *projector.project_point(*end)
+    )
+    return segment, le_geometry.LineSegment3_f64.from_endpoints(*start, *end)
+
+
+# a camera at the origin, and one that is moved and turned
+_POSES = [{}, {"tx": 1.0, "ty": -2.0, "tz": 0.5, "ry": 0.3, "rx": -0.2}]
+
+
+@pytest.mark.parametrize("pose", _POSES, ids=["at the origin", "moved and turned"])
+def test_the_neighbor_check_drops_a_line_off_the_depth_around_it(pose: dict) -> None:
+    camera = le_geometry.Camera_f64(
+        focal_x=500.0, focal_y=500.0, offset_x=320.0, offset_y=240.0, **pose
+    )
+    rotation = np.array(camera.rot_matrix())
+    origin = np.array(camera.origin)
+
+    def world(x: float, y: float, depth: float) -> tuple:
+        return tuple((rotation @ np.array([x, y, depth]) + origin).tolist())
+
+    # upright lines side by side on a wall at depth 10, one of them at depth 20
+    depths = [10.0, 10.0, 20.0, 10.0, 10.0]
+    found = [
+        _seen(camera, world(z * k / 20, -z / 20, z), world(z * k / 20, z / 20, z))
+        for k, z in enumerate(depths)
+    ]
+    segments, lines = map(list, zip(*found))
+
+    kept = _neighbor_check(segments, lines, camera, count=2, tolerance=0.05)
+
+    assert kept == [0, 1, 3, 4]
+    # a tolerance that spans both depths keeps the line
+    assert _neighbor_check(segments, lines, camera, count=2, tolerance=1.5) == [
+        0,
+        1,
+        2,
+        3,
+        4,
+    ]
+
+
+def test_the_neighbor_check_keeps_both_sides_of_a_depth_edge() -> None:
+    camera = _camera(0.0)
+    depths = [10.0, 10.0, 30.0, 30.0]
+    found = [
+        _seen(camera, (z * k / 20, -z / 20, z), (z * k / 20, z / 20, z))
+        for k, z in enumerate(depths)
+    ]
+    segments, lines = map(list, zip(*found))
+
+    assert _neighbor_check(segments, lines, camera, count=2, tolerance=0.05) == [
+        0,
+        1,
+        2,
+        3,
+    ]
+    # one line has nothing to compare with; two that differ both go
+    assert _neighbor_check(
+        segments[:1], lines[:1], camera, count=4, tolerance=0.05
+    ) == [0]
+    assert (
+        _neighbor_check(segments[1:3], lines[1:3], camera, count=4, tolerance=0.05)
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("depth", "expected"), [(10.0, [0, 1]), (20.0, [])], ids=["agrees", "differs"]
+)
+def test_the_neighbor_check_compares_depths_where_segments_come_closest(
+    depth: float, expected: list[int]
+) -> None:
+    camera = _camera(0.0)
+
+    def world(u: float, v: float, z: float) -> tuple:
+        return ((u - WIDTH / 2) * z / 500.0, (v - HEIGHT / 2) * z / 500.0, z)
+
+    # a line that recedes from depth 10 at its top to 20 at its bottom, and a
+    # short one above its top: only where the two come closest are they at 10
+    found = [
+        _seen(camera, world(320, 100, 10.0), world(320, 400, 20.0)),
+        _seen(camera, world(325, 60, depth), world(325, 95, depth)),
+    ]
+    segments, lines = map(list, zip(*found))
+
+    kept = _neighbor_check(segments, lines, camera, count=1, tolerance=0.05)
+
+    assert kept == expected
+
+
+def test_closest_points_of_segments() -> None:
+    segment = np.array([0.0, 0.0, 10.0, 0.0])
+    others = np.array(
+        [
+            [5.0, -2.0, 5.0, 2.0],  # crosses
+            [2.0, 3.0, 8.0, 3.0],  # runs beside
+            [13.0, 4.0, 20.0, 4.0],  # beyond the end
+        ]
+    )
+
+    distance, here, there = _closest_points(segment, others)
+
+    np.testing.assert_allclose(distance, [0.0, 3.0, 5.0])
+    np.testing.assert_allclose(here[[0, 2]], [[5.0, 0.0], [10.0, 0.0]])
+    np.testing.assert_allclose(there[[0, 2]], [[5.0, 0.0], [13.0, 4.0]])
+    np.testing.assert_allclose(np.linalg.norm(here - there, axis=1), distance)
+
+
+def test_the_neighbor_check_names_the_matches_it_keeps() -> None:
+    config = StereoConfig(neighbor_check=True, merge_enabled=False)
+
+    result = reconstruct_lines_stereo(
+        _image(0), _image(DISPARITY), _camera(0.0), _camera(1.0), config
+    )
+    plain = reconstruct_lines_stereo(
+        _image(0),
+        _image(DISPARITY),
+        _camera(0.0),
+        _camera(1.0),
+        StereoConfig(merge_enabled=False),
+    )
+
+    assert len(result.kept) == result.n_lines_3d >= 8
+    assert set(result.kept.tolist()) <= set(plain.kept.tolist())
+    assert "neighbor_check" in result.timings
+
+
+@pytest.mark.parametrize("values", [{"neighbor_count": 0}, {"neighbor_tolerance": 0.0}])
+def test_the_neighbor_check_settings_are_checked(values: dict) -> None:
+    with pytest.raises(ValueError, match="neighbor_"):
+        StereoConfig(**values)
 
 
 def test_a_merged_line_keeps_the_precision_of_its_parts() -> None:
