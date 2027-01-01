@@ -82,6 +82,16 @@ own, which `default_min_pixels(operation)` gives: the line filters and the line
 matchers have one, in pairs of lines, measured on the GTX 1060. For every other
 operation it gives `kDefaultMinPixels`.
 
+### Equal results and release builds
+
+Where this page says that the GPU gives what the CPU gives, to the last bit or
+pair for pair, it speaks of a build without fast-math: the default one and
+`--config=safe`. `--config=release`, as the wheels are built, compiles this
+repository's C++ code with fast-math, which reorders sums; the kernels are not
+compiled with it. There the two can differ in the last digits, and a line, a pair
+or a match right on a limit can be kept by one of them alone. The tests that
+compare exactly allow for this in that build.
+
 ### The threshold of auto
 
 For an input on the CPU, `auto` takes the threshold of the operation from the
@@ -574,7 +584,7 @@ lines.
 
 The reference `describe` returns shows the last call's result; a `cv::Mat` copied
 from it keeps its own. A line shorter than a pixel, or one over a region without
-a gradient, gets a row that is not a number, as `FdcLBD` gives it; leave such
+a gradient, gets a row of zeros, as `FdcLBD` gives it; leave such
 rows out of a match with the matcher's masks. A line that is not finite is
 refused with `std::invalid_argument`, and so is one whose region reaches beyond
 2^24 pixels from the origin: the center's coordinate plus half the length plus

@@ -29,10 +29,14 @@ namespace lsfm {
 template <class FT, class DT, class DM = DescriptorMatch<FT>>
 class FmBruteForce : public OptionManager {
  public:
-  typedef FT float_type;                         ///< Floating-point type for distances.
-  typedef DT descriptor_type;                    ///< Descriptor type.
-  typedef DM match_type;                         ///< Match result type.
-  typedef std::vector<match_type> match_vector;  ///< Vector of match results.
+  /// @brief Floating-point type for distances.
+  typedef FT float_type;
+  /// @brief Descriptor type.
+  typedef DT descriptor_type;
+  /// @brief Match result type.
+  typedef DM match_type;
+  /// @brief Vector of match results.
+  typedef std::vector<match_type> match_vector;
 
 
   /// @brief Distance graph storing match results between query and candidate descriptors.
@@ -42,10 +46,10 @@ class FmBruteForce : public OptionManager {
     /// @param kk Number of nearest neighbors (0 means unlimited).
     Graph(float_type r = 0, int kk = 0) : distances(), relations(), k(kk), radius(r) {}
 
-    match_vector distances;         ///< Sorted match distances for all query descriptors.
-    std::vector<size_t> relations;  ///< Cumulative index boundaries per query descriptor.
-    int k;                          ///< Maximum number of nearest neighbors stored per query.
-    float_type radius;              ///< Overall maximum distance across all stored matches.
+    match_vector distances;         ///< @brief Sorted match distances for all query descriptors.
+    std::vector<size_t> relations;  ///< @brief Cumulative index boundaries per query descriptor.
+    int k;                          ///< @brief Maximum number of nearest neighbors stored per query.
+    float_type radius;              ///< @brief Overall maximum distance across all stored matches.
   };
 
   /// @brief Construct a brute force matcher.
@@ -665,9 +669,9 @@ class FmBruteForce : public OptionManager {
   }
 
  private:
-  Graph graph_;        ///< Internal distance graph storing match results.
-  int k_;              ///< Number of nearest neighbors to keep (0 = all).
-  float_type radius_;  ///< Maximum match distance threshold (0 = no limit).
+  Graph graph_;        ///< @brief Internal distance graph storing match results.
+  int k_;              ///< @brief Number of nearest neighbors to keep (0 = all).
+  float_type radius_;  ///< @brief Maximum match distance threshold (0 = no limit).
 };
 
 }  // namespace lsfm

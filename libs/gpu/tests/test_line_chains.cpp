@@ -829,14 +829,14 @@ cv::Mat described_on_cpu(const cv::Mat& image, const LineChains& chains, const L
   return lbd.describe(dx, dy, lsfm::detail::to_line_segments<float>(chains));
 }
 
-/// @brief The number of values that differ; two that are not a number do not.
+/// @brief The number of values that differ.
 int different_values(const cv::Mat& a, const cv::Mat& b) {
   int different = 0;
   for (int row = 0; row != a.rows; ++row) {
     for (int col = 0; col != a.cols; ++col) {
       const float x = a.at<float>(row, col);
       const float y = b.at<float>(row, col);
-      if (!(x == y || (std::isnan(x) && std::isnan(y)))) ++different;
+      if (!(x == y)) ++different;
     }
   }
   return different;

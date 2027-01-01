@@ -21,7 +21,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -437,7 +436,7 @@ cv::Mat reference_descriptors(const cv::Mat& image,
   return lbd.describe(dx, dy, segments);
 }
 
-/// @brief Both are to be equal to the last bit; a value that is not a number equals another one.
+/// @brief Both are to be equal to the last bit.
 void expect_equal_rows(const cv::Mat& actual, const cv::Mat& expected) {
   ASSERT_EQ(actual.type(), CV_32FC1);
   ASSERT_EQ(actual.size(), expected.size());
@@ -446,7 +445,7 @@ void expect_equal_rows(const cv::Mat& actual, const cv::Mat& expected) {
     for (int col = 0; col != expected.cols; ++col) {
       const float a = actual.at<float>(row, col);
       const float b = expected.at<float>(row, col);
-      if (!(a == b || (std::isnan(a) && std::isnan(b)))) ++different;
+      if (!(a == b)) ++different;
     }
   }
   EXPECT_EQ(different, 0) << "of " << expected.total() << " values";

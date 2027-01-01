@@ -330,30 +330,39 @@ class Value {
   }
 
   /// @brief Set value as 64-bit integer.
+  /// @param val Value to set.
   inline void setInt64(int64_t val) { this->operator=(val); }
 
   /// @brief Set value as integer.
+  /// @param val Value to set.
   inline void setInt(int val) { this->operator=(val); }
 
   /// @brief Set value as float.
+  /// @param val Value to set.
   inline void setFloat(float val) { this->operator=(val); }
 
   /// @brief Set value as double.
+  /// @param val Value to set.
   inline void setDouble(double val) { this->operator=(val); }
 
   /// @brief Set value as boolean.
+  /// @param val Value to set.
   inline void setBool(bool val) { this->operator=(val); }
 
   /// @brief Set value as string.
+  /// @param val Value to set.
   inline void setString(const std::string& val) { this->operator=(val); }
 
   /// @brief Set value as C-string.
+  /// @param val Value to set.
   inline void setChar(const char* val) { this->operator=(val); }
 
   /// @brief Convert to std::string.
+  /// @return The string.
   inline operator std::string() { return getString(); }
 
   /// @brief Convert to C-string.
+  /// @return The C string.
   inline operator const char*() { return getChar(); }
 
   /// @brief Get value as 64-bit integer.
@@ -414,54 +423,63 @@ class Value {
   }
 
   /// @brief Implicit conversion to double.
+  /// @return The converted value.
   inline operator double() const {
     CV_Assert(type_ != STRING);
     return type_ == INT || type_ == BOOL ? static_cast<double>(data_.ival) : data_.fval;
   }
 
   /// @brief Implicit conversion to float.
+  /// @return The converted value.
   inline operator float() const {
     CV_Assert(type_ != STRING);
     return type_ == INT || type_ == BOOL ? static_cast<float>(data_.ival) : static_cast<float>(data_.fval);
   }
 
   /// @brief Implicit conversion to 64-bit signed integer.
+  /// @return The converted value.
   inline operator int64_t() const {
     CV_Assert(type_ != STRING);
     return type_ == FLOAT ? static_cast<int64_t>(data_.fval) : data_.ival;
   }
 
   /// @brief Implicit conversion to 64-bit unsigned integer.
+  /// @return The converted value.
   inline operator uint64_t() const {
     CV_Assert(type_ != STRING);
     return type_ == FLOAT ? static_cast<uint64_t>(data_.fval) : static_cast<uint64_t>(data_.ival);
   }
 
   /// @brief Implicit conversion to int.
+  /// @return The converted value.
   inline operator int() const {
     CV_Assert(type_ != STRING);
     return type_ == FLOAT ? static_cast<int>(data_.fval) : static_cast<int>(data_.ival);
   }
 
   /// @brief Implicit conversion to unsigned int.
+  /// @return The converted value.
   inline operator unsigned int() const {
     CV_Assert(type_ != STRING);
     return type_ == FLOAT ? static_cast<unsigned int>(data_.fval) : static_cast<unsigned int>(data_.ival);
   }
 
   /// @brief Implicit conversion to short.
+  /// @return The converted value.
   inline operator short() const {
     CV_Assert(type_ != STRING);
     return type_ == FLOAT ? static_cast<short>(data_.fval) : static_cast<short>(data_.ival);
   }
 
   /// @brief Implicit conversion to unsigned short.
+  /// @return The converted value.
   inline operator unsigned short() const {
     CV_Assert(type_ != STRING);
     return type_ == FLOAT ? static_cast<unsigned short>(data_.fval) : static_cast<unsigned short>(data_.ival);
   }
 
   /// @brief Implicit conversion to bool.
+  /// @return The converted value.
   inline operator bool() const {
     return type_ == FLOAT                    ? data_.fval != 0
            : (type_ == INT || type_ == BOOL) ? data_.ival != 0
@@ -471,66 +489,77 @@ class Value {
 };
 
 /// @brief Template specialization to get value as std::string.
+/// @return The converted value.
 template <>
 inline std::string Value::get<std::string>() const {
   return getString();
 }
 
 /// @brief Template specialization to get value as const char*.
+/// @return The converted value.
 template <>
 inline const char* Value::get<const char*>() const {
   return getChar();
 }
 
 /// @brief Template specialization to get value as double.
+/// @return The converted value.
 template <>
 inline double Value::get<double>() const {
   return getDouble();
 }
 
 /// @brief Template specialization to get value as float.
+/// @return The converted value.
 template <>
 inline float Value::get<float>() const {
   return static_cast<float>(getFloat());
 }
 
 /// @brief Template specialization to get value as int64_t.
+/// @return The converted value.
 template <>
 inline int64_t Value::get<int64_t>() const {
   return getInt64();
 }
 
 /// @brief Template specialization to get value as uint64_t.
+/// @return The converted value.
 template <>
 inline uint64_t Value::get<uint64_t>() const {
   return static_cast<uint64_t>(getInt64());
 }
 
 /// @brief Template specialization to get value as int.
+/// @return The converted value.
 template <>
 inline int Value::get<int>() const {
   return getInt();
 }
 
 /// @brief Template specialization to get value as unsigned int.
+/// @return The converted value.
 template <>
 inline unsigned int Value::get<unsigned int>() const {
   return static_cast<unsigned int>(getInt64());
 }
 
 /// @brief Template specialization to get value as short.
+/// @return The converted value.
 template <>
 inline short Value::get<short>() const {
   return static_cast<short>(getInt());
 }
 
 /// @brief Template specialization to get value as unsigned short.
+/// @return The converted value.
 template <>
 inline unsigned short Value::get<unsigned short>() const {
   return static_cast<unsigned short>(getInt());
 }
 
 /// @brief Template specialization to get value as bool.
+/// @return The converted value.
 template <>
 inline bool Value::get<bool>() const {
   return getBool();

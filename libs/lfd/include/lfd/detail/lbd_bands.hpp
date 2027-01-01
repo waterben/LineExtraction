@@ -112,7 +112,7 @@ class LbdBands {
   /// @param sums `size()` values: for each of eight quantities one sum per band. The quantities are, of the gradient
   /// along the line, the positive part, the negative part and the squares of both, then the same of the gradient
   /// across the line.
-  /// @param[out] dst Room for `size()` values. For a region without a gradient they are not a number.
+  /// @param[out] dst Room for `size()` values. For a region without a gradient they are all 0.
   void descriptor(const FT* sums, FT* dst) const {
     // The first and the last band have one neighbor and sum the rows of two bands, the others those of three.
     const FT inv_two = 1 / static_cast<FT>(band_width_ * 2);
@@ -147,7 +147,9 @@ class LbdBands {
     // found 0.4 empirically.
     cv::Mat descriptor(1, size(), cv::DataType<FT>::type, dst);
     descriptor.setTo(kClipThreshold, descriptor > kClipThreshold);
-    descriptor *= 1.0 / static_cast<FT>(cv::norm(descriptor, cv::NORM_L2));
+    // The sums of a segment shorter than a pixel, or of a region without a gradient, are all 0 and stay so.
+    const double norm = cv::norm(descriptor, cv::NORM_L2);
+    if (norm > 0) descriptor *= 1.0 / static_cast<FT>(norm);
   }
 
  private:

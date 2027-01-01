@@ -139,21 +139,12 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
     rvdmap = dmap - 4;
     fwdmap = dmap;
 
-    this->add("edge_min_pixels",
-              std::bind(&EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valueMinPixel, this, std::placeholders::_1),
+    this->add("edge_min_pixels", &EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valueMinPixel,
               "Minimal number of support pixels.");
-    this->add("edge_max_gap",
-              std::bind(&EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valueMaxGap, this, std::placeholders::_1),
-              "Maximum pixel number of gaps.");
-    this->add("edge_mag_mul",
-              std::bind(&EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valueMagMul, this, std::placeholders::_1),
-              "Magnitude multiplicator.");
-    this->add("edge_mag_th",
-              std::bind(&EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valueMagThreshold, this, std::placeholders::_1),
-              "Magnitude threshold.");
-    this->add("edge_pat_tol",
-              std::bind(&EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valuePatThreshold, this, std::placeholders::_1),
-              "Pattern tolerance.");
+    this->add("edge_max_gap", &EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valueMaxGap, "Maximum pixel number of gaps.");
+    this->add("edge_mag_mul", &EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valueMagMul, "Magnitude multiplicator.");
+    this->add("edge_mag_th", &EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valueMagThreshold, "Magnitude threshold.");
+    this->add("edge_pat_tol", &EsdPattern<MT, NUM_DIR, USE_CORNER_RULE>::valuePatThreshold, "Pattern tolerance.");
   }
 
   EsdPattern(const EsdPattern&) = delete;
@@ -422,11 +413,12 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
         addedSeeds_.push_back(nidxn);
 #endif
       } else {
-        v = vn;
-        nidx = nidxn;
 #ifndef NO_ADDED_SEEDS
+        // before v takes the value of the chosen side: the other side is kept if it beats the pixel straight ahead
         if (vp > v) addedSeeds_.push_back(nidxp);
 #endif
+        v = vn;
+        nidx = nidxn;
       }
     } else if (vp > v) {
       v = vp;

@@ -55,14 +55,12 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   FT err_dist_;
 
   void init() {
-    this->add("edge_min_pixels", std::bind(&LsdCC<FT, LPT, PT, GRAD, FIT>::valueMinPixel, this, std::placeholders::_1),
+    this->add("edge_min_pixels", &LsdCC<FT, LPT, PT, GRAD, FIT>::valueMinPixel,
               "Minimal number of support pixels for line segment.");
-    this->add("edge_max_gap", std::bind(&LsdCC<FT, LPT, PT, GRAD, FIT>::valueMaxGap, this, std::placeholders::_1),
-              "Maximum pixel number of gaps.");
-    this->add("split_error_distance",
-              std::bind(&LsdCC<FT, LPT, PT, GRAD, FIT>::valueDistance, this, std::placeholders::_1),
+    this->add("edge_max_gap", &LsdCC<FT, LPT, PT, GRAD, FIT>::valueMaxGap, "Maximum pixel number of gaps.");
+    this->add("split_error_distance", &LsdCC<FT, LPT, PT, GRAD, FIT>::valueDistance,
               "Maximum error distance before line segment is split.");
-    this->add("line_flags", std::bind(&LsdCC<FT, LPT, PT, GRAD, FIT>::valueFlags, this, std::placeholders::_1),
+    this->add("line_flags", &LsdCC<FT, LPT, PT, GRAD, FIT>::valueFlags,
               "Flags for line detector: 0 - none, 1 - complex find near, 2 - corner rule, 4 - add thick pixels");
   }
 
@@ -86,21 +84,31 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::clearData;
 
  public:
-  typedef FT value_type;                                                        ///< Floating-point value type
-  typedef LPT<FT> line_point;                                                   ///< Line point type
-  typedef PT point_type;                                                        ///< Support point type
-  typedef typename GRAD::mag_type mag_type;                                     ///< Gradient magnitude type
-  typedef typename GRAD::grad_type grad_type;                                   ///< Gradient vector component type
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::Line Line;                ///< Line type
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineVector LineVector;    ///< Vector of lines
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineSegment LineSegment;  ///< Line segment type
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineSegmentVector LineSegmentVector;  ///< Vector of segments
-  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::PointVector PointVector;              ///< Vector of points
+  /// @brief Floating-point value type
+  typedef FT value_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Support point type
+  typedef PT point_type;
+  /// @brief Gradient magnitude type
+  typedef typename GRAD::mag_type mag_type;
+  /// @brief Gradient vector component type
+  typedef typename GRAD::grad_type grad_type;
+  /// @brief Line type
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineSegment LineSegment;
+  /// @brief Vector of segments
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::LineSegmentVector LineSegmentVector;
+  /// @brief Vector of points
+  typedef typename LsdCCBase<FT, LPT, PT, GRAD, FIT>::PointVector PointVector;
 
   /// @brief Line data structure storing segment metadata and point references.
   /// Provides iterators and accessors for point ranges belonging to a detected line segment.
   class LineData {
-    const PointVector* points_;  ///< Pointer to the global point vector
+    const PointVector* points_;  ///< @brief Pointer to the global point vector
 
    public:
     /// @brief Construct line data referencing a range in a point vector.
@@ -112,12 +120,12 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     LineData(int i = 0, size_t b = 0, size_t e = 0, bool r = false, const PointVector* v = 0)
         : points_(v), id(i), p_beg(b), p_end(e), reverse(r) {}
 
-    int id{};  ///< Segment ID in the line segment map
+    int id{};  ///< @brief Segment ID in the line segment map
 
-    size_t p_beg{};  ///< Start position in point list
-    size_t p_end{};  ///< End position in point list
+    size_t p_beg{};  ///< @brief Start position in point list
+    size_t p_end{};  ///< @brief End position in point list
 
-    bool reverse{};  ///< Whether supporting points are in reverse order
+    bool reverse{};  ///< @brief Whether supporting points are in reverse order
 
     // number of supporting points
     //! @brief Get the number of points in this line data.
@@ -175,7 +183,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     }
   };
 
-  typedef std::vector<LineData> LineDataVector;  ///< Vector of LineData structures
+  /// @brief Vector of LineData structures
+  typedef std::vector<LineData> LineDataVector;
 
   /// @brief Create a connected component line segment detector.
   /// @param th_low Lower intensity threshold for NMS (normalized, range (0..1], 0.004 ~ 1/255)
@@ -357,8 +366,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   }
 
  private:
-  LineDataVector lineData_{};  ///< Pieces after splitting, one per line segment
-  LineDataVector segments_{};  ///< Connected edge segments before splitting
+  LineDataVector lineData_{};  ///< @brief Pieces after splitting, one per line segment
+  LineDataVector segments_{};  ///< @brief Connected edge segments before splitting
 
   // computeLines() starts a line segment at the last of its ordered points, so the range runs against LineData
   static EdgeSegment toEdgeSegment(const LineData& data) {

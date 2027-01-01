@@ -256,39 +256,55 @@ def grouped_lines(text: str) -> tuple[set[int], set[int]]:
     return inside, closing
 
 
+def resolve_locations(node: object, last: dict[str, Any] | None = None) -> None:
+    """Fill in the file and line clang's JSON dump leaves out of its locations.
+
+    clang writes a location's `file` and `line` only where they differ from
+    the location it wrote before, whichever node or key that one belongs to.
+    A location in a macro is two, the spelling one and then the expansion one,
+    so both take part, as do those of every node that is not checked. `node`
+    is changed in place; `last` carries the state from one dump object to the
+    next. Every location has an `offset`; `includedFrom` has none.
+    """
+    last = {} if last is None else last
+    if isinstance(node, list):
+        for item in node:
+            resolve_locations(item, last)
+    elif isinstance(node, dict):
+        if "offset" in node:
+            for key in ("file", "line"):
+                if key in node:
+                    last[key] = node[key]
+                elif key in last:
+                    node[key] = last[key]
+        for value in node.values():
+            if isinstance(value, dict | list):
+                resolve_locations(value, last)
+
+
+def _place(node: Node) -> tuple[str, int]:
+    """The file and line a declaration stands at: for one a macro makes, or
+    whose name a macro spells, where the macro is used."""
+    spot = node.get("loc") or node.get("range", {}).get("begin", {})
+    spot = spot.get("expansionLoc", spot)
+    return str(spot.get("file", "")), int(spot.get("line", 0))
+
+
 class _Walker:
-    """Walks one dump in document order, tracking the file clang elides."""
+    """Walks one resolved dump in document order."""
 
     def __init__(self, header: Path, source: str = "") -> None:
-        self.header = str(header.resolve())
+        self.header = header.resolve()
         self.shown = str(header)
         self.grouped, self.closing = grouped_lines(source)
-        self.file = ""
-        self.line = 0
-
-    def _locate(self, node: Node) -> None:
-        loc = node.get("loc", {})
-        # A declaration made in a macro carries its spelling location.
-        loc = loc.get("spellingLoc", loc)
-        if "file" in loc:
-            self.file = str(loc["file"])
-        if "line" in loc:
-            self.line = int(loc["line"])
-        for edge in ("begin", "end"):
-            spot = node.get("range", {}).get(edge, {})
-            spot = spot.get("spellingLoc", spot)
-            if "file" in spot:
-                self.file = str(spot["file"])
 
     def walk(
         self, node: Node, public: bool = True, tparams: Sequence[str] = ()
     ) -> Iterator[Problem]:
         kind = str(node.get("kind", ""))
-        file_before = self.file
-        self._locate(node)
-        here = self.file or file_before
-        mine = Path(here).resolve() == Path(self.header) if here else False
-        where = (self.shown, self.line)
+        here, line = _place(node)
+        mine = Path(here).resolve() == self.header if here else False
+        where = (self.shown, line)
 
         if kind in TEMPLATES:
             names = [
@@ -297,16 +313,15 @@ class _Walker:
                 if c.get("kind") in TEMPLATE_PARAMS and c.get("name")
             ]
             for child in node.get("inner", []):
-                if (
-                    child.get("kind") in TEMPLATE_PARAMS
-                    or child.get("kind") == "FullComment"
-                ):
-                    self._locate(child)
+                # An instantiation, one of the skipped kinds, repeats the
+                # template's members without their comments or access.
+                if child.get("kind") in TEMPLATE_PARAMS | SKIPPED | {"FullComment"}:
                     continue
-                if child.get("kind") in SKIPPED:
-                    # An instantiation repeats the template's members
-                    # without their comments or access.
-                    self._locate_all(child)
+                # A function template's instantiation is an ordinary function
+                # node, told apart by the arguments it was made with.
+                if any(
+                    c.get("kind") == "TemplateArgument" for c in child.get("inner", [])
+                ):
                     continue
                 yield from self.walk(child, public, names)
             return
@@ -315,7 +330,7 @@ class _Walker:
             if not (kind == "CXXRecordDecl" and node.get("isImplicit")):
                 required = bool(
                     public
-                    and self.line not in self.grouped
+                    and line not in self.grouped
                     and kind in DOCUMENTED
                     and not _exempt(node)
                     and (
@@ -331,11 +346,9 @@ class _Walker:
             for child in node.get("inner", []):
                 child_kind = child.get("kind")
                 if child_kind == "AccessSpecDecl":
-                    self._locate(child)
                     access = child.get("access") == "public"
                     continue
                 if child_kind in SKIPPED:
-                    self._locate_all(child)
                     continue
                 yield from self.walk(child, public and access)
             return
@@ -343,7 +356,6 @@ class _Walker:
         for child in node.get("inner", []):
             child_kind = child.get("kind")
             if child_kind in SKIPPED or kind in FUNCTIONS:
-                self._locate_all(child)
                 continue
             if kind == "NamespaceDecl" and (
                 not node.get("name") or node.get("name") == "detail"
@@ -351,12 +363,6 @@ class _Walker:
                 yield from self.walk(child, False)
                 continue
             yield from self.walk(child, public)
-
-    def _locate_all(self, node: Node) -> None:
-        """Track the file through a subtree that is not checked."""
-        self._locate(node)
-        for child in node.get("inner", []):
-            self._locate_all(child)
 
 
 def dumps(text: str) -> Iterator[Node]:
@@ -379,7 +385,9 @@ def check_dump(text: str, header: Path, source: str = "") -> list[Problem]:
     """
     walker = _Walker(header, source)
     found: list[Problem] = []
+    last: dict[str, Any] = {}
     for node in dumps(text):
+        resolve_locations(node, last)
         for problem in walker.walk(node):
             # A filter matches every name holding it, so two namespaces'
             # dumps can overlap.

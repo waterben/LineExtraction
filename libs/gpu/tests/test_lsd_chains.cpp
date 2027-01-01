@@ -81,10 +81,16 @@ std::vector<lsfm::LineSegment<FT>> reference(const cv::Mat& image, const ChainSe
   return lsfm::detail::to_line_segments<FT>(lsfm::detail::detect_line_chains(image, settings));
 }
 
-/// @brief How far a line may turn or lie apart; the device rounds the fit differently.
+/// @brief How far a line may turn or lie apart; the device rounds the fit differently. With fast-math, as
+/// `--config=release` builds, the CPU form rounds differently too where it is compiled into another file.
 struct Tolerance {
+#if defined(LSFM_FAST_MATH)
+  double angle = 1e-5;
+  double offset = 1e-3;
+#else
   double angle = 0.0;
   double offset = 0.0;
+#endif
 };
 
 template <class LineSegments>

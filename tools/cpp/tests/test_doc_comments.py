@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -122,6 +123,53 @@ int add2(int a, int b);
     ]
 
 
+@needs_clang
+def test_a_macro_from_another_file_does_not_hide_what_follows_it(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "macros.hpp").write_text(
+        "#pragma once\n#define OTHER_DEPTH 5\n#define OTHER_DECLARE(name) int name()\n",
+        encoding="utf-8",
+    )
+    text = """#pragma once
+#include "macros.hpp"
+namespace example {
+/// @brief The depth.
+constexpr int depth = OTHER_DEPTH;
+int afterValue();
+/// @brief A struct.
+struct Holder {
+  int field = OTHER_DEPTH;
+  int next;
+};
+OTHER_DECLARE(made);
+}  // namespace example
+"""
+    assert _check(tmp_path, text) == [
+        "afterValue has no /// comment",
+        "field has no /// comment",
+        "next has no /// comment",
+        "made has no /// comment",
+    ]
+
+
+def test_locations_are_filled_in_from_the_one_written_before() -> None:
+    dump: dict[str, Any] = {
+        "loc": {"offset": 1, "file": "x.hpp", "line": 3},
+        "range": {
+            "begin": {
+                "spellingLoc": {"offset": 2, "file": "other.h", "line": 9},
+                "expansionLoc": {"offset": 3, "file": "x.hpp", "line": 4},
+            },
+            "end": {"offset": 4},
+        },
+        "inner": [{"loc": {"offset": 5, "includedFrom": {"file": "main.cpp"}}}],
+    }
+    doc_comments.resolve_locations(dump)
+    assert dump["range"]["end"] == {"offset": 4, "file": "x.hpp", "line": 4}
+    assert dump["inner"][0]["loc"]["file"] == "x.hpp"
+
+
 def test_outer_namespaces_are_the_file_scope_ones_outside_comments() -> None:
     text = """namespace a {
 namespace detail {}
@@ -192,6 +240,26 @@ struct Holder {
   /// @return The value.
   [[nodiscard]] constexpr int get() const { return box.get(); }
 };
+}  // namespace example
+"""
+    assert _check(tmp_path, text) == []
+
+
+@needs_clang
+def test_a_function_template_used_in_its_header_is_checked_once(tmp_path: Path) -> None:
+    text = """#pragma once
+namespace example {
+/// @brief Gives the value back.
+/// @tparam T The value's type.
+/// @param value The value.
+/// @return The value.
+template <typename T>
+T same(T value) {
+  return value;
+}
+/// @brief One.
+/// @return One.
+inline int one() { return same(1); }
 }  // namespace example
 """
     assert _check(tmp_path, text) == []

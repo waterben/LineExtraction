@@ -69,23 +69,30 @@ class SusanGradient : public Gradient<uchar, GT, MT, DT> {
   mutable bool dir_done_;
 
   // LUT
-  uchar bp_[516];  ///< Brightness look-up table for exponential function.
+  uchar bp_[516];  ///< @brief Brightness look-up table for exponential function.
 
-  cv::Mat_<MT> mag_;          ///< Computed magnitude image.
-  cv::Mat_<GT> dx_;           ///< Computed X-gradient image.
-  cv::Mat_<GT> dy_;           ///< Computed Y-gradient image.
-  mutable cv::Mat_<DT> dir_;  ///< Computed direction image (lazy evaluation).
+  cv::Mat_<MT> mag_;          ///< @brief Computed magnitude image.
+  cv::Mat_<GT> dx_;           ///< @brief Computed X-gradient image.
+  cv::Mat_<GT> dy_;           ///< @brief Computed Y-gradient image.
+  mutable cv::Mat_<DT> dir_;  ///< @brief Computed direction image (lazy evaluation).
 
 
  public:
-  typedef uchar img_type;  ///< Input image pixel type (grayscale only).
-  typedef MT mag_type;     ///< Magnitude component type.
-  typedef GT grad_type;    ///< Gradient component type.
-  typedef DT dir_type;     ///< Direction component type.
+  /// @brief Input image pixel type (grayscale only).
+  typedef uchar img_type;
+  /// @brief Magnitude component type.
+  typedef MT mag_type;
+  /// @brief Gradient component type.
+  typedef GT grad_type;
+  /// @brief Direction component type.
+  typedef DT dir_type;
 
-  typedef Range<GT> GradientRange;   ///< Range type for gradient values.
-  typedef Range<MT> MagnitudeRange;  ///< Range type for magnitude values.
-  typedef Range<DT> DirectionRange;  ///< Range type for direction values.
+  /// @brief Range type for gradient values.
+  typedef Range<GT> GradientRange;
+  /// @brief Range type for magnitude values.
+  typedef Range<MT> MagnitudeRange;
+  /// @brief Range type for direction values.
+  typedef Range<DT> DirectionRange;
 
 
   /// @brief Construct a SUSAN gradient operator.
@@ -110,16 +117,12 @@ class SusanGradient : public Gradient<uchar, GT, MT, DT> {
         dx_(),
         dy_(),
         dir_() {
-    this->add("grad_brightness_th",
-              std::bind(&SusanGradient<GT, MT, DT, DO>::brightnessTh, this, std::placeholders::_1),
-              "Brightness threshold [0-256].");
-    // this->add("distance_th", std::bind(&SusanGradient<GT,MT,DT,DO>::distanceTh,this,std::placeholders::_1),"Distance
+    this->add("grad_brightness_th", &SusanGradient<GT, MT, DT, DO>::brightnessTh, "Brightness threshold [0-256].");
+    // this->add("distance_th", &SusanGradient<GT,MT,DT,DO>::distanceTh,"Distance
     // threshold [0-256]."); this->add("form",
-    // std::bind(&SusanGradient<GT,MT,DT,DO>::form,this,std::placeholders::_1),"form of the LUT [2,6].");
-    this->add("grad_small_kernel", std::bind(&SusanGradient<GT, MT, DT, DO>::smallKernel, this, std::placeholders::_1),
-              "Use small kernel size.");
-    this->add("grad_max_no", std::bind(&SusanGradient<GT, MT, DT, DO>::maxNo, this, std::placeholders::_1),
-              "Maximum number for edges (2650).");
+    // &SusanGradient<GT,MT,DT,DO>::form,"form of the LUT [2,6].");
+    this->add("grad_small_kernel", &SusanGradient<GT, MT, DT, DO>::smallKernel, "Use small kernel size.");
+    this->add("grad_max_no", &SusanGradient<GT, MT, DT, DO>::maxNo, "Maximum number for edges (2650).");
 
     susan_impl::SusanCore<GT, MT>::init_lut(bp_, bt_);
   }

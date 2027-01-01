@@ -53,8 +53,10 @@ struct MotionDescritpor {
 template <class FT, class GT = LineSegment<FT>>
 class FdcMotion : public FdcObj<FT, GT, MotionDescritpor<FT>> {
  public:
-  typedef typename FdcObj<FT, GT, MotionDescritpor<FT>>::Ptr FdcPtr;  ///< Shared pointer type for this creator
-  typedef MotionDescritpor<FT> descriptor_type;                       ///< Descriptor type produced
+  /// @brief Shared pointer type for this creator
+  typedef typename FdcObj<FT, GT, MotionDescritpor<FT>>::Ptr FdcPtr;
+  /// @brief Descriptor type produced
+  typedef MotionDescritpor<FT> descriptor_type;
 
   /// @brief Construct a motion descriptor creator.
   /// @param data Optional input data map (unused for motion descriptors)

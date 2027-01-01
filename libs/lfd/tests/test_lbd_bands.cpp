@@ -114,8 +114,8 @@ TEST(LbdBands, EachQuantityHasItsPlaceInTheBand) {
   }
 }
 
-TEST(LbdBands, ARegionWithoutAGradientIsNotANumber) {
-  for (const float value : descriptor_of(Bands(2, 1), std::vector<float>(16, 0.0F))) EXPECT_TRUE(std::isnan(value));
+TEST(LbdBands, ARegionWithoutAGradientGivesZeros) {
+  EXPECT_EQ(descriptor_of(Bands(2, 1), std::vector<float>(16, 0.0F)), std::vector<float>(16, 0.0F));
 }
 
 }  // namespace

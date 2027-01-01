@@ -36,8 +36,8 @@ template <class FT,
           unsigned int bins = 12,
           class DM = DescriptorMatch<FT>>
 class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
-  int height_;  ///< Image height
-  int width_;   ///< Image width
+  int height_;  ///< @brief Image height
+  int width_;   ///< @brief Image width
 
   /// @brief Pre-computed point data for efficient filtering.
   struct PointData {
@@ -51,21 +51,24 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
     /// @param s Scale factor
     PointData(const cv::Point2f& p, FT s = 0) : position(lsfm::Vec2<FT>(p.x, p.y)), scale(s) {}
 
-    lsfm::Vec2<FT> position;  ///< Point position
-    FT scale;                 ///< Scale factor
+    lsfm::Vec2<FT> position;  ///< @brief Point position
+    FT scale;                 ///< @brief Scale factor
   };
 
-  std::vector<PointData> newPoints_;  ///< Pre-computed data for new frame points
-  std::vector<PointData> oldPoints_;  ///< Pre-computed data for previous frame points
+  std::vector<PointData> newPoints_;  ///< @brief Pre-computed data for new frame points
+  std::vector<PointData> oldPoints_;  ///< @brief Pre-computed data for previous frame points
 
   /// @brief 2D spatial bins for candidate lookup.
   /// Indexed by [x_bin][y_bin], each containing point indices.
   std::array<std::array<std::vector<int>, bins>, bins> bins_;
 
  public:
-  typedef FT float_type;        ///< Float type used
-  typedef GV geometric_vector;  ///< Geometric vector type
-  typedef GT geometric_type;    ///< Geometric element type
+  /// @brief Float type used
+  typedef FT float_type;
+  /// @brief Geometric vector type
+  typedef GV geometric_vector;
+  /// @brief Geometric element type
+  typedef GT geometric_type;
 
   /*
           struct Motion {

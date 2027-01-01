@@ -68,7 +68,7 @@ def wheel_findings(files: Iterable[str], metadata: str, cuda: str | None) -> lis
             findings.append(f"its version {version!r} has a local part")
         return findings + [
             f"it requires {name}, which the CPU wheel does not need"
-            for name in sorted(required - {"numpy"})
+            for name in sorted(required - {"numpy", "Pillow"})
         ]
     suffix = "+cu" + cuda.replace(".", "")
     if not version.endswith(suffix):

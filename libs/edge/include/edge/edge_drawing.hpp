@@ -60,12 +60,9 @@ class EsdDrawing : public EsdBase<MT, index_type> {
     rvdmap = dmap - 4;
     fwdmap = dmap;
 
-    this->add("edge_min_pixels", std::bind(&EsdDrawing<MT, NUM_DIR>::valueMinPixel, this, std::placeholders::_1),
-              "Minimal number of support pixels.");
-    this->add("edge_mag_mul", std::bind(&EsdDrawing<MT, NUM_DIR>::valueMagMul, this, std::placeholders::_1),
-              "Magnitude multiplicator.");
-    this->add("edge_mag_th", std::bind(&EsdDrawing<MT, NUM_DIR>::valueMagThreshold, this, std::placeholders::_1),
-              "Magnitude threshold.");
+    this->add("edge_min_pixels", &EsdDrawing<MT, NUM_DIR>::valueMinPixel, "Minimal number of support pixels.");
+    this->add("edge_mag_mul", &EsdDrawing<MT, NUM_DIR>::valueMagMul, "Magnitude multiplicator.");
+    this->add("edge_mag_th", &EsdDrawing<MT, NUM_DIR>::valueMagThreshold, "Magnitude threshold.");
   }
 
   EsdDrawing(const EsdDrawing&) = delete;
@@ -205,12 +202,13 @@ class EsdDrawing : public EsdBase<MT, index_type> {
         addedSeeds_.push_back(nidxn);
 #endif
       } else {
+#ifndef NO_ADDED_SEEDS
+        // before v takes the value of the chosen side: the other side is kept if it beats the pixel straight ahead
+        if (vp > v) addedSeeds_.push_back(nidxp);
+#endif
         v = vn;
         nidx = nidxn;
         dir = fixDir<NUM_DIR>(dirn);
-#ifndef NO_ADDED_SEEDS
-        if (vp > v) addedSeeds_.push_back(nidxp);
-#endif
       }
     } else if (vp > v) {
       v = vp;
