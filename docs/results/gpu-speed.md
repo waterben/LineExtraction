@@ -119,7 +119,8 @@ Means of 10 runs in ms. The ETH3D column is the mean over three photos.
 The size from which the GPU wins in three runs of `lsfm_gpu_calibrate` with 9
 repetitions and one over smaller images, in
 [calibration/](../../evaluation/performance/calibration/) as
-`zbook-a3000-20270101-*.json`, beside the library's default:
+`zbook-a3000-20270101-*.json`, beside the library's default.
+`tools/quality/tests/test_calibration_tables.py` holds the table to both:
 
 | Operation | Unit | The GPU wins from | Default |
 |---|---|---|---|
