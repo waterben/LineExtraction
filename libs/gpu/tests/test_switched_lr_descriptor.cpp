@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -139,10 +140,14 @@ cv::Mat describe(SwitchedLrDescriptor& lr, const Images& images, const Lines& li
 }
 
 /// @brief Expect the same matrix value by value, a value that is not a number matching one that is not either.
+/// With fast-math, as `--config=release` builds, the CPU rounds differently than the device, and a sample right between
+/// two pixels can be read from either: at most one value in a hundred may differ by more than the last digits, and by
+/// no more than a tenth.
 void expect_same(const cv::Mat& actual, const cv::Mat& expected) {
   ASSERT_EQ(actual.type(), expected.type());
   ASSERT_EQ(actual.rows, expected.rows);
   ASSERT_EQ(actual.cols, expected.cols);
+  [[maybe_unused]] std::size_t off = 0;
   for (int row = 0; row != actual.rows; ++row) {
     for (int col = 0; col != actual.cols; ++col) {
       const float a = actual.at<float>(row, col);
@@ -150,10 +155,19 @@ void expect_same(const cv::Mat& actual, const cv::Mat& expected) {
       if (std::isnan(e)) {
         ASSERT_TRUE(std::isnan(a)) << "line " << row << ", value " << col;
       } else {
+#if defined(LSFM_FAST_MATH)
+        const float scale = std::max(1.0F, std::abs(e));
+        ASSERT_NEAR(a, e, 0.1F * scale) << "line " << row << ", value " << col;
+        if (std::abs(a - e) > 1e-5F * scale) ++off;
+#else
         ASSERT_EQ(a, e) << "line " << row << ", value " << col;
+#endif
       }
     }
   }
+#if defined(LSFM_FAST_MATH)
+  EXPECT_LE(off, actual.total() / 100) << "of " << actual.total() << " values";
+#endif
 }
 
 TEST(CpuPath, BothKindsOfImagesGiveTheDescriptorsOfFdcGenericLR) {

@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -436,7 +437,9 @@ cv::Mat reference_descriptors(const cv::Mat& image,
   return lbd.describe(dx, dy, segments);
 }
 
-/// @brief Both are to be equal to the last bit.
+/// @brief Both are to be equal to the last bit. With fast-math, as `--config=release` builds, the CPU rounds
+/// differently than the device, and a sample right between two pixels can be read from either: at most one value in
+/// twenty may differ by more than the last digits, and by no more than 0.15.
 void expect_equal_rows(const cv::Mat& actual, const cv::Mat& expected) {
   ASSERT_EQ(actual.type(), CV_32FC1);
   ASSERT_EQ(actual.size(), expected.size());
@@ -445,10 +448,19 @@ void expect_equal_rows(const cv::Mat& actual, const cv::Mat& expected) {
     for (int col = 0; col != expected.cols; ++col) {
       const float a = actual.at<float>(row, col);
       const float b = expected.at<float>(row, col);
+#if defined(LSFM_FAST_MATH)
+      EXPECT_NEAR(a, b, 0.15F) << "line " << row << ", value " << col;
+      if (std::abs(a - b) > 1e-5F) ++different;
+#else
       if (!(a == b)) ++different;
+#endif
     }
   }
+#if defined(LSFM_FAST_MATH)
+  EXPECT_LE(different, static_cast<int>(expected.total() / 20)) << "of " << expected.total() << " values";
+#else
   EXPECT_EQ(different, 0) << "of " << expected.total() << " values";
+#endif
 }
 
 /// @brief Two gray frames, which have no segment, and small ones of several sizes.
