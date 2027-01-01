@@ -142,7 +142,10 @@ def test_a_device_must_run_both_operators_and_match_the_cpu(
 
 
 def test_the_cpu_wheel_must_have_no_trace_of_cuda() -> None:
-    cpu = "Name: lsfm\nVersion: 2026.1.5.1\nRequires-Dist: numpy>=1.24.0\n"
+    cpu = (
+        "Name: lsfm\nVersion: 2026.1.5.1\n"
+        "Requires-Dist: numpy>=1.24.0\nRequires-Dist: Pillow>=10.0.0\n"
+    )
     assert wheel_check.wheel_findings(FILES, cpu, None) == []
     found = wheel_check.wheel_findings(FILES, METADATA, None)
     assert found[0] == "its version '2026.1.5.1+cu126' has a local part"

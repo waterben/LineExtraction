@@ -834,6 +834,15 @@ def _lines() -> "list[le_geometry.LineSegment]":
     return [le_geometry.LineSegment.from_endpoints(*points) for points in ends]
 
 
+def _assert_as_the_cpu(actual: np.ndarray, expected: np.ndarray) -> None:
+    """Compare descriptors of le_gpu with those of the CPU class in le_lfd."""
+    if getattr(le_gpu, "_fast_math"):
+        # With fast-math the two modules order their sums differently.
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-5)
+    else:
+        np.testing.assert_array_equal(actual, expected)
+
+
 @pytest.mark.parametrize("dtype", ["int16", "float32"])
 @pytest.mark.parametrize(("bands", "band_width"), [(9, 7), (5, 3)])
 def test_switched_lbd_cpu_mode(dtype: str, bands: int, band_width: int) -> None:
@@ -847,7 +856,7 @@ def test_switched_lbd_cpu_mode(dtype: str, bands: int, band_width: int) -> None:
     creator = le_lfd.FdcLBD(
         dx.astype(np.float32), dy.astype(np.float32), bands, band_width
     )
-    np.testing.assert_array_equal(descriptors, creator.create_mat(_lines()))
+    _assert_as_the_cpu(descriptors, creator.create_mat(_lines()))
     # The comparison is not one of zeros alone, which only the short line gives.
     np.testing.assert_array_equal(
         (descriptors == 0).all(axis=1), [False, False, False, True]

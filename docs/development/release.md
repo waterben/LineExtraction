@@ -74,9 +74,13 @@ approve within them.
 | `<package>-<version>-py3-none-any.whl`, `<package>-<version>.tar.gz` | the Python package, built by `uv build` from an export of the commit, with the version stamped into the export's `pyproject.toml` |
 | `<distribution>-<version>-<python>-<python>-linux_<cpu>.whl` | each wheel `project_pybind_wheel` defines, built by Bazel for speed, with `-O3` and fast-math (`--config=release`, [Build Modes](../BAZEL.md#build-modes)), and `--define=PROJECT_VERSION=<version>`, the make variable the macro reads (`.bazelrc` sets it to `0.0.0`) |
 | `lsfm-<version>+cu<release>-<python>-<python>-linux_x86_64.whl` | the same `//python:lsfm_wheel`, built with CUDA |
-| `lsfm_contrib-<version>-...whl` | the same way, by the build without CUDA only: the third-party algorithms that are not MIT licensed ([The Contrib Wheel](../BAZEL.md#the-contrib-wheel)) |
+| `lsfm_contrib-<version>-...whl` | the same way: the third-party algorithms that are not MIT licensed ([The Contrib Wheel](../BAZEL.md#the-contrib-wheel)) |
 | `lsfm_analyzer-<version>-py3-none-any.whl` | the same way: the web Line Analyzer, pure Python ([The Line Analyzer Wheel](../BAZEL.md#the-line-analyzer-wheel)) |
 | `SHA256SUMS` | the checksum of every wheel and source distribution above |
+
+The build with CUDA (`tools/release/build.sh --cuda`) makes only the wheels it
+changes, those whose version names the toolkit: the CUDA `lsfm` wheel. Every other
+file comes from the build without CUDA.
 
 Neither build changes the checkout, so a local run leaves the tree as it was.
 To see what a release of `HEAD` would ship without releasing it:

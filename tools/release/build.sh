@@ -9,10 +9,10 @@
 # //python:lsfm_wheel.
 #
 # Usage: tools/release/build.sh [--cuda] <version> <directory> [<prebuilt>]
-#   --cuda       only the bindings wheels, built with CUDA and without the
-#                contrib one, and no SHA256SUMS: the files another run takes
-#                as <prebuilt>. It needs the
-#                toolkit containers/packages/toolchain.env pins
+#   --cuda       only the wheels a CUDA build changes, those whose version names
+#                the toolkit, and no SHA256SUMS: the files another run takes
+#                as <prebuilt>. It needs the toolkit
+#                containers/packages/toolchain.env pins
 #                (tools/dev/install-cuda.sh)
 #   <version>    YYYY.MM.DD.N (tools/release/version.py)
 #   <directory>  where the files go; created, and must be empty
@@ -72,9 +72,10 @@ fi
 echo "=== Bindings wheels ${wheel_version} ==="
 universe="$(python3 -m tools.cpp.roots --universe) + //python/..."
 targets="kind(\"^py_wheel rule\$\", $universe)"
-# The contrib wheel holds nothing of CUDA and fits both `lsfm` wheels, so only
-# the build without CUDA makes it.
-"$cuda" && targets="$targets except attr(tags, \"\\bcontrib\\b\", $universe)"
+# A wheel whose version does not name the toolkit, such as the contrib one and
+# the Line Analyzer's, is the same with CUDA and without: the build without CUDA
+# makes it.
+"$cuda" && targets="attr(version, \"CUDA_LOCAL_VERSION\", $targets)"
 # The query runs as a command of its own, so its failure stops the release
 # instead of leaving the list empty and shipping no bindings.
 query="$(bazel query "$targets")"

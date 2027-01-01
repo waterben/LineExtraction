@@ -27,7 +27,8 @@ added or removed.
   output is in no wheel.
 - The `lsfm` wheel carries the notices of the code it contains: every library
   linked into its modules is listed with its license in
-  `python/THIRD_PARTY_NOTICES.txt`.
+  `python/THIRD_PARTY_NOTICES.txt`. A wheel built with CUDA carries
+  `python/CUDA_NOTICES.txt` too, for the code of the toolkit's headers.
 - The `lsfm-analyzer` wheel holds LineExtraction's own code alone, under MIT: the
   Python package, its front end and the parameter presets. It requires the
   `lsfm` wheel of the same version, never the contrib one.
@@ -108,8 +109,10 @@ which NVIDIA publishes on PyPI and `pip` installs from there.
 Whoever installs the wheel accepts NVIDIA's terms for them, and whoever passes
 them on, in an image for example, needs to follow the terms too. The CPU wheel
 requires none of them. The CUDA compiler puts code of the toolkit's headers into the
-kernels: Thrust and CUB, which are permissive ([above](#bazel-dependencies)), and
-NVIDIA's own, under the CUDA EULA.
+kernels: CUB, Thrust and libcu++, which are permissive ([above](#bazel-dependencies))
+and whose notices the wheel carries (`python/CUDA_NOTICES.txt`), and NVIDIA's own,
+under the CUDA EULA. The notices name the CCCL release of the pinned toolkit, so a
+move to another toolkit release checks them again.
 
 ## Python environment
 

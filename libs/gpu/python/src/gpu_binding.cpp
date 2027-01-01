@@ -583,6 +583,13 @@ void bind_frequency(py::module_& m) {
 void bind_gpu(py::module_& m) {
   m.attr("DEFAULT_MIN_PIXELS") = py::int_(kDefaultMinPixels);
   m.attr("NEVER_PIXELS") = py::int_(kNeverPixels);
+  // Whether the module was built with fast-math, as --config=release builds it. Its results and those of the CPU
+  // classes of another module can then differ in the last digits, which the tests of the module allow for.
+#if defined(LSFM_FAST_MATH)
+  m.attr("_fast_math") = py::bool_(true);
+#else
+  m.attr("_fast_math") = py::bool_(false);
+#endif
 
   py::class_<BackendPolicy>(m, "BackendPolicy",
                             "What the caller asks for: mode ('auto', 'cpu' or 'cuda'), the threshold in pixels\n"

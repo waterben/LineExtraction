@@ -6,8 +6,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-# Answers what build.sh asks of Bazel, for two wheels, the second one tagged
-# `contrib`. Like the real one, `cquery` takes exactly one query expression.
+# Answers what build.sh asks of Bazel, for two wheels, of which only the first
+# names the CUDA toolkit in its version. Like the real one, `cquery` takes
+# exactly one query expression.
 FAKE_BAZEL = """#!/usr/bin/env bash
 set -euo pipefail
 command="$1"
@@ -19,7 +20,7 @@ done
 case "$command" in
   query)
     echo //python:first_wheel
-    [[ "$*" == *'except attr(tags, "\\bcontrib\\b", '* ]] || echo //python:second_wheel
+    [[ "$*" == *'attr(version, "CUDA_LOCAL_VERSION", '* ]] || echo //python:second_wheel
     ;;
   build) ;;
   info) echo "$FAKE_EXECROOT" ;;
@@ -73,7 +74,7 @@ def test_every_wheel_is_copied_with_its_checksum(tmp_path: Path) -> None:
     assert len((out / "SHA256SUMS").read_text().splitlines()) == 2
 
 
-def test_a_cuda_build_leaves_the_contrib_wheel_out(tmp_path: Path) -> None:
+def test_a_cuda_build_makes_only_the_wheels_of_the_toolkit(tmp_path: Path) -> None:
     out = build(tmp_path, "--cuda")
 
     assert [path.name for path in out.iterdir()] == ["first.whl"]

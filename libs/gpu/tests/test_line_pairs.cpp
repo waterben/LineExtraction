@@ -13,9 +13,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -69,6 +71,51 @@ lsfm::BackendPolicy cpu_policy() {
   return policy;
 }
 
+#if defined(LSFM_FAST_MATH)
+/// @brief Whether the device's test gives both answers for a pair when its lines and the limits move by less than a
+/// hundredth of a pixel or of a degree.
+bool on_a_limit(const LineSegment2f& left, const LineSegment2f& right, const lsfm::StereoFilterSpec& spec) {
+  cv::RNG rng(11);
+  const auto nudge = [&rng] { return rng.uniform(-0.001F, 0.001F); };
+  const auto nudged = [&nudge](const LineSegment2f& l) {
+    const Vec2f a = l.startPoint();
+    const Vec2f b = l.endPoint();
+    return Lines{line(a.x() + nudge(), a.y() + nudge(), b.x() + nudge(), b.y() + nudge())};
+  };
+  bool kept_once = false;
+  bool refused_once = false;
+  for (int trial = 0; trial != 500 && !(kept_once && refused_once); ++trial) {
+    lsfm::StereoFilterSpec near = spec;
+    near.min_y_overlap += 0.01F * nudge();
+    const lsfm::detail::StereoLimits limits{spec.max_disparity + nudge(), spec.angle_th + nudge()};
+    const bool keeps = lsfm::detail::is_pair(lsfm::detail::stereo_lines(nudged(left), near).front(),
+                                             lsfm::detail::stereo_lines(nudged(right), near).front(), limits);
+    (keeps ? kept_once : refused_once) = true;
+  }
+  return kept_once && refused_once;
+}
+#endif
+
+/// @brief Expect the device's test to keep the pairs of the filter. With fast-math, as `--config=release` builds,
+/// the two round a value differently, so a pair right on a limit may be kept by one of them alone.
+void expect_filter_pairs(const Pairs& device,
+                         const Pairs& filter,
+                         [[maybe_unused]] const Lines& left,
+                         [[maybe_unused]] const Lines& right,
+                         [[maybe_unused]] const lsfm::StereoFilterSpec& spec) {
+#if defined(LSFM_FAST_MATH)
+  Pairs differing;
+  std::set_symmetric_difference(device.begin(), device.end(), filter.begin(), filter.end(),
+                                std::back_inserter(differing));
+  for (const auto& [i, j] : differing) {
+    EXPECT_TRUE(on_a_limit(left[static_cast<std::size_t>(i)], right[static_cast<std::size_t>(j)], spec))
+        << "lines " << i << " and " << j;
+  }
+#else
+  EXPECT_EQ(device, filter);
+#endif
+}
+
 /// @brief Lines on whole pixels of a coarse raster, where many ends, middles and bins fall together, and in steps of
 /// 15 degrees, on the edges of the bins of the direction.
 Lines raster_lines(int count, std::uint64_t seed) {
@@ -102,9 +149,9 @@ TEST(LinePairs, TheStereoTestKeepsThePairsOfStereoLineFilter) {
       lsfm::SwitchedStereoLineFilter filter(spec, cpu_policy(), lsfm::BackendContext());
       const Pairs expected = indices(filter.candidates(left, right));
       EXPECT_FALSE(expected.empty());
-      EXPECT_EQ(kept(lsfm::detail::stereo_lines(left, spec), lsfm::detail::stereo_lines(right, spec),
-                     lsfm::detail::StereoLimits{disparity, angle}),
-                expected);
+      expect_filter_pairs(kept(lsfm::detail::stereo_lines(left, spec), lsfm::detail::stereo_lines(right, spec),
+                               lsfm::detail::StereoLimits{disparity, angle}),
+                          expected, left, right, spec);
     }
   }
 }
