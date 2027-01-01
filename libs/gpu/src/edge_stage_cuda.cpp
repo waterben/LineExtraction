@@ -123,8 +123,10 @@ class CudaDeviceEdges final : public DeviceEdges {
                  std::vector<int>& tops) override {
     cv::cuda::setDevice(device_);
     const int bin_count = static_cast<int>(bins.size());
-    cv::cuda::GpuMat counts = zeros(bin_count);
-    cv::cuda::GpuMat largest = zeros(bin_count);
+    // One call for both: every call of zeros returns the start of the same buffer.
+    const cv::cuda::GpuMat both = zeros(2 * bin_count);
+    cv::cuda::GpuMat counts = both.colRange(0, bin_count);
+    cv::cuda::GpuMat largest = both.colRange(bin_count, 2 * bin_count);
     const auto magnitude = as_device_image<const int>(magnitude_);
     if (single_precision) {
       count_magnitudes(magnitude, magnitude_.rows, magnitude_.cols, static_cast<float>(lower),
