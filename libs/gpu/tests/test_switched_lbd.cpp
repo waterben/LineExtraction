@@ -104,7 +104,8 @@ void expect_same(const cv::Mat& actual, const cv::Mat& expected) {
   for (int row = 0; row != actual.rows; ++row) {
     for (int col = 0; col != actual.cols; ++col) {
 #if defined(LSFM_FAST_MATH)
-      ASSERT_NEAR(actual.at<float>(row, col), expected.at<float>(row, col), 1e-5F) << "line " << row << ", value " << col;
+      ASSERT_NEAR(actual.at<float>(row, col), expected.at<float>(row, col), 1e-5F)
+          << "line " << row << ", value " << col;
 #else
       ASSERT_EQ(actual.at<float>(row, col), expected.at<float>(row, col)) << "line " << row << ", value " << col;
 #endif

@@ -219,8 +219,8 @@ TEST(LinePairs, TheMotionTestKeepsThePairsOfMotionLineFilter) {
       std::set_symmetric_difference(device.begin(), device.end(), expected.begin(), expected.end(),
                                     std::back_inserter(differing));
       for (const auto& [i, j] : differing) {
-        EXPECT_TRUE(on_a_limit(current[static_cast<std::size_t>(i)], previous[static_cast<std::size_t>(j)], spec,
-                               movement))
+        EXPECT_TRUE(
+            on_a_limit(current[static_cast<std::size_t>(i)], previous[static_cast<std::size_t>(j)], spec, movement))
             << "lines " << i << " and " << j;
       }
 #else
