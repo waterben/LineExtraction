@@ -5,9 +5,9 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file bench_line_graph.cpp
-/// @brief Google Benchmark tests of the matching of two line graphs.
+/// @brief Google Benchmark tests of building a line graph and of matching two.
 ///
-/// The arguments are the number of segments per image and the number of threads.
+/// The arguments are the number of segments per image and, for the matching, the number of threads.
 /// Run with: bazel run -c opt //libs/lfd:bench_line_graph
 
 #include <benchmark/benchmark.h>
@@ -58,6 +58,19 @@ std::vector<Image> imagePair(std::size_t count) {
   }
   for (Image& image : ret) image.graph = lsfm::LineGraph<float>({}, std::vector<lsfm::LineEdge<float>>(count), {});
   return ret;
+}
+
+/// Builds the graph of one image's segments. The junctions are tested against gradients of noise, which most of
+/// them fail.
+void BM_LineGraphBuild(benchmark::State& state) {
+  const std::vector<Image> images = imagePair(static_cast<std::size_t>(state.range(0)));
+  cv::Mat gx(600, 800, CV_32F), gy(600, 800, CV_32F);
+  cv::RNG rng(7);
+  rng.fill(gx, cv::RNG::NORMAL, 0, 1);
+  rng.fill(gy, cv::RNG::NORMAL, 0, 1);
+  const lsfm::LineGraphBuilder<float> builder;
+  for (auto _ : state)  // NOLINT(clang-analyzer-deadcode.DeadStores)
+    benchmark::DoNotOptimize(builder.build(images[0].segments, gx, gy));
 }
 
 /// Matches two images, all of the work included.
@@ -114,6 +127,7 @@ void sizes(benchmark::internal::Benchmark* benchmark) {
   benchmark->Unit(benchmark::kMillisecond)->UseRealTime();
 }
 
+BENCHMARK(BM_LineGraphBuild)->ArgName("segments")->Arg(750)->Arg(1500)->Arg(6000)->Unit(benchmark::kMillisecond);
 BENCHMARK(BM_LineGraphMatch)->Apply(sizes);
 BENCHMARK(BM_LineGraphPrepare)->Apply(sizes);
 BENCHMARK(BM_LineGraphMatchPrepared)->Apply(sizes);

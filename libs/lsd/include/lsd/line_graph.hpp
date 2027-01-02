@@ -429,7 +429,7 @@ class LineGraphBuilder {
     /// @brief Whether the geometry is finite and has a direction.
     /// @return False for a segment that can take part in no junction.
     bool usable() const {
-      return std::isfinite(d) && std::isfinite(begin) && std::isfinite(end) && std::hypot(nx, ny) > 0.5;
+      return std::isfinite(d) && std::isfinite(begin) && std::isfinite(end) && nx * nx + ny * ny > 0.25;
     }
     /// @brief Position of a point's foot on the line.
     /// @param p The point.
@@ -801,6 +801,8 @@ class LineGraphBuilder {
       for (std::size_t j = i + 1; j != order.size(); ++j) {
         const Point& q = clusters[order[j]].position;
         if (q.x - p.x > radius) break;
+        // the clusters near in x lie all over the image's height, and most are too far in y
+        if (std::abs(q.y - p.y) > radius) continue;
         const double distance = std::hypot(q.x - p.x, q.y - p.y);
         if (distance <= radius) near.push_back({distance, {order[i], order[j]}});
       }
@@ -913,7 +915,8 @@ class LineGraphBuilder {
         if (x < 0 || y < 0 || x >= gx.cols || y >= gx.rows) continue;
         ++tested;
         const double dx = static_cast<double>(gx.at<float>(y, x)), dy = static_cast<double>(gy.at<float>(y, x));
-        const double norm = std::hypot(dx, dy);
+        // not std::hypot: the gradients are floats, so the squares cannot overflow, and this is far faster
+        const double norm = std::sqrt(dx * dx + dy * dy);
         if (norm > 0 && sign * (dx * ray.nx + dy * ray.ny) >= min_cosine * norm) ++aligned;
       }
     }

@@ -149,6 +149,24 @@ of an Intel Xeon at 2.8 GHz, measured on 2027-01-02:
 
 The faster pair search finds the same pairs, so the graph is the same.
 
+The test of a junction against the gradients and the merging of nodes were made
+cheaper after that: a plain square root instead of `std::hypot` for each pixel,
+and no distance for nodes that are too far apart in y. The graphs are the same.
+On random segments over 800 x 600 px with gradients of noise, one thread, on 4
+cores of an Intel Xeon at 2.8 GHz, median of 5 repetitions, measured on
+2027-01-02:
+
+| Segments | Before | Now |
+|---|---|---|
+| 750 | 7.5 ms | 5.5 ms |
+| 1500 | 26 ms | 19 ms |
+| 6000 | 620 ms | 421 ms |
+
+```bash
+bazel run -c opt //libs/lfd:bench_line_graph -- \
+  --benchmark_filter=Build --benchmark_repetitions=5
+```
+
 ## Matching
 
 ### What is compared

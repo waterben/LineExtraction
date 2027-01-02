@@ -330,6 +330,16 @@ TEST(LineGraph, KeepsSeparateLinesApart) {
   EXPECT_EQ(junctions({}), 0U);
 }
 
+TEST(LineGraph, FindsEveryCrossingOfLongLines) {
+  // every pair of lines shares several cells of the search, and lines far apart in the list must still meet
+  std::vector<Segment> segments;
+  for (int k = 0; k != 10; ++k) segments.push_back(segment(0, 20 + 40 * k, 400, 20 + 40 * k));
+  for (int k = 0; k != 10; ++k) segments.push_back(segment(20 + 40 * k, 0, 20 + 40 * k, 400));
+  const auto found = Builder().build(segments).constraints(false);
+  ASSERT_EQ(found.nodes.size(), 100U);
+  for (const LineNodeType type : found.types) EXPECT_EQ(type, LineNodeType::X);
+}
+
 TEST(LineGraph, RejectsAMeetingWithoutEdges) {
   const std::vector<Polygon> scene{rectangle({50, 50}, 40, 40, 0)};
   Detector detector;
