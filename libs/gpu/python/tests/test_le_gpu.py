@@ -1016,6 +1016,24 @@ def test_lsd_chains_cpu_mode() -> None:
     assert set(sides.values()) == {1}
 
 
+def test_lsd_chains_line_graph_on_the_device_is_that_of_the_cpu() -> None:
+    if not le_gpu.cuda_available():
+        pytest.skip("needs a CUDA device")
+    image = rectangle_image()
+    cpu = le_gpu.LsdChains(policy=le_gpu.BackendPolicy(mode="cpu"))
+    device = le_gpu.LsdChains(policy=le_gpu.BackendPolicy(mode="cuda"))
+    cpu.detect(image)
+    device.detect(image)
+    assert device.backend == "cuda", device.reason
+    np.testing.assert_allclose(device.end_points(), cpu.end_points(), atol=1e-3)
+    for actual, expected in zip(device.image_data(), cpu.image_data()):
+        np.testing.assert_array_equal(actual, expected)
+    builder = le_lsd.LineGraphBuilder()
+    assert len(device.line_graph(builder).constraints()) == len(
+        cpu.line_graph(builder).constraints()
+    )
+
+
 def test_lsd_chains_settings() -> None:
     policy = le_gpu.BackendPolicy(mode="cpu")
     detector = le_gpu.LsdChains(

@@ -4,11 +4,13 @@ code:
   - libs/gpu/include/gpu/backend.hpp
   - libs/gpu/include/gpu/calibration.hpp
   - libs/gpu/include/gpu/device_view.hpp
+  - libs/gpu/include/gpu/device_lines.hpp
   - libs/gpu/include/gpu/lsd_chains.hpp
 thesis: new
 reports:
   - gpu-speed
   - gpu-device-input
+  - gpu-device-lines
 ---
 # The CPU or the GPU
 

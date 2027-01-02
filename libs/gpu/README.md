@@ -393,6 +393,9 @@ second detection may run on another stream. Only the device can do this, so ther
 fallback to the CPU: without a device the call throws `std::runtime_error`, and mode
 `auto` takes the device whatever the size. `LineStream` does not give handles yet.
 
+A handle pays off only when the work goes on on the device:
+[the report](../../docs/results/gpu-device-lines.md) has the times.
+
 ### How the chains are linked
 
 `gpu/detail/line_chains.hpp` holds the CPU form, whose every rule reads a

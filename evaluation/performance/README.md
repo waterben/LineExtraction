@@ -42,7 +42,8 @@ segments, or with `--descriptors 9x7` to their LBD descriptors
 [measure_device_input](tools/measure_device_input.cpp) times `LsdChains` and the
 switched gradient on an image in host memory and on one that is on the device
 already, and two detectors at once with and without streams of their own
-([results](../../docs/results/gpu-device-input.md)).
+([results](../../docs/results/gpu-device-input.md)), and a detection that leaves its
+results on the device ([results](../../docs/results/gpu-device-lines.md)).
 
 ## Building & Running
 
