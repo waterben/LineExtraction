@@ -38,6 +38,7 @@ class CudaDeviceFrequency final : public DeviceFrequency {
 
   void set_bank(const FrequencyBank& bank) override {
     cv::cuda::setDevice(device_);
+    handover_.before(DeviceStream());  // the bank is replaced below
     image_ = bank.image;
     dft_ = bank.dft;
     swap_odd_ = bank.swap_odd;
@@ -80,6 +81,7 @@ class CudaDeviceFrequency final : public DeviceFrequency {
   void process(const cv::Mat& img, DeviceStream stream) override {
     CV_Assert(img.size() == image_ && !scales_.empty());
     cv::cuda::setDevice(device_);
+    handover_.before(stream);
     stream_ = opencv_stream(stream);
     // The upload of a region of a larger image copies the region only, which is what the CPU filter sees.
     if (stream.handle() == nullptr) {
@@ -88,14 +90,17 @@ class CudaDeviceFrequency final : public DeviceFrequency {
       source_.upload(img, stream_);
     }
     filter(source_);
+    handover_.after(stream, stream_);
   }
 
   void process(const DeviceImageView& img, DeviceStream stream) override {
     CV_Assert(cv::Size(img.cols, img.rows) == image_ && !scales_.empty());
     cv::cuda::setDevice(device_);
+    handover_.before(stream);
     stream_ = opencv_stream(stream);
     // Read only: the header points into the caller's memory.
     filter(as_gpu_mat(img));
+    handover_.after(stream, stream_);
   }
 
  private:
@@ -293,6 +298,7 @@ class CudaDeviceFrequency final : public DeviceFrequency {
 
   int device_;
   cv::cuda::Stream stream_ = cv::cuda::Stream::Null();  // of the last image
+  StreamHandover handover_{};
   cv::Size image_{};
   cv::Size dft_{};
   bool swap_odd_ = false;

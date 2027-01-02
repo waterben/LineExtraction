@@ -28,6 +28,7 @@ class CudaDeviceGradient final : public DeviceGradient {
       : derivatives_(derivative, smoothing, device) {}
 
   void process(const cv::Mat& img, DeviceStream stream) override {
+    handover_.before(stream);
     stream_ = opencv_stream(stream);
     if (stream.handle() == nullptr) {
       derivatives_.process(img);
@@ -35,9 +36,11 @@ class CudaDeviceGradient final : public DeviceGradient {
       derivatives_.process(img, stream_);
     }
     finish();
+    handover_.after(stream, stream_);
   }
 
   void process(const DeviceImageView& img, DeviceStream stream) override {
+    handover_.before(stream);
     stream_ = opencv_stream(stream);
     const cv::cuda::GpuMat wrapped = as_gpu_mat(img);
     if (stream.handle() == nullptr) {
@@ -46,6 +49,7 @@ class CudaDeviceGradient final : public DeviceGradient {
       derivatives_.process(wrapped, stream_);
     }
     finish();
+    handover_.after(stream, stream_);
   }
 
   void fetch(DeviceResult which, cv::Mat& out) const override {
@@ -84,6 +88,7 @@ class CudaDeviceGradient final : public DeviceGradient {
   }
 
   mutable cv::cuda::Stream stream_ = cv::cuda::Stream::Null();
+  StreamHandover handover_{};
   DeviceDerivatives derivatives_;
   cv::cuda::GpuMat gx_sat_{};
   cv::cuda::GpuMat gy_sat_{};

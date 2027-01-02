@@ -279,6 +279,59 @@ struct Gate {
   }
 };
 
+/// @brief Hold a stream, queue work for one image on it, hand another image to the same object on a second stream, and
+/// let the first stream go a moment later. Without an order between the two, the held work would run last and overwrite
+/// the buffers of the second image.
+template <class Process>
+void process_behind_a_held_stream(const Process& process,
+                                  const cv::cuda::GpuMat& first,
+                                  const cv::cuda::GpuMat& second) {
+  cv::cuda::Stream held = non_blocking_stream();
+  cv::cuda::Stream other = non_blocking_stream();
+  process(first, held);  // makes the filters and the buffers
+  held.waitForCompletion();
+  Gate gate;
+  held.enqueueHostCallback(&Gate::wait, &gate);
+  process(first, held);
+  std::thread releaser([&gate] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    gate.release();
+  });
+  process(second, other);
+  releaser.join();
+  held.waitForCompletion();
+  EXPECT_FALSE(gate.gave_up);
+}
+
+TEST(DeviceInput, ASecondStreamDoesNotRunIntoTheWorkOfTheFirst) {
+  REQUIRE_DEVICE();
+  const cv::Mat one = test_image(cv::Size(640, 480));
+  cv::Mat two;
+  cv::flip(one, two, 1);
+  const cv::cuda::GpuMat first(one);
+  const cv::cuda::GpuMat second(two);
+
+  lsfm::SwitchedGradient expected_gradient(lsfm::GradientSpec(), policy_of(BackendMode::kCuda));
+  expected_gradient.process(two);
+  lsfm::SwitchedGradient gradient(lsfm::GradientSpec(), policy_of(BackendMode::kCuda));
+  process_behind_a_held_stream(
+      [&](const cv::cuda::GpuMat& image, cv::cuda::Stream& on) {
+        gradient.process(DeviceImageView::of(image), lsfm::DeviceStream(on.cudaPtr()));
+      },
+      first, second);
+  EXPECT_EQ(cv::norm(gradient.magnitude(), expected_gradient.magnitude(), cv::NORM_INF), 0.0);
+
+  lsfm::SwitchedQuadratureLgf expected_filter(lsfm::QuadratureLgfSpec(), policy_of(BackendMode::kCuda));
+  expected_filter.process(two);
+  lsfm::SwitchedQuadratureLgf filter(lsfm::QuadratureLgfSpec(), policy_of(BackendMode::kCuda));
+  process_behind_a_held_stream(
+      [&](const cv::cuda::GpuMat& image, cv::cuda::Stream& on) {
+        filter.process(DeviceImageView::of(image), lsfm::DeviceStream(on.cudaPtr()));
+      },
+      first, second);
+  EXPECT_EQ(cv::norm(filter.energy(), expected_filter.energy(), cv::NORM_INF), 0.0);
+}
+
 TEST(DeviceInput, ADetectionOnItsOwnStreamRunsWhileAnotherStreamIsHeld) {
   REQUIRE_DEVICE();
   const cv::Mat image = test_image(cv::Size(640, 480));

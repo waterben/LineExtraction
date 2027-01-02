@@ -56,6 +56,12 @@ non-blocking stream of its own MUST NOT wait for work on another stream.
   non-blocking stream
 - **THEN** the detection returns its segments without waiting for the held stream
 
+#### Scenario: One object on two streams
+
+- **WHEN** a gradient or filter object is given a second image on another stream
+  while its work for the first is still queued
+- **THEN** its results are those of the second image
+
 ### Requirement: A pushed device frame may be written again on the same stream
 
 `LineStream::push` of a view SHALL queue the copy of the frame on the caller's
