@@ -15,6 +15,7 @@
 #include <utility/option_manager.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace lsfm {
@@ -49,7 +50,8 @@ class FmBruteForce : public OptionManager {
     match_vector distances;         ///< @brief Sorted match distances for all query descriptors.
     std::vector<size_t> relations;  ///< @brief Cumulative index boundaries per query descriptor.
     int k;                          ///< @brief Maximum number of nearest neighbors stored per query.
-    float_type radius;              ///< @brief Overall maximum distance across all stored matches.
+    /// @brief Overall maximum distance across all stored matches, infinite where one of them is no number.
+    float_type radius;
   };
 
   /// @brief Construct a brute force matcher.
@@ -95,7 +97,7 @@ class FmBruteForce : public OptionManager {
       if (radius_ > 0 && ms > 0 && !((dend - 1)->distance <= radius_))
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
-      if (dend != diter) mdist = std::max(mdist, (dend - 1)->distance);
+      if (dend != diter) mdist = std::max(mdist, bound_of((dend - 1)->distance));
       graph_.relations[i + 1] = static_cast<size_t>(dend - dbeg);
       diter = dend;
     }
@@ -148,7 +150,7 @@ class FmBruteForce : public OptionManager {
       if (radius_ > 0 && dend != diter && !((dend - 1)->distance <= radius_))
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
-      if (dend != diter) mdist = std::max(mdist, (dend - 1)->distance);
+      if (dend != diter) mdist = std::max(mdist, bound_of((dend - 1)->distance));
       graph_.relations[query + 1] = static_cast<size_t>(dend - dbeg);
       diter = dend;
     }
@@ -195,7 +197,7 @@ class FmBruteForce : public OptionManager {
       if (radius_ > 0 && dend != diter && !((dend - 1)->distance <= radius_))
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
-      if (dend != diter) mdist = std::max(mdist, (dend - 1)->distance);
+      if (dend != diter) mdist = std::max(mdist, bound_of((dend - 1)->distance));
       graph_.relations[i + 1] = dend - dbeg;
       diter = dend;
     }
@@ -255,7 +257,7 @@ class FmBruteForce : public OptionManager {
       if (radius_ > 0 && dend != diter && !((dend - 1)->distance <= radius_))
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
-      if (dend != diter) mdist = std::max(mdist, (dend - 1)->distance);
+      if (dend != diter) mdist = std::max(mdist, bound_of((dend - 1)->distance));
       graph_.relations[i + 1] = dend - dbeg;
       diter = dend;
     }
@@ -318,7 +320,7 @@ class FmBruteForce : public OptionManager {
           if (radius_ > 0 && dend != diter && !((dend - 1)->distance <= radius_))
             dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
           // get max distance in this set
-          if (dend != diter) mdist = std::max(mdist, (dend - 1)->distance);
+          if (dend != diter) mdist = std::max(mdist, bound_of((dend - 1)->distance));
           graph_.relations[idx + 1] = static_cast<size_t>(dend - dbeg);
           diter = dend;
           ++idx;
@@ -341,7 +343,7 @@ class FmBruteForce : public OptionManager {
         if (radius_ > 0 && dend != diter && !((dend - 1)->distance <= radius_))
           dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
         // get max distance in this set
-        if (dend != diter) mdist = std::max(mdist, (dend - 1)->distance);
+        if (dend != diter) mdist = std::max(mdist, bound_of((dend - 1)->distance));
         graph_.relations[idx + 1] = static_cast<size_t>(dend - dbeg);
         diter = dend;
         ++idx;
@@ -669,6 +671,16 @@ class FmBruteForce : public OptionManager {
   }
 
  private:
+  /// @brief What the last and largest match of a query adds to the overall maximum distance.
+  ///
+  /// A distance that is no number sorts last and counts as infinite, so that radius() looks at every match instead of
+  /// taking them all.
+  /// @param distance Distance of the query's last match.
+  /// @return The distance, or infinity where it is no number.
+  static float_type bound_of(float_type distance) {
+    return std::isnan(distance) ? std::numeric_limits<float_type>::infinity() : distance;
+  }
+
   Graph graph_;        ///< @brief Internal distance graph storing match results.
   int k_;              ///< @brief Number of nearest neighbors to keep (0 = all).
   float_type radius_;  ///< @brief Maximum match distance threshold (0 = no limit).

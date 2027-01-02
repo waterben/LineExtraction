@@ -38,6 +38,7 @@ _NVIDIA_LIBRARY = re.compile(
     r"|nvjitlink|nvjpeg|nvrtc|nvvm)[^/]*\.so",
     re.IGNORECASE,
 )
+_DRIVER_LIBRARY = re.compile(r"^libcuda(-[0-9a-f]+)?\.so")
 # What the modules may need from the machine itself: the C and C++ runtimes.
 _SYSTEM_LIBRARY = re.compile(
     r"^(ld-linux-.*|lib(c|m|mvec|dl|rt|pthread|stdc\+\+|gcc_s))\.so"
@@ -54,8 +55,9 @@ def is_nvidia_library(path: str) -> bool:
 
 
 def is_driver_library(path: str) -> bool:
-    """The driver's own library, which a machine provides and a wheel must not."""
-    return PurePosixPath(path).name.startswith("libcuda.so")
+    """The driver's own library, which a machine provides and a wheel must not,
+    also under the name with a hash that a repair tool gives a bundled copy."""
+    return _DRIVER_LIBRARY.match(PurePosixPath(path).name) is not None
 
 
 def wheel_findings(files: Iterable[str], metadata: str, cuda: str | None) -> list[str]:

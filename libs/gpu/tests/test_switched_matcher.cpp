@@ -153,6 +153,22 @@ TEST(CpuPath, ADistanceThatIsNoNumberComesLast) {
   EXPECT_EQ(graph.distances[1].matchIdx, 3);
   EXPECT_EQ(graph.distances[2].matchIdx, 0);
 
+  // A radius asked for after an unlimited search leaves it out too.
+  std::vector<lsfm::FdMat<float>> q;
+  std::vector<lsfm::FdMat<float>> c;
+  lsfm::FdMat<float>::create(queries, q);
+  lsfm::FdMat<float>::create(candidates, c);
+  lsfm::FmBruteForce<float, lsfm::FdMat<float>> all(0.0F, 0);
+  all.train(q, c);
+  std::vector<lsfm::DescriptorMatch<float>> within;
+  all.radius(within, 4.0F);
+  ASSERT_EQ(within.size(), 2U);
+  EXPECT_EQ(within[0].matchIdx, 2);
+  EXPECT_EQ(within[1].matchIdx, 3);
+  within.clear();  // radius() appends
+  all.radius(within, 100.0F);
+  EXPECT_EQ(within.size(), 3U);
+
   // A search radius drops it with the ones too far.
   SwitchedMatcher bounded = cpu_matcher(spec_of(0, 10.0F));
   EXPECT_EQ(bounded.match(queries, candidates).distances.size(), 3U);

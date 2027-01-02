@@ -70,7 +70,9 @@ def test_a_bundled_nvidia_library_is_a_finding(name: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("name", ["libcuda.so", "libcuda.so.1"])
+@pytest.mark.parametrize(
+    "name", ["libcuda.so", "libcuda.so.1", "libcuda-1a2b3c4d.so.1"]
+)
 def test_a_bundled_driver_library_is_a_finding(name: str) -> None:
     files = [*FILES, f"lsfm.libs/{name}"]
     assert wheel_check.wheel_findings(files, METADATA, "12.6") == [
