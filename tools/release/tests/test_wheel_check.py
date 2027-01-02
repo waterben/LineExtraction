@@ -70,6 +70,14 @@ def test_a_bundled_nvidia_library_is_a_finding(name: str) -> None:
     ]
 
 
+@pytest.mark.parametrize("name", ["libcuda.so", "libcuda.so.1"])
+def test_a_bundled_driver_library_is_a_finding(name: str) -> None:
+    files = [*FILES, f"lsfm.libs/{name}"]
+    assert wheel_check.wheel_findings(files, METADATA, "12.6") == [
+        f"contains lsfm.libs/{name}"
+    ]
+
+
 def test_a_sound_run_without_a_device_has_no_finding() -> None:
     assert wheel_check.run_findings(report(), ENVIRONMENT, require_device=False) == []
 

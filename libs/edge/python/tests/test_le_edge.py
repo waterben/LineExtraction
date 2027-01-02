@@ -352,6 +352,24 @@ class TestEsdDetectors:
     @pytest.mark.parametrize(
         "cls_name", ["EsdDrawing", "EsdSimple", "EsdLinking", "EsdPattern"]
     )
+    def test_detect_checks_the_maps(
+        self, cls_name: str, edge_source: le_edge.EdgeSourceSobel
+    ) -> None:
+        esd = getattr(le_edge, cls_name)()
+        direction = edge_source.direction_map()
+        magnitude = edge_source.magnitude()
+        seeds = edge_source.seeds()
+
+        with pytest.raises(ValueError, match="same size"):
+            esd.detect(direction, magnitude[:-1], seeds)
+        with pytest.raises(ValueError, match="same size"):
+            esd.detect(direction.astype(np.uint8), magnitude, seeds)
+        with pytest.raises(ValueError, match="outside of the direction map"):
+            esd.detect(direction, magnitude, [direction.size])
+
+    @pytest.mark.parametrize(
+        "cls_name", ["EsdDrawing", "EsdSimple", "EsdLinking", "EsdPattern"]
+    )
     def test_name(self, cls_name: str) -> None:
         cls = getattr(le_edge, cls_name)
         esd = cls()

@@ -138,6 +138,26 @@ TEST(CpuPath, HandComputedNeighborsAndBoundaries) {
   EXPECT_EQ(bounded.match(queries, candidates).relations, (std::vector<std::size_t>{0, 2, 3}));
 }
 
+TEST(CpuPath, ADistanceThatIsNoNumberComesLast) {
+#if defined(LSFM_FAST_MATH)
+  GTEST_SKIP() << "a fast-math build does not tell such a distance apart";
+#endif
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const cv::Mat queries = points({0.0F});
+  const cv::Mat candidates = points({5.0F, nan, 1.0F, 3.0F});
+
+  SwitchedMatcher nearest = cpu_matcher(spec_of(3));
+  const MatchGraph& graph = nearest.match(queries, candidates);
+  ASSERT_EQ(graph.distances.size(), 3U);
+  EXPECT_EQ(graph.distances[0].matchIdx, 2);
+  EXPECT_EQ(graph.distances[1].matchIdx, 3);
+  EXPECT_EQ(graph.distances[2].matchIdx, 0);
+
+  // A search radius drops it with the ones too far.
+  SwitchedMatcher bounded = cpu_matcher(spec_of(0, 10.0F));
+  EXPECT_EQ(bounded.match(queries, candidates).distances.size(), 3U);
+}
+
 TEST(CpuPath, NeighborsEqualTheBruteForceMatcher) {
   const cv::Mat queries = descriptors(23, 16, 1);
   const cv::Mat candidates = descriptors(31, 16, 2);

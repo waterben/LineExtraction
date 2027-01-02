@@ -53,10 +53,19 @@ def is_nvidia_library(path: str) -> bool:
     return _NVIDIA_LIBRARY.match(PurePosixPath(path).name) is not None
 
 
+def is_driver_library(path: str) -> bool:
+    """The driver's own library, which a machine provides and a wheel must not."""
+    return PurePosixPath(path).name.startswith("libcuda.so")
+
+
 def wheel_findings(files: Iterable[str], metadata: str, cuda: str | None) -> list[str]:
     """What the wheel's file list and METADATA say that a wheel built with
     the toolkit release `cuda`, such as 12.6, or without CUDA must not."""
-    findings = [f"contains {name}" for name in files if is_nvidia_library(name)]
+    findings = [
+        f"contains {name}"
+        for name in files
+        if is_nvidia_library(name) or is_driver_library(name)
+    ]
     headers = Parser().parsestr(metadata)
     version = headers["Version"] or ""
     required = {
