@@ -276,11 +276,11 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   /// smoothingKernel() along the columns; `gy` swaps them. Another backend
   /// that applies these two kernels gets the same derivative.
   /// @return The 1-D derivative kernel, in the gradient type, or in `float` if it is scaled.
-  cv::Mat derivativeKernel() const { return kx; }
+  cv::Mat derivativeKernel() const { return kx.clone(); }
 
   /// @brief Get the smoothing kernel of the separable filter.
   /// @return The 1-D smoothing kernel, in the gradient type, or in `float` if it is scaled.
-  cv::Mat smoothingKernel() const { return ky; }
+  cv::Mat smoothingKernel() const { return ky.clone(); }
 
   /// @brief Get maximum derivative values.
   /// @return DerivativeMax computed for current kernel size
@@ -416,11 +416,11 @@ class ScharrDerivative : public Derivative<IT, GT> {
   /// smoothingKernel() along the columns; `gy` swaps them. Another backend
   /// that applies these two kernels gets the same derivative.
   /// @return The 1-D derivative kernel, in the gradient type.
-  cv::Mat derivativeKernel() const { return kx; }
+  cv::Mat derivativeKernel() const { return kx.clone(); }
 
   /// @brief Get the smoothing kernel of the separable filter.
   /// @return The 1-D smoothing kernel, in the gradient type.
-  cv::Mat smoothingKernel() const { return ky; }
+  cv::Mat smoothingKernel() const { return ky.clone(); }
 
   /// @brief Get maximum derivative values.
   /// @return DerivativeMax with values (16, 13, 10)
@@ -584,11 +584,11 @@ class GaussianDerivative : public Derivative<IT, GT>, public ValueManager {
   /// smoothingKernel() along the columns; `gy` swaps them. Another backend
   /// that applies these two kernels gets the same derivative.
   /// @return The 1-D derivative kernel, in the gradient type.
-  cv::Mat derivativeKernel() const { return kx; }
+  cv::Mat derivativeKernel() const { return kx.clone(); }
 
   /// @brief Get the smoothing kernel of the separable filter.
   /// @return The 1-D smoothing kernel, in the gradient type.
-  cv::Mat smoothingKernel() const { return ky; }
+  cv::Mat smoothingKernel() const { return ky.clone(); }
 
   /// @brief Get maximum derivative values.
   /// @return DerivativeMax computed for current parameters

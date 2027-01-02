@@ -11,6 +11,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <limits>
 
@@ -59,9 +60,14 @@ struct DescriptorMatch : public FeatureMatch<FT> {
   FT distance;  ///< @brief Distance between query descriptor and matched descriptor
 
   /// @brief Compare two descriptor matches by distance (ascending order).
+  ///
+  /// A distance that is no number comes after every number, which a sort needs to order the others. A fast-math build
+  /// does not tell such a distance apart.
   /// @param m The other descriptor match
   /// @return True if this match's distance is less than m's distance
-  inline bool operator<(const DescriptorMatch<FT>& m) const { return distance < m.distance; }
+  inline bool operator<(const DescriptorMatch<FT>& m) const {
+    return distance < m.distance || (std::isnan(m.distance) && !std::isnan(distance));
+  }
 
   /// @brief Compare descriptor match distance with a threshold.
   /// @param f The distance threshold

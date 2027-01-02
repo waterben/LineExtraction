@@ -210,10 +210,25 @@ void require_magnitude(const cv::Mat& magnitude) {
                               "; the suffix of a detector's name says which: none float32, _i32 int32, _f64 float64");
 }
 
+/// @brief Refuse maps and seeds that do not fit each other.
+///
+/// The detectors read both maps at the position of a pixel, so a smaller magnitude or a seed outside of the maps would
+/// be read past a buffer.
+template <class MT>
+void require_maps(const cv::Mat& dir, const cv::Mat& mag, const IndexVector& seeds) {
+  require_magnitude<MT>(mag);
+  if (dir.type() != CV_8SC1 || mag.empty() || mag.size() != dir.size()) {
+    throw std::invalid_argument("a detector needs an int8 direction map and a magnitude of the same size");
+  }
+  for (const auto seed : seeds) {
+    if (seed >= dir.total()) throw std::invalid_argument("a seed lies outside of the direction map");
+  }
+}
+
 template <class Detector, class MT>
 auto detect_from_maps() {
   return [](Detector& detector, const cv::Mat& dir, const cv::Mat& mag, const IndexVector& seeds) {
-    require_magnitude<MT>(mag);
+    require_maps<MT>(dir, mag, seeds);
     detector.detect(dir, mag, seeds);
   };
 }
@@ -221,8 +236,11 @@ auto detect_from_maps() {
 template <class Detector, class MT>
 auto detect_from_source() {
   return [](Detector& detector, const EdgeSourceI& source) {
-    require_magnitude<MT>(source.magnitude());
-    detector.detect(source);
+    const cv::Mat dir = source.directionMap();
+    const IndexVector& seeds = source.seeds();
+    const cv::Mat mag = source.magnitude();
+    require_maps<MT>(dir, mag, seeds);
+    detector.detect(dir, mag, seeds);
   };
 }
 

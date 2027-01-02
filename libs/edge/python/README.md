@@ -124,7 +124,8 @@ points   = esd.points()    # list[int]
 | `EsdPattern` | Pattern-based linking | `min_pixels`, `max_gap`, `mag_mul`, `mag_th`, `pat_tol` | `_i32`, `_f64` |
 
 A detector reads the magnitude in one type: `float32` without a suffix, `int32`
-with `_i32` and `float64` with `_f64`. Another type raises `ValueError`. The `_i32`
+with `_i32` and `float64` with `_f64`. Another type raises `ValueError`, and so do a
+direction map and a magnitude of different sizes and a seed outside of them. The `_i32`
 detectors are for the squared magnitudes of the switched edge sources of
 [le_gpu](../../gpu/python/README.md).
 
