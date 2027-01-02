@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "stream_handle.hpp"
 #include <gpu/detail/chain_types.hpp>
 
 #include <memory_resource>
@@ -31,7 +32,8 @@ namespace detail {
                                 const PointRange* chains,
                                 int chain_count,
                                 std::pmr::memory_resource& memory,
-                                PointRange* pieces);
+                                PointRange* pieces,
+                                StreamHandle stream = nullptr);
 
 /// @brief Split chains into straight ranges as `split_chains` does, on the current device and its default stream.
 /// @param points The points of all chains, in device memory.
@@ -52,7 +54,8 @@ namespace detail {
                                   int min_pixels,
                                   float error_distance,
                                   std::pmr::memory_resource& memory,
-                                  PointRange* ranges);
+                                  PointRange* ranges,
+                                  StreamHandle stream = nullptr);
 
 /// @brief Fit a line to each range as `fit_ranges` does, on the current device and its default stream.
 /// @param points The points, in device memory.
@@ -68,7 +71,8 @@ void fit_on_device(const ChainPoint* points,
                    const PointRange* ranges,
                    int range_count,
                    std::pmr::memory_resource& memory,
-                   FittedRange* fitted);
+                   FittedRange* fitted,
+                   StreamHandle stream = nullptr);
 
 }  // namespace detail
 }  // namespace lsfm

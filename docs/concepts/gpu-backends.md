@@ -3,10 +3,12 @@ summary: Runs a stage of line extraction on the CPU or on a CUDA device, whichev
 code:
   - libs/gpu/include/gpu/backend.hpp
   - libs/gpu/include/gpu/calibration.hpp
+  - libs/gpu/include/gpu/device_view.hpp
   - libs/gpu/include/gpu/lsd_chains.hpp
 thesis: new
 reports:
   - gpu-speed
+  - gpu-device-input
 ---
 # The CPU or the GPU
 
@@ -30,6 +32,9 @@ machine.
    operators, the two line descriptors, the descriptor matcher, the line filters, the
    line matchers and a whole line detector, `LsdChains`, which `LineStream` runs in the
    background for the frames of a video.
+5. The gradient, the frequency-domain operators, `LsdChains` and `LineStream` also take
+   an image that is on the device already, and a CUDA stream of the caller's to run on.
+   Nothing is uploaded then, and detectors on streams of their own run beside each other.
 
 [`libs/gpu`](../../libs/gpu/README.md) says how to use each of them.
 

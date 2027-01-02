@@ -329,15 +329,20 @@ struct EndChain {
 /// @param counter Room for one counter.
 /// @param left Receives the pixels that found no head, in one of the two arrays and in no order.
 /// @return The number of pixels that found no head.
-int find_heads(
-    const int* listed, int count, unsigned long long* looks, int* const (&lists)[2], int* counter, int*& left) {
+int find_heads(const int* listed,
+               int count,
+               unsigned long long* looks,
+               int* const (&lists)[2],
+               int* counter,
+               int*& left,
+               StreamHandle stream) {
   int* unfinished = lists[1];
   left = lists[0];
   while (count > 0) {
-    fill_bytes(counter, 0, 1);
-    for_each_index(count, LookFurther{listed, looks, unfinished, counter}, "launch the ranking kernel");
+    fill_bytes(counter, 0, 1, stream);
+    for_each_index(count, LookFurther{listed, looks, unfinished, counter}, "launch the ranking kernel", stream);
     const int before = count;
-    count = read_value(counter);
+    count = read_value(counter, stream);
     left = unfinished;
     unfinished = unfinished == lists[0] ? lists[1] : lists[0];
     listed = left;
@@ -351,25 +356,29 @@ int find_heads(
 /// @param keys The keys of the kept claims, 0 for none; the first pixel of a cycle loses its own.
 /// @param memory Device memory for scratch.
 /// @param looks Receives what `PlaceOf` reads.
-void rank_edges(int edges, unsigned long long* keys, std::pmr::memory_resource& memory, unsigned long long* looks) {
+void rank_edges(int edges,
+                unsigned long long* keys,
+                std::pmr::memory_resource& memory,
+                unsigned long long* looks,
+                StreamHandle stream) {
   const DeviceArray<int> first(memory, edges);
   const DeviceArray<int> second(memory, edges);
   const DeviceArray<int> counter(memory, 1);
   int* const lists[2] = {first.get(), second.get()};
   int* left = nullptr;
-  for_each_index(edges, StartLook{nullptr, keys, looks}, "launch the kernel that starts the ranking");
-  const int cyclic = find_heads(nullptr, edges, looks, lists, counter.get(), left);
+  for_each_index(edges, StartLook{nullptr, keys, looks}, "launch the kernel that starts the ranking", stream);
+  const int cyclic = find_heads(nullptr, edges, looks, lists, counter.get(), left, stream);
   if (cyclic == 0) return;
 
-  for_each_index(cyclic, StartCycle{left, keys, looks}, "launch the kernel that starts the cycles");
+  for_each_index(cyclic, StartCycle{left, keys, looks}, "launch the kernel that starts the cycles", stream);
   for (long long steps = 1; steps < cyclic; steps *= 2) {
-    for_each_index(cyclic, FindSmallest{left, looks}, "launch the kernel that walks the cycles");
+    for_each_index(cyclic, FindSmallest{left, looks}, "launch the kernel that walks the cycles", stream);
   }
-  for_each_index(cyclic, CutCycle{left, looks, keys}, "launch the kernel that cuts cycles");
-  for_each_index(cyclic, StartLook{left, keys, looks}, "launch the kernel that starts the ranking");
+  for_each_index(cyclic, CutCycle{left, looks, keys}, "launch the kernel that cuts cycles", stream);
+  for_each_index(cyclic, StartLook{left, keys, looks}, "launch the kernel that starts the ranking", stream);
   int* const other = left == lists[0] ? lists[1] : lists[0];
   int* const swapped[2] = {left, other};
-  static_cast<void>(find_heads(left, cyclic, looks, swapped, counter.get(), left));
+  static_cast<void>(find_heads(left, cyclic, looks, swapped, counter.get(), left, stream));
 }
 
 ChainCounts link(const EdgeView& view,
@@ -378,13 +387,15 @@ ChainCounts link(const EdgeView& view,
                  int high,
                  std::pmr::memory_resource& memory,
                  ChainPoint* points,
-                 PointRange* chains) {
+                 PointRange* chains,
+                 StreamHandle stream) {
   ScratchAllocator scratch{&memory};
   const int size = view.rows * view.cols;
   const DeviceArray<int> pixels(memory, size);
   const auto first = thrust::make_counting_iterator(0);
   // copy_if is stable, so the pixels stay in row-major order.
-  const int* const last = thrust::copy_if(thrust::cuda::par(scratch), first, first + size, pixels.get(), IsEdge{view});
+  const int* const last =
+      thrust::copy_if(thrust::cuda::par(scratch).on(stream), first, first + size, pixels.get(), IsEdge{view});
   const int edges = static_cast<int>(last - pixels.get());
   if (edges == 0) return ChainCounts{};
 
@@ -394,35 +405,36 @@ ChainCounts link(const EdgeView& view,
     const DeviceArray<int> numbers(memory, size);
     const DeviceArray<int> successors(memory, edges);
     const DeviceArray<unsigned char> claimed(memory, edges);
-    fill_bytes(claimed.get(), 0, edges);
-    fill_bytes(keys.get(), 0, edges);
-    for_each_index(edges, NumberEdge{pixels.get(), numbers.get()}, "launch the kernel that numbers the edges");
+    fill_bytes(claimed.get(), 0, edges, stream);
+    fill_bytes(keys.get(), 0, edges, stream);
+    for_each_index(edges, NumberEdge{pixels.get(), numbers.get()}, "launch the kernel that numbers the edges", stream);
     for_each_index(edges, FindSuccessor{view, point_of, numbers.get(), successors.get(), claimed.get()},
-                   "launch the kernel that finds successors");
+                   "launch the kernel that finds successors", stream);
     for_each_index(edges, ClaimSuccessor{view, point_of, successors.get(), claimed.get(), keys.get()},
-                   "launch the kernel that claims successors");
+                   "launch the kernel that claims successors", stream);
     if (max_gap > 0) {
       const FirstOfChain is_first{numbers.get(), claimed.get()};
       for_each_index(edges, ClaimOverGap{view, point_of, is_first, successors.get(), max_gap, keys.get()},
-                     "launch the kernel that searches gaps");
+                     "launch the kernel that searches gaps", stream);
     }
   }
   const DeviceArray<unsigned long long> looks(memory, edges);
-  rank_edges(edges, keys.get(), memory, looks.get());
+  rank_edges(edges, keys.get(), memory, looks.get(), stream);
   const PlaceOf place_of{looks.get()};
 
   // Per chain, at the number of its head.
   const DeviceArray<int> lengths(memory, edges + 1);
   const DeviceArray<int> strengths(memory, edges);
   const DeviceArray<int> offsets(memory, edges + 1);
-  fill_bytes(lengths.get(), 0, edges + 1);
-  fill_bytes(strengths.get(), 0, edges);
+  fill_bytes(lengths.get(), 0, edges + 1, stream);
+  fill_bytes(strengths.get(), 0, edges, stream);
   for_each_index(edges, MeasureChain{view, point_of, place_of, lengths.get(), strengths.get()},
-                 "launch the kernel that measures chains");
+                 "launch the kernel that measures chains", stream);
   for_each_index(edges, DropChain{strengths.get(), min_pixels, high, lengths.get()},
-                 "launch the kernel that drops chains");
-  thrust::exclusive_scan(thrust::cuda::par(scratch), lengths.get(), lengths.get() + edges + 1, offsets.get());
-  const int placed = read_value(offsets.get() + edges);
+                 "launch the kernel that drops chains", stream);
+  thrust::exclusive_scan(thrust::cuda::par(scratch).on(stream), lengths.get(), lengths.get() + edges + 1,
+                         offsets.get());
+  const int placed = read_value(offsets.get() + edges, stream);
   if (placed == 0) return ChainCounts{};
 
   // Per position in the list of the chains left, one after another by ascending head.
@@ -430,35 +442,37 @@ ChainCounts link(const EdgeView& view,
   const DeviceArray<int> last_others(memory, placed);
   const DeviceArray<int> targets(memory, placed + 1);
   const DeviceArray<int> kept(memory, edges);
-  for_each_index(edges, PlaceEdge{place_of, lengths.get(), offsets.get(), ordered.get()}, "launch the ordering kernel");
+  for_each_index(edges, PlaceEdge{place_of, lengths.get(), offsets.get(), ordered.get()}, "launch the ordering kernel",
+                 stream);
 
   // The largest position that is no corner so far lies in the same chain, since the first point of a chain is none.
   for_each_index(placed, FindCorner{point_of, place_of, lengths.get(), ordered.get(), last_others.get()},
-                 "launch the corner kernel");
-  thrust::inclusive_scan(thrust::cuda::par(scratch), last_others.get(), last_others.get() + placed, last_others.get(),
-                         thrust::maximum<int>());
-  fill_bytes(kept.get(), 0, edges);
+                 "launch the corner kernel", stream);
+  thrust::inclusive_scan(thrust::cuda::par(scratch).on(stream), last_others.get(), last_others.get() + placed,
+                         last_others.get(), thrust::maximum<int>());
+  fill_bytes(kept.get(), 0, edges, stream);
   for_each_index(placed, CountKept{place_of, ordered.get(), last_others.get(), kept.get()},
-                 "launch the kernel that counts points");
+                 "launch the kernel that counts points", stream);
   for_each_index(placed,
                  SelectPoint{place_of, ordered.get(), last_others.get(), kept.get(), strengths.get(), min_pixels, high,
                              targets.get()},
-                 "launch the kernel that selects points");
-  fill_bytes(targets.get() + placed, 0, 1);
-  thrust::exclusive_scan(thrust::cuda::par(scratch), targets.get(), targets.get() + placed + 1, targets.get());
+                 "launch the kernel that selects points", stream);
+  fill_bytes(targets.get() + placed, 0, 1, stream);
+  thrust::exclusive_scan(thrust::cuda::par(scratch).on(stream), targets.get(), targets.get() + placed + 1,
+                         targets.get());
 
   ChainCounts counts;
-  counts.points = read_value(targets.get() + placed);
+  counts.points = read_value(targets.get() + placed, stream);
   if (counts.points == 0) return counts;
   for_each_index(placed, WritePoint{point_of, ordered.get(), targets.get(), points},
-                 "launch the kernel that writes points");
+                 "launch the kernel that writes points", stream);
   const DeviceArray<int> ends(memory, counts.points);
-  fill_bytes(ends.get(), 0, counts.points);
+  fill_bytes(ends.get(), 0, counts.points, stream);
   for_each_index(
       placed,
       EndChain{place_of, ordered.get(), kept.get(), strengths.get(), targets.get(), min_pixels, high, ends.get()},
-      "launch the kernel that ends chains");
-  counts.chains = list_ranges(ends.get(), counts.points, memory, chains);
+      "launch the kernel that ends chains", stream);
+  counts.chains = list_ranges(ends.get(), counts.points, memory, chains, stream);
   return counts;
 }
 
@@ -473,7 +487,8 @@ ChainCounts link_on_device(DeviceImage<const signed char> direction_map,
                            int high,
                            std::pmr::memory_resource& memory,
                            ChainPoint* points,
-                           PointRange* chains) {
+                           PointRange* chains,
+                           StreamHandle stream) {
   // An error an earlier, unrelated call left behind is not this one's.
   static_cast<void>(cudaGetLastError());
   EdgeView view;
@@ -484,7 +499,7 @@ ChainCounts link_on_device(DeviceImage<const signed char> direction_map,
   view.rows = rows;
   view.cols = cols;
   try {
-    return link(view, min_pixels, max_gap, high, memory, points, chains);
+    return link(view, min_pixels, max_gap, high, memory, points, chains, stream);
   } catch (const thrust::system_error& error) {
     static_cast<void>(cudaGetLastError());
     throw std::runtime_error(std::string(kChainStage) + ": cannot link the edges: " + error.what());

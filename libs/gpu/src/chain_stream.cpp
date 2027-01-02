@@ -8,6 +8,8 @@
 #include <gpu/detail/chain_switch.hpp>
 #include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/device_line_chains.hpp>
+#include <gpu/detail/device_view_check.hpp>
+#include <gpu/detail/owned_stream.hpp>
 
 #include <chrono>
 #include <condition_variable>
@@ -42,10 +44,12 @@ std::size_t checked_depth(const ChainSettings& settings, int depth) {
 struct Slot {
   std::unique_ptr<DeviceFrame> device{};  // made by the first frame that goes to the device
   cv::Mat copy{};                         // of a frame that does not
-  cv::Mat image{};                        // the frame in host memory, a header of one of the two above
+  cv::Mat image{};                        // the frame in host memory, a header of one of the two above; none for a
+                                          // frame that was copied on the device
   Clock::time_point pushed{};
   StreamedChains found{};
   std::exception_ptr error{};
+  bool on_device_only = false;  // the frame was copied on the device, so the host has none
 };
 
 /// @brief What computes the descriptors of a frame's segments.
@@ -88,6 +92,7 @@ struct ChainStream::Impl {
         if (!slot.device) slot.device = std::make_unique<DeviceFrame>(policy.device);
         slot.device->start_upload(frame);
         slot.image = slot.device->host();
+        slot.on_device_only = false;
       } catch (const std::exception& e) {
         slot.device.reset();
         choice = device_failed(e);
@@ -100,13 +105,59 @@ struct ChainStream::Impl {
     slot.found.choice = std::move(choice);
   }
 
+  /// @brief Take a frame that is on the device: copy it there, or to the host for the CPU.
+  void fill(Slot& slot, const DeviceImageView& frame, DeviceStream stream) const {
+    BackendChoice choice = choose_chain_backend(frame, settings, policy, context);
+    slot.on_device_only = false;
+    if (choice.backend == Backend::kCuda) {
+      try {
+        if (!slot.device) slot.device = std::make_unique<DeviceFrame>(policy.device);
+        slot.device->start_copy(frame, stream);
+        slot.image = cv::Mat();
+        slot.on_device_only = true;
+      } catch (const std::exception& e) {
+        slot.device.reset();
+        choice = device_failed(e);
+      }
+    }
+    if (choice.backend == Backend::kCpu) {
+      download_device_image(frame, stream).copyTo(slot.copy);
+      slot.image = slot.copy;
+    }
+    slot.found.choice = std::move(choice);
+  }
+
   DescribedChains detect_on_device(DeviceFrame& frame) {
     const LbdBands<float>* const bands = describer ? &describer->bands : nullptr;
     if (finders.on_device) return finders.on_device(frame, settings, bands);
     if (!detector) detector = std::make_unique<DeviceLineChains>(policy.device);
-    DescribedChains found{detector->detect(frame, settings), cv::Mat()};
+    DescribedChains found{detector->detect(frame, settings, nullptr, device_stream()), cv::Mat()};
     if (bands != nullptr) found.descriptors = detector->describe(*bands);
     return found;
+  }
+
+  /// @brief Give the next free buffer to `put`, which fills it, and hand it to the worker.
+  /// @return False when no buffer was free; `put` was not called then.
+  template <class Put>
+  bool take(Clock::time_point start, const Put& put) {
+    const std::lock_guard one_at_a_time(pushing);
+    std::uint64_t number = 0;
+    {
+      const std::lock_guard lock(mutex);
+      if (pushed - popped == slots.size()) return false;
+      number = pushed;
+    }
+    Slot& slot = slot_of(number);
+    slot.pushed = start;
+    slot.error = nullptr;
+    slot.found.number = number;
+    put(slot);
+    {
+      const std::lock_guard lock(mutex);
+      ++pushed;
+    }
+    taken.notify_one();
+    return true;
   }
 
   /// @brief Find the chains of a frame that was filled in, and describe its segments where that was asked for.
@@ -123,6 +174,11 @@ struct ChainStream::Impl {
         // The device state may hold less than its bookkeeping says, so the next frame starts with a new one.
         detector.reset();
         found.choice = device_failed(e);
+        // A frame that only the device holds has to come from there.
+        if (slot.on_device_only) {
+          slot.copy = slot.device->download();
+          slot.image = slot.copy;
+        }
       }
     }
     ChainGradient gradient;
@@ -152,13 +208,20 @@ struct ChainStream::Impl {
     }
   }
 
+  /// @brief The stream of the worker's kernels, made for the first frame on the device.
+  [[nodiscard]] DeviceStream device_stream() {
+    if (!own_stream) own_stream = std::make_unique<OwnedDeviceStream>(policy.device);
+    return own_stream->stream();
+  }
+
   ChainSettings settings;
   BackendPolicy policy;
   BackendContext context;
   ChainFinders finders;
   std::vector<Slot> slots;
-  std::unique_ptr<DeviceLineChains> detector{};  // the worker's
-  std::unique_ptr<Describer> describer;          // the worker's; none where no descriptors were asked for
+  std::unique_ptr<OwnedDeviceStream> own_stream{};  // the worker's
+  std::unique_ptr<DeviceLineChains> detector{};     // the worker's
+  std::unique_ptr<Describer> describer;             // the worker's; none where no descriptors were asked for
 
   std::mutex pushing{};  // held for a whole call, and taken before `mutex`
   std::mutex popping{};
@@ -182,29 +245,21 @@ ChainStream::ChainStream(const ChainSettings& settings,
 
 ChainStream::~ChainStream() = default;
 
+bool ChainStream::push(const DeviceImageView& image, DeviceStream stream) {
+  const Clock::time_point start = Clock::now();
+  Impl& impl = *impl_;
+  check_detector_image(image, impl.policy.device);
+  return impl.take(start, [&](Slot& slot) { impl.fill(slot, image, stream); });
+}
+
 bool ChainStream::push(const cv::Mat& image) {
   const Clock::time_point start = Clock::now();
   check_detector_image(image);
-  Impl& stream = *impl_;
-  const std::lock_guard one_at_a_time(stream.pushing);
-  std::uint64_t number = 0;
-  {
-    const std::lock_guard lock(stream.mutex);
-    if (stream.pushed - stream.popped == stream.slots.size()) return false;
-    number = stream.pushed;
-  }
-  Slot& slot = stream.slot_of(number);
-  slot.pushed = start;
-  slot.error = nullptr;
-  slot.found.number = number;
+  Impl& impl = *impl_;
   // The copy has no pixels around it, so a region of a larger image may go to the device like any other image.
-  stream.fill(slot, cv::Mat(image.rows, image.cols, image.type(), image.data, image.step));
-  {
-    const std::lock_guard lock(stream.mutex);
-    ++stream.pushed;
-  }
-  stream.taken.notify_one();
-  return true;
+  return impl.take(start, [&](Slot& slot) {
+    impl.fill(slot, cv::Mat(image.rows, image.cols, image.type(), image.data, image.step));
+  });
 }
 
 std::optional<StreamedChains> ChainStream::pop() {

@@ -15,6 +15,7 @@
 #include <gpu/detail/chain_stream.hpp>
 #include <gpu/detail/chain_switch.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/device_view.hpp>
 #include <gpu/lbd.hpp>
 #include <lsd/lsd_cc.hpp>
 #include <opencv2/core.hpp>
@@ -109,6 +110,19 @@ class LineStream {
   /// @return False when `depth` frames are pending; the frame was not taken then and gets no number.
   /// @throws std::invalid_argument For another image, which is not taken either.
   [[nodiscard]] bool push(const cv::Mat& frame) { return stream_.push(frame); }
+
+  /// @brief Take a frame that is on the policy's device and have it detected, unless the stream is full.
+  ///
+  /// The frame is copied on the device, on `stream`, so work queued on that stream after the call may change it. It is
+  /// not copied to the host unless the policy takes the CPU, and mode auto takes the device whatever its size.
+  /// @param frame A view of a `CV_8UC1` image with 1 to 32767 rows and columns.
+  /// @param stream The stream the frame is read on, on the frame's device.
+  /// @return False when `depth` frames are pending; the frame was not taken then and gets no number.
+  /// @throws std::invalid_argument For a view of another image or of memory not on the policy's device.
+  /// @throws cv::Exception When the frame cannot be copied.
+  [[nodiscard]] bool push(const DeviceImageView& frame, DeviceStream stream = {}) {
+    return stream_.push(frame, stream);
+  }
 
   /// @brief Wait for the oldest frame and give what was found in it.
   /// @return The segments, or nothing at once when no frame is pending.

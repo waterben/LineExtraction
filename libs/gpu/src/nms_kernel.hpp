@@ -10,6 +10,7 @@
 #pragma once
 
 #include "device_image.hpp"
+#include "stream_handle.hpp"
 
 namespace lsfm {
 namespace detail {
@@ -43,7 +44,8 @@ void suppress_on_device(DeviceImage<const short> gx,
                         const Suppression& suppression,
                         DeviceImage<const int> magnitude,
                         DeviceImage<signed char> direction_map,
-                        DeviceImage<unsigned char> seeds);
+                        DeviceImage<unsigned char> seeds,
+                        StreamHandle stream = nullptr);
 
 }  // namespace detail
 }  // namespace lsfm

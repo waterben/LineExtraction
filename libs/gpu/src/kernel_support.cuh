@@ -11,6 +11,7 @@
 
 #include "current_device.cuh"
 #include "host_image.hpp"
+#include "stream_handle.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -106,9 +107,14 @@ void upload_image(const HostImage<T>& image, int rows, int cols, void* target, s
 /// @param bytes How many.
 /// @param target The device memory.
 /// @param stage The stage that asks, which starts the message.
+/// @param stream The stream; on the default one the call returns when the copy is done, else the source has to stay
+/// unchanged until the stream reached it.
 /// @throws std::runtime_error When the copy fails.
-inline void upload(const void* source, std::size_t bytes, void* target, const char* stage) {
-  check(cudaMemcpy(target, source, bytes, cudaMemcpyHostToDevice), stage, "upload the lines");
+inline void upload(
+    const void* source, std::size_t bytes, void* target, const char* stage, StreamHandle stream = nullptr) {
+  const cudaError_t status = stream == nullptr ? cudaMemcpy(target, source, bytes, cudaMemcpyHostToDevice)
+                                               : cudaMemcpyAsync(target, source, bytes, cudaMemcpyHostToDevice, stream);
+  check(status, stage, "upload the lines");
 }
 
 }  // namespace detail

@@ -8,6 +8,7 @@
 
 #if defined(LSFM_WITH_CUDA)
 #  include "device_derivatives.hpp"
+#  include "device_view_cuda.hpp"
 #  include <opencv2/core/cuda.hpp>
 #  include <opencv2/cudaarithm.hpp>
 #endif
@@ -26,36 +27,68 @@ class CudaDeviceGradient final : public DeviceGradient {
   CudaDeviceGradient(const cv::Mat& derivative, const cv::Mat& smoothing, int device)
       : derivatives_(derivative, smoothing, device) {}
 
-  void process(const cv::Mat& img) override {
-    derivatives_.process(img);
-    // The CPU computes magnitude and direction from the saturated `short` derivatives, so the device does too.
-    derivatives_.gx().convertTo(gx_sat_, CV_32F);
-    derivatives_.gy().convertTo(gy_sat_, CV_32F);
-    cv::cuda::magnitude(gx_sat_, gy_sat_, mag_);
-    // phase gives 0 to 2 pi; fold what is above pi to the range of atan2, from -pi to pi.
-    cv::cuda::phase(gx_sat_, gy_sat_, dir_, false);
-    cv::cuda::compare(dir_, cv::Scalar(kPi), mask_, cv::CMP_GT);
-    cv::cuda::subtract(dir_, cv::Scalar(2.0 * kPi), dir_, mask_);
+  void process(const cv::Mat& img, DeviceStream stream) override {
+    handover_.before(stream);
+    stream_ = opencv_stream(stream);
+    if (stream.handle() == nullptr) {
+      derivatives_.process(img);
+    } else {
+      derivatives_.process(img, stream_);
+    }
+    finish();
+    handover_.after(stream, stream_);
+  }
+
+  void process(const DeviceImageView& img, DeviceStream stream) override {
+    handover_.before(stream);
+    stream_ = opencv_stream(stream);
+    const cv::cuda::GpuMat wrapped = as_gpu_mat(img);
+    if (stream.handle() == nullptr) {
+      derivatives_.process(wrapped);
+    } else {
+      derivatives_.process(wrapped, stream_);
+    }
+    finish();
+    handover_.after(stream, stream_);
   }
 
   void fetch(DeviceResult which, cv::Mat& out) const override {
     switch (which) {
       case DeviceResult::kGx:
-        derivatives_.gx().download(out);
+        download(derivatives_.gx(), out);
         break;
       case DeviceResult::kGy:
-        derivatives_.gy().download(out);
+        download(derivatives_.gy(), out);
         break;
       case DeviceResult::kMagnitude:
-        mag_.download(out);
+        download(mag_, out);
         break;
       case DeviceResult::kDirection:
-        dir_.download(out);
+        download(dir_, out);
         break;
     }
   }
 
  private:
+  /// @brief The magnitude and the direction of the derivatives.
+  void finish() {
+    // The CPU computes magnitude and direction from the saturated `short` derivatives, so the device does too.
+    derivatives_.gx().convertTo(gx_sat_, CV_32F, stream_);
+    derivatives_.gy().convertTo(gy_sat_, CV_32F, stream_);
+    cv::cuda::magnitude(gx_sat_, gy_sat_, mag_, stream_);
+    // phase gives 0 to 2 pi; fold what is above pi to the range of atan2, from -pi to pi.
+    cv::cuda::phase(gx_sat_, gy_sat_, dir_, false, stream_);
+    cv::cuda::compare(dir_, cv::Scalar(kPi), mask_, cv::CMP_GT, stream_);
+    cv::cuda::subtract(dir_, cv::Scalar(2.0 * kPi), dir_, mask_, -1, stream_);
+  }
+
+  void download(const cv::cuda::GpuMat& from, cv::Mat& to) const {
+    from.download(to, stream_);
+    stream_.waitForCompletion();
+  }
+
+  mutable cv::cuda::Stream stream_ = cv::cuda::Stream::Null();
+  StreamHandover handover_{};
   DeviceDerivatives derivatives_;
   cv::cuda::GpuMat gx_sat_{};
   cv::cuda::GpuMat gy_sat_{};

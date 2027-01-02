@@ -11,6 +11,7 @@
 
 #include "device_image.hpp"
 #include "host_image.hpp"
+#include "stream_handle.hpp"
 #include <gpu/detail/chain_types.hpp>
 
 #include <memory_resource>
@@ -95,7 +96,8 @@ void lbd_band_sums_of_chains(const ChainRegions& chains,
                              const std::vector<int>& pixels,
                              const LbdWeights& weights,
                              std::pmr::memory_resource& memory,
-                             float* sums);
+                             float* sums,
+                             StreamHandle stream = nullptr);
 
 }  // namespace detail
 }  // namespace lsfm

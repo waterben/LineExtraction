@@ -11,6 +11,7 @@
 
 #include "current_device.cuh"
 #include "device_block.cuh"
+#include "stream_handle.hpp"
 #include <gpu/detail/chain_types.hpp>
 #include <thrust/copy.h>
 #include <thrust/execution_policy.h>
@@ -26,6 +27,14 @@ namespace detail {
 
 constexpr const char* kChainStage = "line chains";
 
+/// @brief Copy from the device to the host on a stream, done when the call returns.
+inline cudaError_t copy_to_host(void* target, const void* source, std::size_t bytes, StreamHandle stream) {
+  if (stream == nullptr) return cudaMemcpy(target, source, bytes, cudaMemcpyDeviceToHost);
+  const cudaError_t started = cudaMemcpyAsync(target, source, bytes, cudaMemcpyDeviceToHost, stream);
+  if (started != cudaSuccess) return started;
+  return cudaStreamSynchronize(stream);
+}
+
 /// @brief Run a body for one index per thread.
 template <class Body>
 __global__ void visit_index(int count, Body body) {
@@ -33,32 +42,34 @@ __global__ void visit_index(int count, Body body) {
   if (index < count) body(index);
 }
 
-/// @brief Start a body for every index from 0 on the default stream.
+/// @brief Start a body for every index from 0 on a stream.
 /// @tparam Body A type with `__device__ void operator()(int) const`.
 /// @param count The number of indices; nothing is started for 0.
 /// @param body The body, copied to the device.
 /// @param action What the body does, for the error message.
+/// @param stream The stream.
 /// @throws std::runtime_error When the launch fails.
 template <class Body>
-void for_each_index(int count, const Body& body, const char* action) {
+void for_each_index(int count, const Body& body, const char* action, StreamHandle stream) {
   constexpr int kThreads = 128;
   if (count <= 0) return;
-  visit_index<<<count / kThreads + (count % kThreads != 0 ? 1 : 0), kThreads>>>(count, body);
+  visit_index<<<count / kThreads + (count % kThreads != 0 ? 1 : 0), kThreads, 0, stream>>>(count, body);
   check(cudaGetLastError(), kChainStage, action);
 }
 
-/// @brief Set every byte of an array on the default stream.
+/// @brief Set every byte of an array on a stream.
 template <class T>
-void fill_bytes(T* data, int byte, int count) {
+void fill_bytes(T* data, int byte, int count, StreamHandle stream) {
   if (count > 0)
-    check(cudaMemset(data, byte, static_cast<std::size_t>(count) * sizeof(T)), kChainStage, "clear memory");
+    check(cudaMemsetAsync(data, byte, static_cast<std::size_t>(count) * sizeof(T), stream), kChainStage,
+          "clear memory");
 }
 
-/// @brief Wait for the device and read one value.
+/// @brief Wait for the stream and read one value.
 template <class T>
-T read_value(const T* data) {
+T read_value(const T* data, StreamHandle stream) {
   T value{};
-  check(cudaMemcpy(&value, data, sizeof(T), cudaMemcpyDeviceToHost), kChainStage, "read a counter");
+  check(copy_to_host(&value, data, sizeof(T), stream), kChainStage, "read a counter");
   return value;
 }
 
@@ -104,15 +115,17 @@ struct WriteRange {
 /// @param points The number of points.
 /// @param memory Device memory for scratch.
 /// @param ranges Receives the ranges.
+/// @param stream The stream.
 /// @return The number of ranges.
-inline int list_ranges(const int* ends, int points, std::pmr::memory_resource& memory, PointRange* ranges) {
+inline int list_ranges(
+    const int* ends, int points, std::pmr::memory_resource& memory, PointRange* ranges, StreamHandle stream) {
   const DeviceArray<int> begins(memory, points);
   ScratchAllocator scratch{&memory};
   const auto first = thrust::make_counting_iterator(0);
   const int* const last =
-      thrust::copy_if(thrust::cuda::par(scratch), first, first + points, begins.get(), BeginsRange{ends});
+      thrust::copy_if(thrust::cuda::par(scratch).on(stream), first, first + points, begins.get(), BeginsRange{ends});
   const int count = static_cast<int>(last - begins.get());
-  for_each_index(count, WriteRange{ends, begins.get(), ranges}, "launch the kernel that lists the ranges");
+  for_each_index(count, WriteRange{ends, begins.get(), ranges}, "launch the kernel that lists the ranges", stream);
   return count;
 }
 

@@ -28,17 +28,21 @@ constexpr double kLargestPixel = std::numeric_limits<uchar>::max();
 }  // namespace
 
 std::optional<std::string> reason_to_filter_on_cpu(const cv::Mat& img, std::size_t taps) {
-  if (taps > static_cast<std::size_t>(kMaxGpuKernelTaps)) {
-    return "the kernel has " + std::to_string(taps) + " taps, more than the " + std::to_string(kMaxGpuKernelTaps) +
-           " the GPU filters support";
-  }
-  if (img.isSubmatrix()) {
+  if (taps <= static_cast<std::size_t>(kMaxGpuKernelTaps) && img.isSubmatrix()) {
     // The CPU filters read the pixels around a region of interest from its parent image; an upload keeps
     // only the region, so the borders would differ.
     return "the image is a region of a larger one, whose surrounding pixels the GPU cannot see";
   }
+  return reason_to_filter_on_cpu(img.size(), taps);
+}
+
+std::optional<std::string> reason_to_filter_on_cpu(const cv::Size& size, std::size_t taps) {
+  if (taps > static_cast<std::size_t>(kMaxGpuKernelTaps)) {
+    return "the kernel has " + std::to_string(taps) + " taps, more than the " + std::to_string(kMaxGpuKernelTaps) +
+           " the GPU filters support";
+  }
   const std::size_t reach = taps / 2;
-  if (static_cast<std::size_t>(std::min(img.rows, img.cols)) <= reach) {
+  if (static_cast<std::size_t>(std::min(size.width, size.height)) <= reach) {
     // The GPU filters reflect a border once, the CPU's reflect periodically; they agree only when the image is
     // larger than the kernel's reach.
     return "the image is not larger than the kernel's reach of " + std::to_string(reach) +

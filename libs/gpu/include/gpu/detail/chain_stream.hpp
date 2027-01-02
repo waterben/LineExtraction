@@ -13,6 +13,7 @@
 #include <gpu/backend.hpp>
 #include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/device_view.hpp>
 #include <gpu/lbd.hpp>
 #include <lfd/detail/lbd_bands.hpp>
 #include <opencv2/core.hpp>
@@ -85,6 +86,14 @@ class ChainStream {
   /// @return False when no buffer was free; nothing was taken then.
   /// @throws std::invalid_argument For what `check_detector_image` refuses.
   [[nodiscard]] bool push(const cv::Mat& image);
+
+  /// @brief Take a frame that is on the policy's device, unless every buffer is taken.
+  /// @param image The frame, which is copied on the device, or to the host where the policy takes the CPU.
+  /// @param stream The stream the frame is read on.
+  /// @return False when no buffer was free; nothing was taken then.
+  /// @throws std::invalid_argument For what `check_detector_image` refuses.
+  /// @throws cv::Exception When the frame cannot be copied.
+  [[nodiscard]] bool push(const DeviceImageView& image, DeviceStream stream);
 
   /// @brief Wait for the oldest frame.
   /// @return What was found in it, or nothing when no frame is pending.

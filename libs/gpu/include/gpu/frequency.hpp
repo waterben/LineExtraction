@@ -10,6 +10,7 @@
 #pragma once
 
 #include <gpu/backend.hpp>
+#include <gpu/device_view.hpp>
 #include <imgproc/phase_congruency.hpp>
 #include <imgproc/quadrature.hpp>
 #include <opencv2/core.hpp>
@@ -108,6 +109,21 @@ class SwitchedQuadratureLgf : public Quadrature<uchar, float, float, float, floa
   /// @param img A single-channel 8-bit image; a region of a larger one is filtered alone.
   /// @throws std::invalid_argument When the image is not `CV_8UC1` or is empty.
   void process(const cv::Mat& img) override;
+
+  /// @brief The same, with the work on the device on a stream.
+  /// @param img A single-channel 8-bit image.
+  /// @param stream The stream the upload, the transforms and later downloads run on; it must outlive the reading of
+  /// the results.
+  /// @throws std::invalid_argument As `process` does.
+  void process(const cv::Mat& img, DeviceStream stream);
+
+  /// @brief Filter an image that is on the policy's device, without copying it to the host; see
+  /// `SwitchedGradient::process`.
+  /// @param img A view of a `CV_8UC1` image, which is read on the stream.
+  /// @param stream The stream the work and later downloads run on; it must outlive the reading of the results.
+  /// @throws std::invalid_argument For a view of another image or of memory not on the policy's device.
+  /// @throws cv::Exception When the image cannot be copied to the host for the CPU.
+  void process(const DeviceImageView& img, DeviceStream stream = {});
 
   /// @brief The backend of the last `process`.
   /// @return The CPU before the first call.
@@ -216,6 +232,19 @@ class SwitchedPhaseCongruency : public PhaseCongruency<uchar, float, float, floa
   /// @param img A single-channel 8-bit image; a region of a larger one is filtered alone.
   /// @throws std::invalid_argument When the image is not `CV_8UC1` or is empty.
   void process(const cv::Mat& img) override;
+
+  /// @brief The same, with the work on the device on a stream; see `SwitchedQuadratureLgf::process`.
+  /// @param img A single-channel 8-bit image.
+  /// @param stream The stream the work and later downloads run on; it must outlive the reading of the results.
+  /// @throws std::invalid_argument As `process` does.
+  void process(const cv::Mat& img, DeviceStream stream);
+
+  /// @brief Filter an image that is on the policy's device; see `SwitchedQuadratureLgf::process`.
+  /// @param img A view of a `CV_8UC1` image, which is read on the stream.
+  /// @param stream The stream the work and later downloads run on; it must outlive the reading of the results.
+  /// @throws std::invalid_argument For a view of another image or of memory not on the policy's device.
+  /// @throws cv::Exception When the image cannot be copied to the host for the CPU.
+  void process(const DeviceImageView& img, DeviceStream stream = {});
 
   /// @brief The backend of the last `process`.
   /// @return The CPU before the first call.

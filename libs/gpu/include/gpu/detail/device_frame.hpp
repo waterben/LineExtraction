@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <gpu/device_view.hpp>
 #include <opencv2/core.hpp>
 
 #include <memory>
@@ -43,12 +44,25 @@ class DeviceFrame {
   /// @throws cv::Exception For another image, and when the device or the memory fails.
   void start_upload(const cv::Mat& image);
 
+  /// @brief Copy an image that is on the device already, on a stream, without waiting for the copy.
+  ///
+  /// The copy is queued on the caller's stream, so work queued there later may change the image.
+  /// @param image A view `check_device_image` accepts for the device of this object.
+  /// @param stream The stream the image is read on.
+  /// @throws cv::Exception When the device or the memory fails.
+  void start_copy(const DeviceImageView& image, DeviceStream stream);
+
+  /// @brief Wait for the upload or the copy and read the image back.
+  /// @return The image in host memory.
+  /// @throws cv::Exception When the device fails.
+  [[nodiscard]] cv::Mat download();
+
   /// @brief Wait until the image is on the device.
   /// @throws cv::Exception When the upload failed.
   void wait();
 
   /// @brief The copy of the image in host memory, which the next `start_upload` overwrites.
-  /// @return The image; empty before the first upload. It points into the object.
+  /// @return The image; empty before the first upload and after `start_copy`. It points into the object.
   [[nodiscard]] const cv::Mat& host() const;
 
  private:

@@ -24,6 +24,12 @@ namespace detail {
 /// @return The reason, or nothing when the device filters give the CPU's result.
 [[nodiscard]] std::optional<std::string> reason_to_filter_on_cpu(const cv::Mat& img, std::size_t taps);
 
+/// @brief The same for an image on the device, which is an image of its own: only its size and the kernel decide.
+/// @param size The size of the image.
+/// @param taps The number of taps of the derivative's kernels.
+/// @return The reason, or nothing when the device filters give the CPU's result.
+[[nodiscard]] std::optional<std::string> reason_to_filter_on_cpu(const cv::Size& size, std::size_t taps);
+
 /// @brief Why a filter whose weights are whole numbers has too large a response for the two backends to agree.
 /// @param filter The name of the filter, for the reason.
 /// @param response The largest absolute response to an 8-bit image.

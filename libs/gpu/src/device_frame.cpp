@@ -5,6 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include "device_frame_buffers.hpp"
+#include "device_view_cuda.hpp"
 #include <gpu/backend.hpp>
 #include <gpu/detail/device_frame.hpp>
 
@@ -55,6 +56,30 @@ void DeviceFrame::start_upload(const cv::Mat& image) {
   static_cast<void>(frame.stream.queryIfComplete());
 }
 
+void DeviceFrame::start_copy(const DeviceImageView& image, DeviceStream stream) {
+  Impl& frame = *impl_;
+  cv::cuda::setDevice(frame.device);
+  frame.stream.waitForCompletion();
+  frame.host.release();
+  frame.image.create(image.rows, image.cols, CV_8UC1);
+  cv::cuda::Stream on = opencv_stream(stream);
+  as_gpu_mat(image).copyTo(frame.image, on);
+  // The frame's stream waits for the copy, which the caller's stream does in its own time.
+  cv::cuda::Event copied;
+  copied.record(on);
+  frame.stream.waitEvent(copied);
+  static_cast<void>(on.queryIfComplete());
+}
+
+cv::Mat DeviceFrame::download() {
+  Impl& frame = *impl_;
+  cv::cuda::setDevice(frame.device);
+  frame.stream.waitForCompletion();
+  cv::Mat out;
+  frame.image.download(out);
+  return out;
+}
+
 void DeviceFrame::wait() { impl_->stream.waitForCompletion(); }
 
 const cv::Mat& DeviceFrame::host() const { return impl_->host; }
@@ -72,6 +97,10 @@ DeviceFrame::DeviceFrame(int device) : impl_() {
 DeviceFrame::~DeviceFrame() = default;
 
 void DeviceFrame::start_upload(const cv::Mat&) {}
+
+void DeviceFrame::start_copy(const DeviceImageView&, DeviceStream) {}
+
+cv::Mat DeviceFrame::download() { return cv::Mat(); }
 
 void DeviceFrame::wait() {}
 

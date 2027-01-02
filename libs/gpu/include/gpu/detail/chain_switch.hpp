@@ -12,6 +12,7 @@
 
 #include <gpu/backend.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/device_view.hpp>
 #include <opencv2/core.hpp>
 
 #include <exception>
@@ -53,6 +54,24 @@ void check_detector_image(const cv::Mat& image);
                                                  const BackendPolicy& policy,
                                                  const BackendContext& context);
 
+/// @brief Refuse a device image the line chains cannot be found in.
+/// @param image The view.
+/// @param device The device the detector works on.
+/// @throws std::invalid_argument For what `check_device_image` refuses, and an image longer than 32767 pixels on a
+/// side.
+void check_detector_image(const DeviceImageView& image, int device);
+
+/// @brief Choose the backend of an image that is on the device, before the device is tried.
+/// @param image The view.
+/// @param settings The settings.
+/// @param policy What the caller asks for.
+/// @param context What the machine offers.
+/// @return The backend and the reason for it; mode auto takes the device whatever the size.
+[[nodiscard]] BackendChoice choose_chain_backend(const DeviceImageView& image,
+                                                 const ChainSettings& settings,
+                                                 const BackendPolicy& policy,
+                                                 const BackendContext& context);
+
 /// @brief The choice to report for an image whose device run failed.
 /// @param error What the device path threw.
 /// @return The CPU, with the error in the reason.
@@ -80,10 +99,23 @@ class ChainSwitch {
   /// segments, with a horizontal line.
   /// @param image The image, `CV_8UC1` with 1 to 32767 rows and columns.
   /// @param settings The settings.
+  /// @param stream The stream the work on the device runs on.
   /// @return The points, the chains and the segments.
   /// @throws std::invalid_argument For another image, for what `check_chain_settings` refuses, and when the upper
   /// threshold is below the lower one.
-  [[nodiscard]] LineChains detect(const cv::Mat& image, const ChainSettings& settings);
+  [[nodiscard]] LineChains detect(const cv::Mat& image, const ChainSettings& settings, DeviceStream stream = {});
+
+  /// @brief The same for an image that is on the policy's device. Where the policy takes the CPU, or the device fails,
+  /// the image is copied to the host first.
+  /// @param image The view.
+  /// @param settings The settings.
+  /// @param stream The stream the image is read on.
+  /// @return The points, the chains and the segments.
+  /// @throws std::invalid_argument As in the other overload, and for a view that is not on the policy's device.
+  /// @throws cv::Exception When the image cannot be copied to the host for the CPU.
+  [[nodiscard]] LineChains detect(const DeviceImageView& image,
+                                  const ChainSettings& settings,
+                                  DeviceStream stream = {});
 
   /// @brief The choice of the last `detect` and why.
   /// @return The choice; its backend is the CPU before the first call.

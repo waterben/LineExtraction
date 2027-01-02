@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <gpu/device_view.hpp>
 #include <opencv2/core.hpp>
 
 #include <cstdint>
@@ -33,9 +34,15 @@ class DeviceGradient {
 
   /// @brief Upload an image and compute every result on the device.
   /// @param img A single-channel 8-bit host image.
-  virtual void process(const cv::Mat& img) = 0;
+  /// @param stream The stream the work runs on, which `fetch` takes too.
+  virtual void process(const cv::Mat& img, DeviceStream stream) = 0;
 
-  /// @brief Download one result of the last `process`.
+  /// @brief Compute every result of an image that is on the device.
+  /// @param img A view `check_device_image` accepts.
+  /// @param stream The stream the work runs on, which `fetch` takes too.
+  virtual void process(const DeviceImageView& img, DeviceStream stream) = 0;
+
+  /// @brief Download one result of the last `process`, on its stream.
   /// @param which The result.
   /// @param[out] out The host image.
   virtual void fetch(DeviceResult which, cv::Mat& out) const = 0;
