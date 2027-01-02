@@ -10,7 +10,9 @@ added or removed.
 
 - Core libraries (`libs/*`, the `lib_*` targets), their Python modules
   (`le_*`) and the `lsfm` wheel use only permissive code: MIT, BSD, Apache-2.0,
-  zlib, Boost, or MPL-2.0 used unmodified.
+  zlib, Boost, or MPL-2.0 used unmodified. The one exception is the CUDA wheel,
+  the `lsfm` wheel built with `--//tools/bazel/features:cuda=true`
+  ([below](#the-cuda-wheel)).
 - Non-permissive code is allowed for comparison, evaluation and testing when it
   is clearly marked and never a dependency of a core target. It lives under
   `third-party/contrib/` or `third-party/qplot/`, and the `libs/` wrappers
@@ -25,7 +27,8 @@ added or removed.
   output is in no wheel.
 - The `lsfm` wheel carries the notices of the code it contains: every library
   linked into its modules is listed with its license in
-  `python/THIRD_PARTY_NOTICES.txt`.
+  `python/THIRD_PARTY_NOTICES.txt`. A wheel built with CUDA carries
+  `python/CUDA_NOTICES.txt` too, for the code of the toolkit's headers.
 - The `lsfm-analyzer` wheel holds LineExtraction's own code alone, under MIT: the
   Python package, its front end and the parameter presets. It requires the
   `lsfm` wheel of the same version, never the contrib one.
@@ -61,7 +64,7 @@ whether they are reimplementations or adaptations of someone else's source.
 | File | Derived from | Status |
 |------|--------------|--------|
 | `libs/imgproc/include/imgproc/pc_lgf.hpp`, `pc_sqf.hpp`, `quadratureLGF.hpp` | Kovesi's phase congruency method | Reimplementation of the published method in C++; no copied code found. Kovesi's MATLAB code is under an MIT-style license, so even an adaptation would be compatible. |
-| `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` | Lilian Zhang's `LineDescriptor.cpp` | Adaptation, **BSD-3-Clause**; the notice is in the file. The license is the one in the OpenCV port by M. Tamburrano and S. Fabri, which names Zhang as copyright holder. Zhang's own release came without a license text. |
+| `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp`, `libs/lfd/include/lfd/detail/lbd_bands.hpp`, `libs/gpu/src/lbd_kernel.cu` | Lilian Zhang's `LineDescriptor.cpp` | Adaptation, **BSD-3-Clause**; the notice is in each file. The license is the one in the OpenCV port by M. Tamburrano and S. Fabri, which names Zhang as copyright holder. Zhang's own release came without a license text. |
 | `libs/edge/include/edge/nfa.hpp` | R. Grompone von Gioi's binomial NFA | Four functions of `NfaBinom` are adaptations, **MIT**; the notice is in the file. The same functions are part of the AGPL-3.0 LSD code, and their author released them separately as `binomial_nfa` under MIT. |
 | `libs/imgproc/include/imgproc/morphological_gradient.hpp` | Robust color morphological gradient of Evans and Liu (IEEE TIP 2006) | Implementation of the published method, written from the publication. |
 | `libs/lfd/include/lfd/PairwiseLineMatcher.hpp`, `GlobalRotationFilter.hpp` | Line matching method of Zhang and Koch (JVCIR 2013), with the spectral matching of Leordeanu and Hebert (ICCV 2005) | Implementation of the published method, written from the publications. |
@@ -85,8 +88,31 @@ whether they are reimplementations or adaptations of someone else's source.
 | google_benchmark | (BCR) | Apache-2.0 | Benchmarks only |
 | rerun_sdk | 0.29.2 | MIT or Apache-2.0 | Examples only |
 | qt5 (system) | 5.x | LGPL-3.0 / GPL / commercial | `apps/line_analyzer` only |
-| CUDA toolkit (system) | 12.x | **NVIDIA CUDA EULA** | Only with `--//tools/bazel/features:cuda=true`, off by default; never in a released wheel |
+| CUDA toolkit (system) | 12.x | **NVIDIA CUDA EULA** | Only with `--//tools/bazel/features:cuda=true`, off by default; no file of it is in a released wheel ([the CUDA wheel](#the-cuda-wheel)) |
+| Thrust and CUB (CCCL), from the CUDA toolkit's headers | with the toolkit | Apache-2.0; CUB BSD-3-Clause; parts BSL-1.0, BSD-3-Clause or Apache-2.0 WITH LLVM-exception | Header-only, compiled into `lib_gpu`'s kernels only with that flag |
 | bazel_skylib, platforms, rules_cc, rules_cuda, rules_shell, rules_foreign_cc, rules_python | as in `MODULE.bazel` | Apache-2.0 | Build rules only; nothing of them is linked into a library or shipped |
+
+### The CUDA wheel
+
+A release ships a second `lsfm` wheel, its version ending in `+cu126`, built with
+that flag. Its own code is MIT like the CPU wheel's. Its modules link NVIDIA's
+shared libraries but the wheel contains none of them: it requires these packages,
+which NVIDIA publishes on PyPI and `pip` installs from there.
+
+| Package | Library | License |
+|---------|---------|---------|
+| `nvidia-cuda-runtime-cu12` | `libcudart` | **NVIDIA proprietary** (CUDA EULA) |
+| `nvidia-cufft-cu12` | `libcufft` | **NVIDIA proprietary** (CUDA EULA) |
+| `nvidia-npp-cu12` | `libnppc` and the `libnpp*` image libraries | **NVIDIA proprietary** (CUDA EULA) |
+| `nvidia-nvjitlink-cu12` | none; `nvidia-cufft-cu12` requires it | **NVIDIA proprietary** (CUDA EULA) |
+
+Whoever installs the wheel accepts NVIDIA's terms for them, and whoever passes
+them on, in an image for example, needs to follow the terms too. The CPU wheel
+requires none of them. The CUDA compiler puts code of the toolkit's headers into the
+kernels: CUB, Thrust and libcu++, which are permissive ([above](#bazel-dependencies))
+and whose notices the wheel carries (`python/CUDA_NOTICES.txt`), and NVIDIA's own,
+under the CUDA EULA. The notices name the CCCL release of the pinned toolkit, so a
+move to another toolkit release checks them again.
 
 ## Python environment
 

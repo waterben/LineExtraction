@@ -1,6 +1,7 @@
 /// @file main.cpp
 /// @brief Performance test main executable
 
+#include "evaluation/performance/support/providers.hpp"
 #include "performance_test.hpp"
 #include <eval/runfiles.hpp>
 #include <utility/high_prio.hpp>
@@ -36,6 +37,11 @@ void addPerformanceTest(CVPerformanceTestPtr test) { getTests().push_back(test);
 const DataProviderList& getDefaultProvider() {
   static DataProviderList list;
   if (list.empty()) {
+    // The drone's frame sizes, 1080p and 4K, drawn at run time: every run has them,
+    // whatever data set was downloaded
+    list.push_back(std::make_shared<perf::SyntheticFrameProvider>(cv::Size(1920, 1080)));
+    list.push_back(std::make_shared<perf::SyntheticFrameProvider>(cv::Size(3840, 2160)));
+
     try {
       if (g_runfiles && g_runfiles->isBazelRun()) {
         // =====================================================================
@@ -53,6 +59,9 @@ const DataProviderList& getDefaultProvider() {
         list.push_back(std::make_shared<FileDataProvider>(mdb_path + "/MiddEval3-Q", "MDB-Q"));
         list.push_back(std::make_shared<FileDataProvider>(mdb_path + "/MiddEval3-H", "MDB-H"));
         list.push_back(std::make_shared<FileDataProvider>(mdb_path + "/MiddEval3-F", "MDB-F"));
+
+        // ETH3D - from local resources (requires ./tools/scripts/setup_eth3d.sh), empty without it
+        list.push_back(perf::makeEth3dProvider(g_runfiles->Rlocation("line_extraction/resources/datasets/ETH3D")));
 
       } else {
         // =====================================================================
@@ -100,6 +109,9 @@ const DataProviderList& getDefaultProvider() {
         if (fs::exists(mdb_path + "/MiddEval3-F")) {
           list.push_back(std::make_shared<FileDataProvider>(mdb_path + "/MiddEval3-F", "MDB-F"));
         }
+
+        // ETH3D - from ./tools/scripts/setup_eth3d.sh, empty without it
+        list.push_back(perf::makeEth3dProvider(base_path + "/ETH3D"));
       }
 
     } catch (std::exception& e) {

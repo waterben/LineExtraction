@@ -55,3 +55,42 @@ TEST(LaplaceTest, LoGKernelAndRange) {
   EXPECT_LT(r.lower, 0.0f);
   EXPECT_GT(r.upper, 0.0f);
 }
+
+/// Expect the correlation with a filter's kernel to be the filter's response.
+template <class LAPLACE>
+static void expectKernelGivesResponse(LAPLACE& laplace) {
+  cv::Mat img(41, 57, CV_8U);
+  cv::RNG rng(3);
+  rng.fill(img, cv::RNG::UNIFORM, 0, 256);
+  laplace.process(img);
+  cv::Mat kernel, expected;
+  laplace.kernel().convertTo(kernel, CV_64F);
+  EXPECT_EQ(kernel.rows, kernel.cols);
+  // From a double image, because OpenCV may correlate an 8-bit one with a DFT, which rounds.
+  cv::Mat img64;
+  img.convertTo(img64, CV_64F);
+  cv::Mat response(img.size(), CV_64F, cv::Scalar(0));
+  const int reach = kernel.rows / 2;
+  cv::Mat framed;
+  cv::copyMakeBorder(img64, framed, reach, reach, reach, reach, cv::BORDER_REFLECT_101);
+  for (int row = 0; row < img.rows; ++row) {
+    for (int col = 0; col < img.cols; ++col) {
+      response.at<double>(row, col) = framed(cv::Rect(col, row, kernel.cols, kernel.rows)).dot(kernel);
+    }
+  }
+  response.convertTo(expected, CV_16S);
+  EXPECT_EQ(cv::norm(laplace.laplace(), expected, cv::NORM_INF), 0.0) << laplace.name() << " " << kernel.rows;
+}
+
+TEST(LaplaceTest, KernelGivesTheResponse) {
+  lsfm::LaplaceSimple<uchar, short> simple;
+  expectKernelGivesResponse(simple);
+  for (const int size : {1, 3, 5, 7, 9}) {
+    lsfm::LaplaceCV<uchar, short> laplace(size);
+    expectKernelGivesResponse(laplace);
+  }
+  for (const int size : {3, 5, 11}) {
+    lsfm::LoG<uchar, short> log(size, 0.8, 50);
+    expectKernelGivesResponse(log);
+  }
+}

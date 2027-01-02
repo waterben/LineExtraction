@@ -70,7 +70,10 @@ The library provides a flexible framework for combining edge response filters wi
 
 - `EdgeSourceGRAD`: Sobel/gradient-based edge detection
 - `EdgeSourceNMS`: NMS-based edge extraction
-- `EdgeSourceLAPLACE`: Laplacian zero-crossing detection
+- `EdgeSourceLAPLACE`: Laplacian zero-crossing detection; `es_dir_ops` 1 looks for
+  the crossing along the gradient. Where the Laplacian and the gradient have an
+  option of the same name, such as `grad_kernel_size`, the source's option is the
+  Laplacian's; `responseFilter()` reaches the gradient's
 - `EdgeSourceQUAD`: Quadrature filter responses (odd/even)
 - `EdgeSourcePC`: Phase Congruency responses
 

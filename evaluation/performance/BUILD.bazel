@@ -21,11 +21,19 @@ cc_binary(
         "//resources/datasets:mdb_f",
         "//resources/datasets:mdb_h",
         "//resources/datasets:mdb_q",
+        # ETH3D from local resources (requires ./tools/scripts/setup_eth3d.sh)
+        "//resources/datasets:eth3d",
     ],
     local_defines = if_cuda_enabled(["ENABLE_CUDA"]),
     deps = [
+        "//evaluation/performance/support",
+        "//evaluation/performance/support:device_task",
+        "//evaluation/performance/support:edges",
+        "//evaluation/performance/support:frequency",
+        "//evaluation/performance/support:providers",
         "//libs/edge:lib_edge",
         "//libs/eval:lib_eval",
+        "//libs/gpu:lib_gpu",
         "//libs/imgproc:lib_imgproc",
         "//libs/imgproc:lib_imgproc_contrib",
         "//libs/lfd:lib_lfd",
@@ -39,8 +47,34 @@ cc_binary(
     ]),
 )
 
+# The line chains of lib_gpu beside LsdCC: the segments on annotated images, or the times.
+cc_binary(
+    name = "compare_line_chains",
+    srcs = ["tools/compare_line_chains.cpp"],
+    deps = [
+        "//evaluation/performance/support",
+        "//evaluation/performance/support:providers",
+        "//libs/algorithm:lib_algorithm",
+        "//libs/gpu:lib_gpu",
+        "//libs/lsd:lib_lsd",
+        "@opencv//:imgcodecs",
+    ],
+)
+
+# The time from a frame to its line segments at a camera's rate, with the LineStream of lib_gpu.
+cc_binary(
+    name = "measure_line_stream",
+    srcs = ["tools/measure_line_stream.cpp"],
+    deps = [
+        "//libs/gpu:lib_gpu",
+        "@opencv//:imgcodecs",
+        "@opencv//:imgproc",
+    ],
+)
+
 # The CUDA calls the GPU benchmarks time, held to their CPU counterparts. Only a
-# CUDA build has it, and it skips itself on a machine without a CUDA device.
+# CUDA build has it, and it skips itself on a machine without a CUDA device,
+# unless LSFM_REQUIRE_CUDA_DEVICE is set, which makes it fail there.
 cc_test(
     name = "test_cuda",
     size = "medium",  # the driver compiles the kernels on their first run
@@ -57,6 +91,80 @@ cc_test(
         "@opencv_contrib//:cudaarithm",
         "@opencv_contrib//:cudafilters",
     ]),
+)
+
+# The multi-threaded CPU baselines of the GPU benchmark, held to OpenCV's
+# single-threaded whole-image calls. Large frames, so it is not small.
+cc_test(
+    name = "test_parallel_bands",
+    size = "medium",
+    srcs = ["tests/test_parallel_bands.cpp"],
+    deps = [
+        "//evaluation/performance/support",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
+)
+
+# The multi-threaded frequency-domain operators, held to the CPU classes.
+cc_test(
+    name = "test_parallel_frequency",
+    size = "medium",
+    srcs = ["tests/test_parallel_frequency.cpp"],
+    deps = [
+        "//evaluation/performance/support:frequency",
+        "//libs/gpu:lib_gpu",
+        "//libs/imgproc:lib_imgproc",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
+)
+
+# The task of the GPU tests, with an operator that needs no GPU.
+cc_test(
+    name = "test_device_task",
+    size = "small",
+    srcs = ["tests/test_device_task.cpp"],
+    deps = [
+        "//evaluation/performance/support:device_task",
+        "//libs/eval:lib_eval",
+        "//libs/gpu:lib_gpu",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
+)
+
+# The multi-threaded edge source, held to the CPU's.
+cc_test(
+    name = "test_parallel_edges",
+    size = "small",
+    srcs = ["tests/test_parallel_edges.cpp"],
+    deps = [
+        "//evaluation/performance/support:edges",
+        "//evaluation/performance/support:providers",
+        "//libs/edge:lib_edge",
+        "//libs/imgproc:lib_imgproc",
+        "//libs/lsd:lib_lsd",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
+)
+
+# The synthetic drone-size frames and the ETH3D provider of the benchmark.
+cc_test(
+    name = "test_providers",
+    size = "small",
+    srcs = ["tests/test_providers.cpp"],
+    deps = [
+        "//evaluation/performance/support:providers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
 )
 
 # The measured run times, for the report's test

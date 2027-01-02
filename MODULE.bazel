@@ -14,6 +14,10 @@ bazel_dep(name = "platforms", version = "1.1.0")
 # C++ rules
 bazel_dep(name = "rules_cc", version = "0.2.26")
 
+# CUDA rules, for the repository's own .cu files (tools/bazel/cuda.bzl); the
+# version the local registry's OpenCV modules use.
+bazel_dep(name = "rules_cuda", version = "0.4.0")
+
 # Shell rules (sh_binary, sh_test are no longer native in Bazel 9)
 bazel_dep(name = "rules_shell", version = "0.6.1")
 

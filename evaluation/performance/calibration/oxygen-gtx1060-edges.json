@@ -1,0 +1,160 @@
+{
+  "device": {
+    "major": 6,
+    "minor": 1,
+    "name": "NVIDIA GeForce GTX 1060 6GB"
+  },
+  "format_version": 1,
+  "operations": {
+    "edges.scharr.3": {
+      "min_pixels": 76800,
+      "samples": [
+        {
+          "cpu_ms": 0.291707,
+          "gpu_ms": 0.490291,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 1.156637,
+          "gpu_ms": 0.659504,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 2.291021,
+          "gpu_ms": 0.789327,
+          "pixels": 153600
+        },
+        {
+          "cpu_ms": 4.525831,
+          "gpu_ms": 0.967912,
+          "pixels": 307200
+        },
+        {
+          "cpu_ms": 11.534294,
+          "gpu_ms": 2.273975,
+          "pixels": 786432
+        },
+        {
+          "cpu_ms": 13.406291,
+          "gpu_ms": 1.963513,
+          "pixels": 921600
+        },
+        {
+          "cpu_ms": 30.97404,
+          "gpu_ms": 3.871343,
+          "pixels": 2073600
+        },
+        {
+          "cpu_ms": 54.752638,
+          "gpu_ms": 6.460151,
+          "pixels": 3686400
+        },
+        {
+          "cpu_ms": 123.052,
+          "gpu_ms": 14.244883,
+          "pixels": 8294400
+        }
+      ]
+    },
+    "edges.sobel.3": {
+      "min_pixels": 76800,
+      "samples": [
+        {
+          "cpu_ms": 0.293104,
+          "gpu_ms": 0.638754,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 1.117621,
+          "gpu_ms": 0.773563,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 2.200697,
+          "gpu_ms": 0.863857,
+          "pixels": 153600
+        },
+        {
+          "cpu_ms": 4.375456,
+          "gpu_ms": 1.148088,
+          "pixels": 307200
+        },
+        {
+          "cpu_ms": 11.171662,
+          "gpu_ms": 1.99187,
+          "pixels": 786432
+        },
+        {
+          "cpu_ms": 12.96878,
+          "gpu_ms": 2.816734,
+          "pixels": 921600
+        },
+        {
+          "cpu_ms": 33.734933,
+          "gpu_ms": 3.913251,
+          "pixels": 2073600
+        },
+        {
+          "cpu_ms": 52.572,
+          "gpu_ms": 7.102745,
+          "pixels": 3686400
+        },
+        {
+          "cpu_ms": 118.621043,
+          "gpu_ms": 14.255107,
+          "pixels": 8294400
+        }
+      ]
+    },
+    "edges.sobel.3.laplace.3": {
+      "min_pixels": 307200,
+      "samples": [
+        {
+          "cpu_ms": 0.276581,
+          "gpu_ms": 1.473358,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 1.053741,
+          "gpu_ms": 1.753226,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 2.195675,
+          "gpu_ms": 2.08827,
+          "pixels": 153600
+        },
+        {
+          "cpu_ms": 4.378089,
+          "gpu_ms": 2.670306,
+          "pixels": 307200
+        },
+        {
+          "cpu_ms": 10.660321,
+          "gpu_ms": 4.327951,
+          "pixels": 786432
+        },
+        {
+          "cpu_ms": 13.500507,
+          "gpu_ms": 4.603637,
+          "pixels": 921600
+        },
+        {
+          "cpu_ms": 28.293173,
+          "gpu_ms": 8.818804,
+          "pixels": 2073600
+        },
+        {
+          "cpu_ms": 50.427091,
+          "gpu_ms": 14.594197,
+          "pixels": 3686400
+        },
+        {
+          "cpu_ms": 113.210424,
+          "gpu_ms": 31.234927,
+          "pixels": 8294400
+        }
+      ]
+    }
+  }
+}

@@ -67,8 +67,9 @@ Features can be enabled/disabled via command-line flags or `.bazelrc.user`:
 
 ### CUDA
 
-The flag builds OpenCV with CUDA, adds the modules `cudev`, `cudaarithm` and
-`cudafilters` of opencv_contrib, and compiles the CUDA tasks of
+The flag builds OpenCV with CUDA, adds the modules `cudev`, `cudaarithm`,
+`cudafilters`, `cudawarping` and `cudafeatures2d` of opencv_contrib, and
+compiles the CUDA paths of `//libs/gpu` and the CUDA tasks of
 `//evaluation/performance:eval_performance`:
 
 ```bash
@@ -81,14 +82,75 @@ It needs a CUDA toolkit on the machine, which
 `CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12.6
 is what it was tested with, on Linux and, with MSVC, on Windows; CUDA 13 no
 longer supports Pascal GPUs.
+The CI and GPU-runner behavior is specified in
+[the tooling-cuda-build-ci spec](../openspec/specs/tooling-cuda-build-ci/spec.md).
+
+CUDA 13 cannot compile for a compute capability below 7.5, so a CUDA 13 build
+names the architecture of its device twice: `--@opencv//:cuda_arch=86` sets what
+OpenCV is built for and reports (`52`, nvcc's default for CUDA 12, without it),
+and `--@@rules_cuda+//cuda:archs=sm_86` sets what the CUDA sources compile for.
+`--repo_env=CUDA_PATH=/usr/local/cuda-13.0` picks the toolkit where several are
+installed. OpenCV's `cuda_info.cpp` reads `cudaDeviceProp` members CUDA 13
+removed, so the registry's OpenCV carries a patch that reads them through
+`cudaDeviceGetAttribute`. After editing a file of the local registry, run
+`bazel shutdown`: the running server keeps the old entry.
 The flag is an alias of `@opencv//:with_cuda`, so OpenCV and the code calling it
 always agree. Everything that links OpenCV then also links the CUDA runtime
-libraries, the Python wheel included: build a wheel for other machines with the
-flag off.
+libraries, the Python wheel included ([the CUDA wheel](#the-cuda-wheel)).
 
-A library that gets a GPU path compiles its own `.cu` files with rules_cuda's
-`cuda_library` and takes them, and the OpenCV modules, through
-`if_cuda_enabled` from `tools/bazel/features/features.bzl`.
+The flag builds the code; whether it runs on the GPU is decided at run time by
+[`libs/gpu`](../libs/gpu/README.md). A CUDA build runs on a machine without a
+GPU and then uses the CPU. `LSFM_BACKEND` (`auto`, `cpu` or `cuda`),
+`LSFM_MIN_PIXELS` and `LSFM_CUDA_DEVICE` set the policy of a program that reads
+them with `BackendPolicy::from_environment()` (`le_gpu.BackendPolicy.from_environment()`
+in Python), and `LSFM_CALIBRATION` names the file of measured crossovers
+(by default `lsfm/calibration.json` under `XDG_CONFIG_HOME`, `~/.config` or
+`APPDATA`), which applies only on the device it was measured on. The rules are
+in [the backend policy spec](../openspec/specs/gpu-backend-policy/spec.md).
+`bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate` times the gradients,
+the edge sources, the frequency-domain operators, the line descriptors, the line filters, the line matchers, the descriptor matcher and the line chain detector on the machine's CPU and GPU and writes that file; its
+`--sizes` and `--counts` options limit the sweep ([the command](../libs/gpu/README.md#measuring-the-crossover)).
+
+On Windows the CUDA build needs two settings, both in `.bazelrc`:
+`--features=-external_include_paths`, because rules_cuda's MSVC toolchain does
+not implement that feature and `nvcc` would otherwise never see the
+dependencies' include paths, and `--test_env=PATH`, so a test finds the CUDA
+toolkit's DLLs, which Bazel's fixed test `PATH` leaves out. Neither is limited
+to CUDA builds: every Windows build searches external headers as ordinary
+includes (the warnings of external sources stay silenced by `--per_file_copt`),
+and every Windows test receives the caller's whole `PATH`. A `--config` that
+holds both for CUDA builds alone could scope them, but it would change how a
+CUDA build on Windows is started and has not been tried. They were checked on
+oxygen's GTX 1060 with CUDA 12.6 and MSVC, where `test_cuda` passes.
+
+CI keeps the CUDA build compiling: `.github/workflows/cuda.yml` installs the
+CUDA release `CUDA_VERSION` in `containers/packages/toolchain.env` names, the
+release oxygen's GTX 1060 runs, from NVIDIA's apt
+repository on a hosted Linux runner and builds `//libs/...` and
+`//evaluation/performance/...` with the flag on, on every pull request
+(whatever its base branch) and every push to `main` or `cuda` that changes
+`libs/`, `evaluation/performance/`, `tools/bazel/`, `tools/release/`,
+`tools/dev/install-cuda.sh`, `containers/packages/toolchain.env`,
+`python/BUILD.bazel`, `MODULE.bazel`, its lock, `.bazelrc` or `.bazelversion`,
+and by hand. It also builds the CUDA wheel and runs it on the CPU. The hosted
+runner has no GPU, so that job tests nothing on one; a second workflow runs `test_cuda` and the
+`//libs/gpu` tests by hand, or for a
+pull request from this repository labeled `ci:gpu`, on the project's own GPU
+runners
+([GPU runners](development/ci.md#gpu-runners)).
+
+The tests that need a CUDA device skip on a machine without one. Pass
+`--test_env=LSFM_REQUIRE_CUDA_DEVICE=1`, as the GPU runners do, to make a
+missing device a failure instead.
+
+A library that gets a GPU path compiles its own `.cu` files with
+`project_cuda_library` from `tools/bazel/cuda.bzl`, which globs `src/**/*.cu`,
+compiles them as C++20 with the warnings nvcc's host code passes, and leaves the
+target incompatible without the flag, so `//...` skips it. The library takes
+that target, and the OpenCV modules, through `if_cuda_enabled` from
+`tools/bazel/features/features.bzl`; only `.cu` files and the `.cuh` headers they
+share include CUDA headers
+([`libs/gpu`](../libs/gpu/README.md#kernels) is the example).
 
 On Windows the CUDA build needs two settings, both in `.bazelrc`:
 `--features=-external_include_paths`, because rules_cuda's MSVC toolchain does
@@ -196,6 +258,9 @@ bazel test --config=tsan //libs/...
 ```
 
 **Note:** Sanitizer builds are slower and use more memory. Don't combine multiple sanitizers.
+With `--//tools/bazel/features:cuda=true` the configurations also instrument the host code
+of the `.cu` files, through rules_cuda's `host_copts`. Kernels on the GPU are not covered;
+NVIDIA's `compute-sanitizer` checks those.
 
 ### Package Macros and Warnings
 
@@ -258,6 +323,7 @@ LineExtraction/
     │   ├── qt5.bzl           # Qt5 MOC/UIC build rules
     │   ├── copts.bzl         # Shared compiler flags
     │   ├── pybind.bzl        # pybind11 build rules
+    │   ├── cuda.bzl          # CUDA kernel build rules
     │   ├── requirements.in   # Direct pip deps (input)
     │   ├── requirements_lock.txt  # Generated lockfile (pip.parse)
     │   └── registry/         # Local Bazel registry (patched or missing modules)
@@ -354,8 +420,10 @@ The following opencv_contrib modules are available for use:
 | xfeatures2d | `@opencv_contrib//:xfeatures2d` | Extra 2D features (SIFT, SURF, DAISY) |
 | line_descriptor | `@opencv_contrib//:line_descriptor` | Line segment detection and description |
 | ximgproc | `@opencv_contrib//:ximgproc` | Extended image processing |
-| cudaarithm | `@opencv_contrib//:cudaarithm` | Matrix arithmetic and FFT on the GPU (CUDA builds only) |
+| cudaarithm | `@opencv_contrib//:cudaarithm` | Matrix arithmetic and FFT on the GPU, without `gemm`, which needs cuBLAS (CUDA builds only) |
 | cudafilters | `@opencv_contrib//:cudafilters` | Image filters on the GPU (CUDA builds only) |
+| cudawarping | `@opencv_contrib//:cudawarping` | Resize, remap, warp and pyramids on the GPU (CUDA builds only) |
+| cudafeatures2d | `@opencv_contrib//:cudafeatures2d` | Descriptor matchers, FAST and ORB on the GPU (CUDA builds only) |
 | xphoto | `@opencv_contrib//:xphoto` | Extra photo processing |
 | features2d | `@opencv_contrib//:features2d` | Feature detection/description |
 | tracking | `@opencv_contrib//:tracking` | Visual object tracking |
@@ -407,6 +475,13 @@ Performance benchmarks using Google Benchmark:
 |--------|------------|-------------|
 | `//libs/lsd:bench_lsd` | LsdCC, LsdCP, LsdEL, LsdEP, LsdBurns, LsdFBW, LsdFGioi, LsdEDLZ | All 8 LSD variants |
 | `//libs/edge:bench_edge` | Sobel, Scharr, NMS, EsdSimple, EsdDrawing, EsdLinking, EsdPattern | Gradient, NMS and ESD benchmarks |
+| `//libs/gpu:bench_matcher` | SwitchedMatcher in mode cpu, cuda and auto | Descriptor matching ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/gpu:bench_lbd` | SwitchedLbd in mode cpu, cuda and auto | LBD descriptors of line segments ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/gpu:bench_lr_descriptor` | SwitchedLrDescriptor in mode cpu, cuda and auto | Left-right descriptors of line segments ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/gpu:bench_line_filter` | SwitchedStereoLineFilter and SwitchedMotionLineFilter in mode cpu, cuda and auto | Candidate pairs of lines ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/gpu:bench_line_matcher` | SwitchedStereoLineMatcher and SwitchedMotionLineMatcher in mode cpu, cuda and auto, StereoLineMatcher and MotionLineMatcher | Matches of the lines of two images ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/gpu:bench_line_stream` | LineStream and LsdChains in mode cpu and cuda | Line segment detection of moving frames, one by one and with a second frame always waiting ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/gpu:bench_lsd_chains` | LsdChains in mode cpu, cuda and auto, and LsdCC | Line segment detection from the image to the segments ([benchmark](../libs/gpu/README.md#benchmark)) |
 | `//libs/lfd:bench_line_graph` | LineGraphMatcher | Matching of two line graphs, with and without prepared views |
 
 ```bash
@@ -611,7 +686,7 @@ types. The `test-py` and `typecheck-py` checks run it first. VS Code's
 ## Python Wheel Package
 
 The Python bindings can be packaged as a pip-installable wheel file (`.whl`).
-The wheel contains all 7 native extension modules with statically linked C++ dependencies
+The wheel contains all 8 native extension modules with statically linked C++ dependencies
 (OpenCV, Eigen, etc.), so users only need `pip install`, no compiler.
 
 ### Build the Wheel
@@ -637,6 +712,7 @@ bazel-bin/python/lsfm-0.0.0-cp312-cp312-linux_x86_64.whl
 | `le_imgproc.so` + `.pyi` | Image processing module |
 | `le_edge.so` + `.pyi` | Edge detection module |
 | `le_geometry.so` + `.pyi` | Geometry primitives module |
+| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy, switched gradient, edge sources, frequency operators, line descriptors, line filters, line matchers, matcher and line detector, and calibration module |
 | `le_eval.so` + `.pyi` | Evaluation framework module |
 | `le_lsd.so` + `.pyi` | Line segment detection module |
 | `le_lfd.so` + `.pyi` | Line feature descriptor / matcher module |
@@ -697,6 +773,40 @@ ssh user@server 'pip install /tmp/lsfm-*.whl'
   older system such as Ubuntu 22.04 the modules do not load
 - No C++ compiler, OpenCV or Eigen needed
 
+### The CUDA Wheel
+
+With `--//tools/bazel/features:cuda=true` the same target is another wheel, which
+a release ships beside the CPU-only one:
+
+```bash
+bazel build --config=release --//tools/bazel/features:cuda=true //python:lsfm_wheel
+# bazel-bin/python/lsfm-0.0.0+cu126-cp312-cp312-linux_x86_64.whl
+pip install bazel-bin/python/lsfm-0.0.0+cu126-*.whl
+```
+
+- Its version ends in the CUDA toolkit it was built with, `+cu126` for 12.6. Both
+  wheels are the distribution `lsfm`, so installing one replaces the other. Name the
+  file you want: where pip chooses from a directory with both, it takes the CUDA one,
+  whose version sorts higher.
+- It holds no NVIDIA library. It requires NVIDIA's `nvidia-cuda-runtime-cu12`,
+  `nvidia-cufft-cu12` and `nvidia-npp-cu12` from PyPI, about 540 MB, under
+  [NVIDIA's license](LICENSES.md#the-cuda-wheel), and its modules load the
+  libraries from there.
+  The machine needs an NVIDIA driver to use the GPU and no CUDA toolkit; without a
+  driver or a device the same wheel runs on the CPU.
+- The requirements are for the toolkit `containers/packages/toolchain.env` pins
+  (`nvidia_requires` in `python/BUILD.bazel`). A wheel built with another toolkit
+  carries that one's suffix, requires no NVIDIA package and needs the toolkit's
+  libraries on the machine.
+- The kernels are compiled for the architecture of the CUDA build
+  ([CUDA](#cuda)): on a newer GPU the driver compiles them on their first use,
+  which takes a while once, and keeps the result.
+
+`python3 -m tools.release.wheel_check <wheel> --cuda 12.6` installs it into an empty
+environment and runs it ([Releases](development/release.md#the-cuda-wheel)). The
+requirements are in
+[the python-cuda-wheel spec](../openspec/specs/python-cuda-wheel/spec.md).
+
 ### The Contrib Wheel
 
 `//python:lsfm_contrib_wheel` is a second wheel, `lsfm-contrib`, with algorithms that wrap
@@ -718,7 +828,8 @@ Check each license before you use a module; the wheel carries their texts. `LsdF
 `LsdEDLZ` are one extension, so the AGPL applies to all of `le_lsd_contrib`.
 `le_lsd_susan`, `LsdEL` with the SUSAN gradient, is an extension of its own, which
 is not linked with the AGPL code. The wheel requires the `lsfm` wheel of the same
-version, whose base classes it uses.
+version, whose base classes it uses; the CUDA
+wheel of that version serves too.
 
 The wheel declares `LsdFGioi`, `LsdEDLZ` and `LsdEL SUSAN` as entry points of the
 group `lsfm_analyzer.detectors`, so the web

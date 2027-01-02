@@ -36,6 +36,7 @@ The `lfd` library provides a unified framework for:
 - Multiple band configurations
 - Rotation normalization support
 - Template-based for flexible types
+- Its header alone is the target `//libs/lfd:lib_lfd_lbd`, which links no detector
 
 **Line Graph Descriptor** (`LineGraphDescriptor.hpp`):
 
@@ -62,6 +63,7 @@ The `lfd` library provides a unified framework for:
 - `GchImgInterpolate` reads the image, `GchGradInterpolate` its gradient split
   by sign and turned to the segment, `GchGradImgInterpolate` both
 - The helper's interpolator decides how a position between pixels is read
+- With the LR descriptor it is the target `//libs/lfd:lib_lfd_lr`, which links no detector
 
 #### Point Feature Descriptors
 
@@ -137,6 +139,8 @@ std::vector<cv::DMatch> checked = lsfm::matchingLRcheck(img0, img1, lines0, line
 
 **Stereo Line Filter** (`StereoLineFilter.hpp`):
 
+- Header only, in the target `//libs/lfd:lib_lfd_filters` with the motion filter,
+  which `lib_gpu` uses without the detectors
 - Epipolar constraint validation
 - Stereo line compatibility checking
 - Disparity consistency
@@ -204,6 +208,11 @@ class StereoLineMatcher {
   // Returns validated correspondences
 };
 ```
+
+Both line matchers are in the target `//libs/lfd:lib_lfd_matchers` too, header only,
+for programs that need no detector. `SwitchedStereoLineMatcher` and
+`SwitchedMotionLineMatcher` of [`lib_gpu`](../gpu/README.md#the-switched-line-matchers)
+give their matches on the CPU or on a CUDA device.
 
 `distTh` is the largest descriptor distance of a match. With 0, the default, the
 line matcher sets no limit and the point matcher takes twice the mean distance of

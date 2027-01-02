@@ -4,7 +4,8 @@ Provides extra OpenCV modules including:
 - xfeatures2d: Extra 2D features framework (SIFT, SURF, etc.)
 - line_descriptor: Binary descriptors for lines extracted from an image
 - ximgproc: Extended image processing
-- cudev, cudaarithm, cudafilters: CUDA modules, with --@opencv//:with_cuda
+- cudev, cudaarithm, cudafilters, cudawarping, cudafeatures2d: CUDA modules,
+  with --@opencv//:with_cuda
 """
 
 module(

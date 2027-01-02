@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     le_imgproc: ModuleType
     le_edge: ModuleType
     le_geometry: ModuleType
+    le_gpu: ModuleType
     le_eval: ModuleType
     le_lfd: ModuleType
     le_lsd: ModuleType
@@ -44,6 +45,7 @@ _NATIVE_MODULES = frozenset(
         "le_imgproc",
         "le_edge",
         "le_geometry",
+        "le_gpu",
         "le_eval",
         "le_lfd",
         "le_lsd",

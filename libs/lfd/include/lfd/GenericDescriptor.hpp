@@ -14,6 +14,7 @@
 #include <geometry/line.hpp>
 #include <imgproc/interpolate.hpp>
 #include <lfd/FeatureDescriptor.hpp>
+#include <lfd/detail/grad_img_rows.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
 #include <algorithm>
@@ -313,71 +314,44 @@ struct GchGradImgInterpolate {
     const cv::Mat& dx = data[0];
     const cv::Mat& dy = data[1];
     const cv::Mat& img = data[2];
-    // get line length (floor)
-    uint length = static_cast<uint>(line.length());
-    if (length < 1) length = 1;
-    // get current line direction
-    Vec2<FT> dL = line.direction();
-    Vec2<FT> dN(-dL.y(), dL.x());
-    dN *= step * stepDir;
-    dL *= lstep;
-
-    // coordinates
-    Vec2<FT> sCor0, sCor, val;
-    FT sumXP, sumXN, sumYP, sumYN, sum2XP, sum2XN, sum2YP, sum2YN, sum, sum2, tmp;
-    // convert upper left pos in line coords to local coords (rotate + translate)
-    sCor0 = line.line2world(Vec2<FT>(-((static_cast<FT>(length) - 1) / 2), static_cast<FT>(beg)), line.centerPoint());
-    int lineSteps = static_cast<int>(static_cast<FT>(length) / lstep);
-    FT norm = static_cast<FT>(1.0 / (lineSteps * numBands));
+    const detail::GradImgRows<FT> rows(line, numBands, step, beg, stepDir, lstep);
+    Vec2<FT> row = rows.first(), pos, val;
 
     for (int i = 0; i != numBands; ++i) {
-      sCor = sCor0;
+      pos = row;
+      // positive and negative part of both gradient components, image, then the squares of the five
+      FT sums[detail::GradImgRows<FT>::kValuesPerRow] = {};
 
-      sumXP = sumXN = sumYP = sumYN = sum = 0;
-      sum2XP = sum2XN = sum2YP = sum2YN = sum2 = 0;
-
-      for (int j = 0; j < lineSteps; ++j) {
+      for (int j = 0; j < rows.steps(); ++j) {
         // access value in grad and do alignment
-        Align::apply(line, Vec2<FT>(InterpolatorG::get(dx, sCor), InterpolatorG::get(dy, sCor)), val);
+        Align::apply(line, Vec2<FT>(InterpolatorG::get(dx, pos), InterpolatorG::get(dy, pos)), val);
         if (val.x() < 0) {
-          sumXN -= val.x();
-          sum2XN += val.x() * val.x();
+          sums[1] -= val.x();
+          sums[6] += val.x() * val.x();
         } else {
-          sumXP += val.x();
-          sum2XP += val.x() * val.x();
+          sums[0] += val.x();
+          sums[5] += val.x() * val.x();
         }
         if (val.y() < 0) {
-          sumYN -= val.y();
-          sum2YN += val.y() * val.y();
+          sums[3] -= val.y();
+          sums[8] += val.y() * val.y();
         } else {
-          sumYP += val.y();
-          sum2YP += val.y() * val.y();
+          sums[2] += val.y();
+          sums[7] += val.y() * val.y();
         }
 
-        tmp = InterpolatorI::get(img, sCor);
-        sum += tmp;
-        sum2 += tmp * tmp;
+        const FT intensity = InterpolatorI::get(img, pos);
+        sums[4] += intensity;
+        sums[9] += intensity * intensity;
 
         // next pixel in line dir
-        sCor += dL;
+        pos += rows.along();
       }
       // next row
-      sCor0 += dN;
+      row += rows.across();
 
-      // compute mean and deviation of grad; rounding can put a variance just below 0
-      dst[0] = tmp = sumXP * norm;
-      dst[5] = std::sqrt(std::max(sum2XP * norm - tmp * tmp, FT(0)));
-      dst[1] = tmp = sumXN * norm;
-      dst[6] = std::sqrt(std::max(sum2XN * norm - tmp * tmp, FT(0)));
-      dst[2] = tmp = sumYP * norm;
-      dst[7] = std::sqrt(std::max(sum2YP * norm - tmp * tmp, FT(0)));
-      dst[3] = tmp = sumYN * norm;
-      dst[8] = std::sqrt(std::max(sum2YN * norm - tmp * tmp, FT(0)));
-      // compute mean and deviation of img
-      tmp = sum * norm;
-      dst[4] = tmp * 2;
-      dst[9] = std::sqrt(std::max(sum2 * norm - tmp * tmp, FT(0))) * 2;
-      dst += 10;
+      rows.values(sums, dst);
+      dst += detail::GradImgRows<FT>::kValuesPerRow;
     }
   }
 

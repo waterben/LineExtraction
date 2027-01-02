@@ -72,8 +72,9 @@ rules:
     - "One capability per folder, named in kebab-case after what it does,
        prefixed by the owning component: tooling-, or a component prefix
        this rule lists: analyzer- (the Line Analyzer's core,
-       python/lsfm_analyzer), lfd- (the feature descriptors and matchers,
-       libs/lfd)."
+       python/lsfm_analyzer), evaluation- (the evaluation code under
+       evaluation/), gpu- (the runtime CPU/CUDA switch in libs/gpu/), lfd-
+       (the feature descriptors and matchers, libs/lfd)."
     - "Every requirement contains SHALL or MUST."
     - "Every requirement has at least one #### Scenario: block precise enough
        that one test can prove it."

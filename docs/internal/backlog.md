@@ -3,6 +3,47 @@
 Open work that has no branch yet. An item becomes a change on the branch that
 executes it and is ticked off (removed) in that same change.
 
+## GPU descriptors and matching
+
+Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
+(`SwitchedLbd`), the left-right descriptor of the stereo and motion matchers
+(`SwitchedLrDescriptor`), their line filters (`SwitchedStereoLineFilter`,
+`SwitchedMotionLineFilter`) and both matchers from end to end
+(`SwitchedStereoLineMatcher`, `SwitchedMotionLineMatcher`) are done.
+
+- **Descriptors that stay on the device** for `SwitchedMatcher`, which uploads what
+  `LineStream` gives. On a GTX 1060 the two uploads of a match take 0.2 ms with 1000
+  lines a side and 0.3 ms with 2500, which is 3 to 8 percent of the match. The host
+  needs the descriptors either way, since it computes the distances of the matches.
+
+## GPU line detector
+
+The detector of [ADR 0111](../adr/0111-link-edge-pixels-in-parallel.md), from the
+image to the segments on the device. It is `LsdChains` in `libs/gpu`.
+
+- **Sobel kernels of 9 taps and more.** `LsdChains` refuses them, since the device
+  can round their derivatives differently from the CPU.
+
+## Documentation and results on the GPU
+
+The library README, the specs and `evaluation/performance/README.md` cover the GPU
+code. These gaps are left:
+
+- **York Urban scores with the older annotation.** The scores of the GPU detector count
+  only the lines along the three main directions of a scene, so they cannot be compared
+  with the [detector scores](../results/detector-scores.md), which use the annotation of
+  every line. Score the GPU detector again with that one.
+- **Pages for the GPU in `docs/concepts` and `docs/results`.** The switch has its
+  [concept](../concepts/gpu-backends.md) and its [speed](../results/gpu-speed.md) a
+  report. The other measurements of `evaluation/performance/README.md`, and the ideas
+  behind the single GPU stages, have no pages yet.
+- **GTX 1060 figures measured against a slower CPU.** Its times, speedups and the
+  thresholds taken from them were measured when OpenCV was built without its SIMD code
+  and the release build without fast-math. The ZBook's were measured again.
+- **A timing test fails in safe builds.** `test_surface_lets_other_threads_run` of
+  `//libs/algorithm/python:test_le_algorithm` expects 5 ticks of a second thread during
+  a call of 43 ms, and got 3 in 3 of 5 runs alone on the ZBook with `--config=safe`.
+
 ## Detectors
 
 ## Documentation and results
@@ -61,6 +102,26 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   photos of `setup_york_urban.sh` differ from those of
   `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with
   the latter's.
+- **`PairwiseLineMatcher` can keep matches with incompatible rotations.** Two
+  candidates that differ by more than the 45 degrees allowed are both kept when a
+  third one supports each of them, since the selection checks shared lines and
+  sides only. Reject them there too, and measure the matches before and after.
+- **`LsdLd` computes results that nobody asked for.** Its `detect` calls
+  `imageData("canny_map")` of `LdHough`, which fills every image of the detector: the
+  derivatives, the direction and the magnitude beside the binary edge map. `LsdHough`
+  pays for them on every image, and with a `SwitchedEdgeSource` they are downloaded
+  from the GPU. Read the binary map alone.
+- **Python binding tests that run nothing.** `py-test-exit-check` reads literal
+  `py_test` rules, not the `project_pybind_tests` macro, so a binding test
+  without a `__main__` block passes under Bazel without running a case, as
+  `libs/gpu/python/tests/test_le_gpu.py` did. Let the check read the macro too.
+- **ETH3D depth is read up to three pixels off.** `DepthResampler` in
+  `tools/scripts/convert_eth3d.py` stores the depth of whole blocks of 4x4 pixels
+  and drops the rest, while `DepthView.lookup` in
+  `python/lsfm/synthetic/depth_transfer.py` stretches the grid over the whole
+  image. Where a side is no multiple of 4 the position is off, most at the right
+  and lower edge. Give `DepthView` the size of a block, test both together with such an
+  image, and run the ETH3D part of `line_graph_benchmark` again.
 - **Update Rerun.** The Python and C++ SDKs are far behind: 0.47.0 was
   released on 2026-12-16. The releases in between change the API; 0.34 removed the
   Python `rerun.recording` module, for one

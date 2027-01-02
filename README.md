@@ -13,6 +13,7 @@ A comprehensive C++ library for line detection and analysis in digital images, f
   - [`utility/`](libs/utility/README.md) - Common utilities (option managers, data structures)
   - [`eval/`](libs/eval/README.md) - Evaluation framework with test image support
   - [`algorithm/`](libs/algorithm/README.md) - Post-processing, accuracy evaluation, parameter optimization
+  - [`gpu/`](libs/gpu/README.md) - The runtime switch between the CPU and CUDA: backend policy and calibration ([spec](openspec/specs/gpu-backend-policy/spec.md))
 
 - **[`resources/`](resources/README.md)** - Data resources:
   - [`datasets/`](resources/README.md#datasets) - Image datasets (BSDS500, York Urban, Wireframe, MDB, noise)
@@ -227,6 +228,7 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | Line segment detection algorithms |
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
+| `le_gpu` | `libs/gpu` | [README](libs/gpu/python/README.md) | Gradient, edge sources, filters, line descriptors, line filters, line matchers, matcher and line detector that switch between CPU and GPU, and line detection of a video in the background |
 
 The Python package [`lsfm`](python/lsfm/README.md) in `python/lsfm/` re-exports
 these modules and adds stereo line reconstruction, synthetic scenes with ground
@@ -255,7 +257,7 @@ result = geo.draw_lines_random(vis, segments)
 bazel build //libs/imgproc/python:le_imgproc //libs/edge/python:le_edge \
             //libs/geometry/python:le_geometry //libs/eval/python:le_eval \
             //libs/lsd/python:le_lsd //libs/lfd/python:le_lfd \
-           //libs/algorithm/python:le_algorithm
+            //libs/gpu/python:le_gpu //libs/algorithm/python:le_algorithm
 
 # Run all Python tests
 bazel test //libs/imgproc/python:test_le_imgproc \
@@ -264,6 +266,7 @@ bazel test //libs/imgproc/python:test_le_imgproc \
            //libs/eval/python:test_le_eval \
            //libs/lsd/python:test_le_lsd \
            //libs/lfd/python:test_le_lfd \
+           //libs/gpu/python:test_le_gpu \
            //libs/algorithm/python:test_le_algorithm
 
 # Run Python example scripts
@@ -296,6 +299,10 @@ le_imgproc       le_geometry       le_eval
           accuracy, presets)
 ```
 
+`le_gpu` stands beside this graph: it needs `le_geometry`, for the lines its line
+descriptors, filters and matchers take, `le_edge`, whose edge source interface its edge
+sources have, and `le_lsd`, whose detector interface its line detector has.
+
 ### Pip Package (Wheel)
 
 Each [release](https://github.com/waterben/LineExtraction/releases) has the
@@ -313,7 +320,7 @@ so install them in the same command or after it. The checksums are in the
 release's `SHA256SUMS`.
 
 The Python bindings can be packaged as a pip-installable wheel — a single `.whl` file
-containing all 7 native modules:
+containing all 8 native modules:
 
 ```bash
 # Build the wheel, optimized
@@ -333,6 +340,8 @@ from lsfm.data import TestImages
 
 OpenCV, Eigen etc. are statically linked, so the wheel runs without a compiler on any
 Linux x86_64 machine with Python 3.12 and glibc 2.38 or newer (Ubuntu 24.04).
+A build with CUDA gives [a wheel of its own](docs/BAZEL.md#the-cuda-wheel), which takes
+NVIDIA's libraries from PyPI.
 A second wheel, `lsfm-contrib`, holds the third-party algorithms LSD, EDLines and SUSAN,
 each under its own license
 ([The Contrib Wheel](docs/BAZEL.md#the-contrib-wheel)).

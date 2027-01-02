@@ -4,9 +4,120 @@ load("//tools/bazel:cc.bzl", "project_cc_benchmarks", "project_cc_library", "pro
 
 package(default_visibility = ["//visibility:public"])
 
+_MATCHING_HDRS = [
+    "include/lfd/FeatureDescriptor.hpp",
+    "include/lfd/FeatureFilter.hpp",
+    "include/lfd/FeatureMatcher.hpp",
+]
+
+# The brute-force matcher alone, header only: a target that needs no more does
+# not link the detectors.
+project_cc_library(
+    name = "lib_lfd_matching",
+    srcs = [],
+    hdrs = _MATCHING_HDRS,
+    deps = [
+        "//libs/utility:lib_utility",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+_LBD_HDRS = [
+    "include/lfd/FeatureDescriptorLBD.hpp",
+    "include/lfd/detail/lbd_bands.hpp",
+]
+
+# The LBD descriptor alone, header only: a target that computes it does not link
+# the detectors.
+project_cc_library(
+    name = "lib_lfd_lbd",
+    srcs = [],
+    hdrs = _LBD_HDRS,
+    deps = [
+        ":lib_lfd_matching",
+        "//libs/geometry:lib_geometry",
+        "//libs/imgproc:lib_imgproc",
+        "//libs/utility:lib_utility",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+_LR_HDRS = [
+    "include/lfd/GenericDescriptor.hpp",
+    "include/lfd/LRDescriptor.hpp",
+    "include/lfd/detail/grad_img_rows.hpp",
+]
+
+# The generic and the left-right descriptor alone, header only: a target that
+# computes them does not link the detectors.
+project_cc_library(
+    name = "lib_lfd_lr",
+    srcs = [],
+    hdrs = _LR_HDRS,
+    deps = [
+        ":lib_lfd_matching",
+        "//libs/geometry:lib_geometry",
+        "//libs/imgproc:lib_imgproc",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+_FILTER_HDRS = [
+    "include/lfd/MotionLineFilter.hpp",
+    "include/lfd/StereoLineFilter.hpp",
+]
+
+# The stereo and the motion line filter alone, header only: a target that
+# filters pairs of lines does not link the detectors.
+project_cc_library(
+    name = "lib_lfd_filters",
+    srcs = [],
+    hdrs = _FILTER_HDRS,
+    deps = [
+        ":lib_lfd_matching",
+        "//libs/geometry:lib_geometry",
+        "//libs/utility:lib_utility",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+_MATCHERS_HDRS = [
+    "include/lfd/MotionLineMatcher.hpp",
+    "include/lfd/StereoLineMatcher.hpp",
+]
+
+# The stereo and the motion line matcher alone, header only: a target that
+# matches two sets of lines does not link the detectors.
+project_cc_library(
+    name = "lib_lfd_matchers",
+    srcs = [],
+    hdrs = _MATCHERS_HDRS,
+    deps = [
+        ":lib_lfd_filters",
+        ":lib_lfd_lr",
+        ":lib_lfd_matching",
+        "//libs/geometry:lib_geometry",
+        "//libs/utility:lib_utility",
+        "@opencv//:core",
+    ],
+)
+
 project_cc_library(
     name = "lib_lfd",
+    hdrs = glob(
+        ["include/**/*.hpp"],
+        exclude = _MATCHING_HDRS + _LBD_HDRS + _LR_HDRS + _FILTER_HDRS + _MATCHERS_HDRS,
+    ),
     deps = [
+        ":lib_lfd_filters",
+        ":lib_lfd_lbd",
+        ":lib_lfd_lr",
+        ":lib_lfd_matchers",
+        ":lib_lfd_matching",
         "//libs/geometry:lib_geometry",
         "//libs/lsd:lib_lsd",
         "//libs/utility:lib_utility",

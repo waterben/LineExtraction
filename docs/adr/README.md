@@ -44,3 +44,4 @@ pull request description, not an ADR.
 | [0108](0108-analyzer-stereo-pair.md) | A pair of pictures is two sessions of the analyzer and what lies between them | Accepted |
 | [0109](0109-analyzer-jobs.md) | Long work of the analyzer runs as a job that front ends poll | Accepted |
 | [0110](0110-analyzer-pair-page.md) | The page reaches a pair through the session's connection, a side per request | Accepted |
+| [0111](0111-link-edge-pixels-in-parallel.md) | A line detector on the GPU links edge pixels by local rules | Accepted |

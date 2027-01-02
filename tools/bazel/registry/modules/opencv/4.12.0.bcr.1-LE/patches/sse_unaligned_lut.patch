@@ -1,0 +1,83 @@
+Backport from OpenCV's 4.x branch: the SSE table lookups of 4.12.0 read 2, 4
+and 8 bytes through casted pointers at any byte offset, which
+UndefinedBehaviorSanitizer reports as a misaligned load in cv::resize. 4.x
+reads the elements one by one.
+
+--- a/modules/core/include/opencv2/core/hal/intrin_sse.hpp
++++ b/modules/core/include/opencv2/core/hal/intrin_sse.hpp
+@@ -3072,27 +3072,18 @@
+ }
+ inline v_int8x16 v_lut_pairs(const schar* tab, const int* idx)
+ {
+-#if defined(_MSC_VER)
+-    return v_int8x16(_mm_setr_epi16(*(const short*)(tab + idx[0]), *(const short*)(tab + idx[1]), *(const short*)(tab + idx[2]), *(const short*)(tab + idx[3]),
+-                                    *(const short*)(tab + idx[4]), *(const short*)(tab + idx[5]), *(const short*)(tab + idx[6]), *(const short*)(tab + idx[7])));
+-#else
+-    return v_int8x16(_mm_setr_epi64(
+-                        _mm_setr_pi16(*(const short*)(tab + idx[0]), *(const short*)(tab + idx[1]), *(const short*)(tab + idx[2]), *(const short*)(tab + idx[3])),
+-                        _mm_setr_pi16(*(const short*)(tab + idx[4]), *(const short*)(tab + idx[5]), *(const short*)(tab + idx[6]), *(const short*)(tab + idx[7]))
+-                    ));
+-#endif
++    return v_int8x16(tab[idx[0]], tab[idx[0] + 1], tab[idx[1]], tab[idx[1] + 1],
++                     tab[idx[2]], tab[idx[2] + 1], tab[idx[3]], tab[idx[3] + 1],
++                     tab[idx[4]], tab[idx[4] + 1], tab[idx[5]], tab[idx[5] + 1],
++                     tab[idx[6]], tab[idx[6] + 1], tab[idx[7]], tab[idx[7] + 1]);
+ }
+ inline v_int8x16 v_lut_quads(const schar* tab, const int* idx)
+ {
+-#if defined(_MSC_VER)
+-    return v_int8x16(_mm_setr_epi32(*(const int*)(tab + idx[0]), *(const int*)(tab + idx[1]),
+-                                    *(const int*)(tab + idx[2]), *(const int*)(tab + idx[3])));
+-#else
+-    return v_int8x16(_mm_setr_epi64(
+-                        _mm_setr_pi32(*(const int*)(tab + idx[0]), *(const int*)(tab + idx[1])),
+-                        _mm_setr_pi32(*(const int*)(tab + idx[2]), *(const int*)(tab + idx[3]))
+-                    ));
+-#endif
++    return v_int8x16(
++        tab[idx[0]], tab[idx[0] + 1], tab[idx[0] + 2], tab[idx[0] + 3],
++        tab[idx[1]], tab[idx[1] + 1], tab[idx[1] + 2], tab[idx[1] + 3],
++        tab[idx[2]], tab[idx[2] + 1], tab[idx[2] + 2], tab[idx[2] + 3],
++        tab[idx[3]], tab[idx[3] + 1], tab[idx[3] + 2], tab[idx[3] + 3]);
+ }
+ inline v_uint8x16 v_lut(const uchar* tab, const int* idx) { return v_reinterpret_as_u8(v_lut((const schar *)tab, idx)); }
+ inline v_uint8x16 v_lut_pairs(const uchar* tab, const int* idx) { return v_reinterpret_as_u8(v_lut_pairs((const schar *)tab, idx)); }
+@@ -3100,31 +3091,19 @@
+ 
+ inline v_int16x8 v_lut(const short* tab, const int* idx)
+ {
+-#if defined(_MSC_VER)
+-    return v_int16x8(_mm_setr_epi16(tab[idx[0]], tab[idx[1]], tab[idx[2]], tab[idx[3]],
+-                                    tab[idx[4]], tab[idx[5]], tab[idx[6]], tab[idx[7]]));
+-#else
+-    return v_int16x8(_mm_setr_epi64(
+-                        _mm_setr_pi16(tab[idx[0]], tab[idx[1]], tab[idx[2]], tab[idx[3]]),
+-                        _mm_setr_pi16(tab[idx[4]], tab[idx[5]], tab[idx[6]], tab[idx[7]])
+-                    ));
+-#endif
++    return v_int16x8(tab[idx[0]], tab[idx[1]], tab[idx[2]], tab[idx[3]],
++                     tab[idx[4]], tab[idx[5]], tab[idx[6]], tab[idx[7]]);
+ }
+ inline v_int16x8 v_lut_pairs(const short* tab, const int* idx)
+ {
+-#if defined(_MSC_VER)
+-    return v_int16x8(_mm_setr_epi32(*(const int*)(tab + idx[0]), *(const int*)(tab + idx[1]),
+-                                    *(const int*)(tab + idx[2]), *(const int*)(tab + idx[3])));
+-#else
+-    return v_int16x8(_mm_setr_epi64(
+-                        _mm_setr_pi32(*(const int*)(tab + idx[0]), *(const int*)(tab + idx[1])),
+-                        _mm_setr_pi32(*(const int*)(tab + idx[2]), *(const int*)(tab + idx[3]))
+-                    ));
+-#endif
++    return v_int16x8(tab[idx[0]], tab[idx[0] + 1], tab[idx[1]], tab[idx[1] + 1],
++                     tab[idx[2]], tab[idx[2] + 1], tab[idx[3]], tab[idx[3] + 1]);
+ }
+ inline v_int16x8 v_lut_quads(const short* tab, const int* idx)
+ {
+-    return v_int16x8(_mm_set_epi64x(*(const int64_t*)(tab + idx[1]), *(const int64_t*)(tab + idx[0])));
++    return v_int16x8(tab[idx[0]], tab[idx[0] + 1], tab[idx[0] + 2],
++                     tab[idx[0] + 3], tab[idx[1]], tab[idx[1] + 1],
++                     tab[idx[1] + 2], tab[idx[1] + 3]);
+ }
+ inline v_uint16x8 v_lut(const ushort* tab, const int* idx) { return v_reinterpret_as_u16(v_lut((const short *)tab, idx)); }
+ inline v_uint16x8 v_lut_pairs(const ushort* tab, const int* idx) { return v_reinterpret_as_u16(v_lut_pairs((const short *)tab, idx)); }

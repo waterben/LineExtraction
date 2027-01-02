@@ -2,13 +2,14 @@ Third-party notices of the lsfm wheel
 =====================================
 
 LineExtraction's own code is distributed under the MIT License, in the file
-LICENSE beside this one. The modules le_lfd and le_lsd also contain code
+LICENSE beside this one. The modules le_lfd, le_gpu and le_lsd also contain code
 adapted from the works in the first two sections, and the modules are linked
 statically with the libraries in the sections after them, each under its own
 license.
 
-FdcLBD, in le_lfd (libs/lfd/include/lfd/FeatureDescriptorLBD.hpp)
------------------------------------------------------------------
+FdcLBD, in le_lfd (libs/lfd/include/lfd/FeatureDescriptorLBD.hpp), and
+SwitchedLbd and LineStream, in le_gpu (libs/gpu/src/lbd_kernel.cu)
+----------------------------------------------------------------------
 
 The band sums and the descriptor in FdcLBD are adapted from LineDescriptor.cpp of Lilian Zhang's
 LBD code, in the version ported to OpenCV by Manuele Tamburrano and Stefano Fabri

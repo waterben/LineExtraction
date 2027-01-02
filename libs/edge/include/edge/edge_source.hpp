@@ -82,11 +82,11 @@ class EdgeSourceI : public ValueManager {
 
   /// @brief Compute hysteresis-linked direction map from seeds and direction map.
   /// @return Direction map with only hysteresis-linked edgels retaining their values
-  cv::Mat hysteresis() const { return lsfm::hysteresis(directionMap(), seeds()); }
+  virtual cv::Mat hysteresis() const { return lsfm::hysteresis(directionMap(), seeds()); }
 
   /// @brief Compute binary hysteresis map from seeds and direction map.
   /// @return Binary edge map marking all hysteresis-linked edgels
-  cv::Mat hysteresis_binary() const { return lsfm::hysteresis_binary(directionMap(), seeds()); }
+  virtual cv::Mat hysteresis_binary() const { return lsfm::hysteresis_binary(directionMap(), seeds()); }
 
   /// @brief Compute hysteresis-linked edgel indices from seeds and direction map.
   /// @return Vector of all edgel indices after hysteresis linking
@@ -354,17 +354,15 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
   using EdgeSourceT<GRAD, ZC>::epe_;
   using EdgeSourceZC<GRAD, ZC>::magMax_;
 
-  LAPLACE laplace_;
-  mutable FilterResults fresults_;
+  LAPLACE laplace_{};
+  mutable FilterResults fresults_{};
   ESDirectionOptions dirOps_;
 
  public:
-  /// @brief Construct a Laplacian based edge source.
+  /// @brief Construct a Laplacian based edge source and register the parameters of es_dir_ops and of the Laplacian.
   ///
   /// @param dirOp Which direction information of the gradient filter the zero-crossing search uses
-  /// @note Unlike the constructors that take options, this one does not register the parameters of the Laplacian
-  /// filter or es_dir_ops.
-  EdgeSourceLAPLACE(ESDirectionOptions dirOp = ESDO_NONE) : dirOps_(dirOp) {}
+  EdgeSourceLAPLACE(ESDirectionOptions dirOp = ESDO_NONE) : dirOps_(dirOp) { init(); }
   /// @brief Construct with default settings, register the parameters and apply named values.
   ///
   /// @param options Parameter names and values to set
@@ -388,6 +386,14 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
     if (v.type()) dirOps_ = static_cast<ESDirectionOptions>(v.getInt());
     return static_cast<int>(dirOps_);
   }
+
+  /// @brief Get const reference to the Laplacian filter.
+  /// @return Const reference to the filter
+  const LAPLACE& laplaceFilter() const { return laplace_; }
+
+  /// @brief Get mutable reference to the Laplacian filter.
+  /// @return Mutable reference to the filter
+  LAPLACE& laplaceFilter() { return laplace_; }
 
   using EdgeSourceT<GRAD, ZC>::responseFilter;
   using EdgeSourceT<GRAD, ZC>::pixelExtractor;
