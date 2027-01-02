@@ -394,8 +394,9 @@ TEST_F(CalibrateFixture, AMachineWithoutADeviceWritesNoFile) {
 TEST_F(CalibrateFixture, UsageErrorsAreReported) {
   const std::string path = (dir_ / "calibration.json").string();
   const std::vector<std::vector<std::string>> bad = {
-      {"--frobnicate", "1"}, {"--device"},        {"--device", "-1"},    {"--repetitions", "0"},
-      {"--sizes", "10"},     {"--sizes", "0x10"}, {"--sizes", "10x10,"}, {"--repetitions", "3x"}};
+      {"--frobnicate", "1"},      {"--device"},        {"--device", "-1"},    {"--repetitions", "0"},
+      {"--sizes", "10"},          {"--sizes", "0x10"}, {"--sizes", "10x10,"}, {"--repetitions", "3x"},
+      {"--device", "99999999999"}};
   for (const auto& args : bad) {
     std::ostringstream out;
     std::ostringstream err;

@@ -143,7 +143,7 @@ class LaplaceSimple : public Laplace<IT, LT> {
 
   /// @brief Get the kernel the image is correlated with.
   /// @return The square kernel, of type LT
-  cv::Mat kernel() const { return k_; }
+  cv::Mat kernel() const { return k_.clone(); }
 
   /// @brief Get filter name.
   /// @return "laplace"
@@ -316,7 +316,7 @@ class LoG : public LaplaceSimple<IT, LT> {
 
   /// @brief Get the LoG convolution kernel.
   /// @return The current kernel matrix
-  cv::Mat kernel() const { return this->k_; }
+  cv::Mat kernel() const { return this->k_.clone(); }
 
   /// @brief Get even filter response (alias for laplace).
   /// @return Laplacian response image

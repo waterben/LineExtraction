@@ -140,6 +140,11 @@ TEST_F(CalibrationFile, AnotherFormatVersionOrAMissingFieldIsAnError) {
   write("hugemajor.json",
         R"({"format_version": 1, "device": {"name": "x", "major": 99999999999, "minor": 0}, "operations": {}})");
   EXPECT_THROW((void)lsfm::Calibration::load(path("hugemajor.json")), std::runtime_error);
+  // The largest unsigned number would be -1 if it were read as a signed one.
+  write(
+      "wrapmajor.json",
+      R"({"format_version": 1, "device": {"name": "x", "major": 18446744073709551615, "minor": 0}, "operations": {}})");
+  EXPECT_THROW((void)lsfm::Calibration::load(path("wrapmajor.json")), std::runtime_error);
   // A stored crossover that the samples do not give, and a sample set that is empty or repeats a size.
   const std::string header = R"({"format_version": 1, "device": {"name": "x", "major": 1, "minor": 0}, "operations": )";
   write("disagree.json",

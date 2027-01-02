@@ -468,7 +468,8 @@ std::optional<cv::Size> parse_size(const std::string& text) {
 std::optional<int> parse_count(const std::string& text) {
   int value = 0;
   const char* end = text.data() + text.size();
-  if (text.empty() || std::from_chars(text.data(), end, value).ptr != end || value < 0) return std::nullopt;
+  const auto [last, error] = std::from_chars(text.data(), end, value);
+  if (error != std::errc() || last != end || value < 0) return std::nullopt;
   return value;
 }
 

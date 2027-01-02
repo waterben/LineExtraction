@@ -17,7 +17,10 @@ name: CUDA GPU
   workflow_dispatch: {}
 
 concurrency:
-  group: cuda-gpu-${{ github.ref }}
+  # A label that starts no job gets a group of its own, so it cancels no run.
+  group: >-
+    cuda-gpu-${{ github.ref }}-${{ github.event.action == 'labeled'
+    && github.event.label.name != 'ci:gpu' && github.run_id || 'tests' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:

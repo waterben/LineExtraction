@@ -31,11 +31,14 @@ const nlohmann::json& field(const nlohmann::json& object, const char* name) {
 template <class Integer>
 Integer integer_field(const nlohmann::json& object, const char* name) {
   const nlohmann::json& value = field(object, name);
-  const bool fits =
-      std::is_unsigned<Integer>::value
-          ? value.is_number_unsigned()
-          : (value.is_number_integer() && value.get<std::int64_t>() >= std::numeric_limits<Integer>::min() &&
-             value.get<std::int64_t>() <= std::numeric_limits<Integer>::max());
+  // A positive number is read as unsigned: read as signed, a large one would wrap around.
+  bool fits = false;
+  if (value.is_number_unsigned()) {
+    fits = value.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<Integer>::max());
+  } else if (std::is_signed<Integer>::value && value.is_number_integer()) {
+    fits = value.get<std::int64_t>() >= static_cast<std::int64_t>(std::numeric_limits<Integer>::min()) &&
+           value.get<std::int64_t>() <= static_cast<std::int64_t>(std::numeric_limits<Integer>::max());
+  }
   if (!fits) invalid(std::string("'") + name + "' is not an integer in range");
   return value.get<Integer>();
 }

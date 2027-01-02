@@ -38,6 +38,7 @@ _NVIDIA_LIBRARY = re.compile(
     r"|nvjitlink|nvjpeg|nvrtc|nvvm)[^/]*\.so",
     re.IGNORECASE,
 )
+_DRIVER_LIBRARY = re.compile(r"^libcuda(-[0-9a-f]+)?\.so")
 # What the modules may need from the machine itself: the C and C++ runtimes.
 _SYSTEM_LIBRARY = re.compile(
     r"^(ld-linux-.*|lib(c|m|mvec|dl|rt|pthread|stdc\+\+|gcc_s))\.so"
@@ -53,10 +54,20 @@ def is_nvidia_library(path: str) -> bool:
     return _NVIDIA_LIBRARY.match(PurePosixPath(path).name) is not None
 
 
+def is_driver_library(path: str) -> bool:
+    """The driver's own library, which a machine provides and a wheel must not,
+    also under the name with a hash that a repair tool gives a bundled copy."""
+    return _DRIVER_LIBRARY.match(PurePosixPath(path).name) is not None
+
+
 def wheel_findings(files: Iterable[str], metadata: str, cuda: str | None) -> list[str]:
     """What the wheel's file list and METADATA say that a wheel built with
     the toolkit release `cuda`, such as 12.6, or without CUDA must not."""
-    findings = [f"contains {name}" for name in files if is_nvidia_library(name)]
+    findings = [
+        f"contains {name}"
+        for name in files
+        if is_nvidia_library(name) or is_driver_library(name)
+    ]
     headers = Parser().parsestr(metadata)
     version = headers["Version"] or ""
     required = {
