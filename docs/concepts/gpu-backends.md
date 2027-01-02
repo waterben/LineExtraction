@@ -8,6 +8,7 @@ code:
 thesis: new
 reports:
   - gpu-speed
+  - gpu-device-input
 ---
 # The CPU or the GPU
 

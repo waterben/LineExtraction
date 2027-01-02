@@ -39,6 +39,10 @@ images and times both ([results](#the-line-chains-beside-lsdcc)).
 segments, or with `--descriptors 9x7` to their LBD descriptors
 ([results](#oxygen-line-segments-at-a-cameras-rate)). What the stream promises is in
 [the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
+[measure_device_input](tools/measure_device_input.cpp) times `LsdChains` and the
+switched gradient on an image in host memory and on one that is on the device
+already, and two detectors at once with and without streams of their own
+([results](../../docs/results/gpu-device-input.md)).
 
 ## Building & Running
 
