@@ -228,6 +228,11 @@ class LineGraph {
 /// @tparam FT Floating-point type.
 template <class FT>
 struct LineGraphOptions {
+  /// @brief Shortest segment that takes part in a junction, in pixels; 0 lets every segment.
+  ///
+  /// A shorter segment still has its edge and its two endpoint nodes. Textured photos hold many thousands of
+  /// such pieces, and searching them for junctions costs most of the time.
+  FT min_length{0};
   /// @brief Farthest a segment may end before a junction, in pixels.
   FT max_gap{5};
   /// @brief Farthest a segment may run past a junction and still end at it, in pixels.
@@ -287,6 +292,7 @@ class LineGraphBuilder {
   explicit LineGraphBuilder(const LineGraphOptions<FT>& options = LineGraphOptions<FT>()) : options_(options) {
     if (!(options.max_gap >= 0) || !(options.max_overshoot >= 0) || !(options.max_distance > 0))
       throw std::invalid_argument("line graph: max_gap, max_overshoot must be >= 0 and max_distance > 0");
+    if (!(options.min_length >= 0)) throw std::invalid_argument("line graph: min_length must be >= 0");
     if (!(options.min_angle > 0 && options.min_angle < 90) ||
         !(options.straight_tolerance >= 0 && options.straight_tolerance < 90))
       throw std::invalid_argument("line graph: min_angle and straight_tolerance must be below 90 degrees");
@@ -526,18 +532,23 @@ class LineGraphBuilder {
     return rays;
   }
 
-  // Pairs of segments that come within max_gap of a common point, each once.
+  // Pairs of segments of at least min_length that come within max_gap of a common point, each once, the lower
+  // index first, in ascending order.
   std::vector<std::pair<std::size_t, std::size_t>> nearPairs(const std::vector<Ray>& rays) const {
     const double gap = static_cast<double>(options_.max_gap) + 1;
     const double cell = std::max(16.0, 4 * gap);
     const double step = cell / 2;
     const double reach = gap + step / 2;
+    const double shortest = static_cast<double>(options_.min_length);
     typedef std::pair<std::int64_t, std::int64_t> Cell;
     std::vector<std::pair<Cell, std::size_t>> entries;
+    // Segment i takes the places [offsets[i], offsets[i + 1]) of `places` below.
+    std::vector<std::size_t> offsets(rays.size() + 1, 0);
     for (std::size_t i = 0; i != rays.size(); ++i) {
-      if (!rays[i].usable()) continue;
-      const std::size_t first = entries.size();
+      offsets[i + 1] = offsets[i];
       const double length = rays[i].end - rays[i].begin;
+      if (!rays[i].usable() || length < shortest) continue;
+      const std::size_t first = entries.size();
       const auto steps = static_cast<std::size_t>(std::ceil(length / step));
       for (std::size_t k = 0; k <= steps; ++k) {
         const Point p = rays[i].at(rays[i].begin + std::min(length, static_cast<double>(k) * step));
@@ -551,45 +562,31 @@ class LineGraphBuilder {
       const auto begin = entries.begin() + static_cast<std::ptrdiff_t>(first);
       std::sort(begin, entries.end());
       entries.erase(std::unique(begin, entries.end()), entries.end());
+      offsets[i + 1] += entries.size() - first;
     }
     std::sort(entries.begin(), entries.end());
-    return pairsWithinCells(entries, rays.size());
-  }
+    // Where each segment stands among the sorted entries.
+    std::vector<std::size_t> places(entries.size()), next(offsets.begin(), offsets.end() - 1);
+    for (std::size_t e = 0; e != entries.size(); ++e) places[next[entries[e].second]++] = e;
 
-  // Pairs of segments that share a cell, sorted and each once, from cell entries sorted by cell and segment. Two
-  // segments side by side share many cells, so the repeats are dropped as they come up rather than sorted out of
-  // the full list afterwards.
-  static std::vector<std::pair<std::size_t, std::size_t>> pairsWithinCells(
-      const std::vector<std::pair<std::pair<std::int64_t, std::int64_t>, std::size_t>>& entries, std::size_t segments) {
-    // per entry the end of its cell, and the entries of each segment
-    std::vector<std::size_t> cell_end(entries.size());
-    std::vector<std::size_t> offset(segments + 1, 0);
-    for (std::size_t b = 0; b != entries.size();) {
-      std::size_t e = b;
-      while (e != entries.size() && entries[e].first == entries[b].first) ++offset[entries[e++].second + 1];
-      std::fill(cell_end.begin() + static_cast<std::ptrdiff_t>(b), cell_end.begin() + static_cast<std::ptrdiff_t>(e),
-                e);
-      b = e;
-    }
-    for (std::size_t i = 0; i != segments; ++i) offset[i + 1] += offset[i];
-    std::vector<std::size_t> own(entries.size()), next = offset;
-    for (std::size_t k = 0; k != entries.size(); ++k) own[next[entries[k].second]++] = k;
-
+    // Segments that share several cells are taken once. Sorting the partners of one segment at a time costs far
+    // less than sorting all pairs of all cells.
     std::vector<std::pair<std::size_t, std::size_t>> pairs;
-    std::vector<std::size_t> seen(segments, segments), others;
-    for (std::size_t i = 0; i != segments; ++i) {
-      others.clear();
-      for (std::size_t o = offset[i]; o != offset[i + 1]; ++o) {
-        // the later entries of a cell are the segments after i
-        for (std::size_t k = own[o] + 1; k != cell_end[own[o]]; ++k) {
-          const std::size_t j = entries[k].second;
-          if (seen[j] == i) continue;
-          seen[j] = i;
-          others.push_back(j);
+    std::vector<std::size_t> seen(rays.size(), 0), partners;
+    for (std::size_t i = 0; i != rays.size(); ++i) {
+      partners.clear();
+      for (std::size_t k = offsets[i]; k != offsets[i + 1]; ++k) {
+        const std::size_t own = places[k];
+        // Within a cell the entries rise by index, so those behind are the partners of higher index.
+        for (std::size_t e = own + 1; e != entries.size() && entries[e].first == entries[own].first; ++e) {
+          const std::size_t j = entries[e].second;
+          if (seen[j] == i + 1) continue;
+          seen[j] = i + 1;
+          partners.push_back(j);
         }
       }
-      std::sort(others.begin(), others.end());
-      for (const std::size_t j : others) pairs.emplace_back(i, j);
+      std::sort(partners.begin(), partners.end());
+      for (const std::size_t j : partners) pairs.emplace_back(i, j);
     }
     return pairs;
   }

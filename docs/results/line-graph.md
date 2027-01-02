@@ -98,27 +98,69 @@ at least a given length:
 - No published figure uses the same junctions, so these numbers are not
   compared with other methods.
 
-## Building time
+### Short segments
 
-How long `LineGraphBuilder` takes, measured 2027-01-02 on 4 cores of an Intel
-Xeon at 2.8 GHz, built with `-c opt`, one thread. The segments are random,
-spread over 800 x 600 px, without gradients, so the test against chance is not
-in the time. Median of 5 repetitions.
+Textured photos give many short segments, and searching them for junctions costs
+most of the build. `LineGraphOptions::min_length` leaves segments shorter than it
+out of the search. It is 0 by default, which takes every segment. Each segment
+keeps its edge either way, so `LineGraphMatcher` matches the same lines; only
+junctions change.
+
+```bash
+bazel run -c opt //evaluation/python:junction_benchmark -- --min-length 5
+bazel run -c opt //evaluation/python:junction_benchmark -- --min-length 8
+```
+
+Measured on 2027-01-02, precision and recall in percent:
+
+| Dataset | `min_length` | Found/img | P 3 px | R 3 px | P 5 px | R 5 px |
+|---|---|---|---|---|---|---|
+| Wireframe | 0 | 229.4 | 13.9 | 48.5 | 15.9 | 55.2 |
+| Wireframe | 5 | 220.5 | 14.4 | 48.0 | 16.3 | 54.7 |
+| Wireframe | 8 | 160.3 | 17.7 | 43.1 | 20.0 | 48.7 |
+| Rendered church | 0 | 263.3 | 4.1 | 91.5 | 4.2 | 93.6 |
+| Rendered church | 5 | 244.5 | 4.4 | 91.5 | 4.5 | 93.2 |
+| Rendered church | 8 | 101.3 | 10.4 | 90.4 | 10.6 | 91.5 |
+
+- **5 px costs almost nothing:** about half a point of recall.
+- **8 px drops real junctions.** On Wireframe the recall falls by 5 points, since
+  some annotated junctions join short pieces. Junctions whose second-longest
+  segment has 20 px or more stay within 0.5 points.
+- So 8 px suits a caller that only uses junctions of long segments, and the
+  default keeps all of them.
+
+### Time to build the graph
+
+```bash
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --timing
+```
+
+The second table times the build on the first two photos of the ten HPatches
+sequences, at their full size and with the detector's default thresholds: 21,011
+segments per photo on average. One thread, on a virtual machine with four cores
+of an Intel Xeon at 2.8 GHz, measured on 2027-01-02:
+
+| `min_length` | Build per image | Junctions per image |
+|---|---|---|
+| 0, before the faster pair search | 307 ms | 1399 |
+| 0 | 163 ms | 1399 |
+| 5 | 109 ms | 1334 |
+| 8 | 50 ms | 874 |
+
+The faster pair search finds the same pairs, so the graph is the same.
+
+The test of a junction against the gradients and the merging of nodes were made
+cheaper after that: a plain square root instead of `std::hypot` for each pixel,
+and no distance for nodes that are too far apart in y. The graphs are the same.
+On random segments over 800 x 600 px with gradients of noise, one thread, on 4
+cores of an Intel Xeon at 2.8 GHz, median of 5 repetitions, measured on
+2027-01-02:
 
 | Segments | Before | Now |
 |---|---|---|
-| 750 | 4.2 ms | 2.8 ms |
-| 1500 | 15.3 ms | 8.9 ms |
-| 6000 | 472 ms | 288 ms |
-
-Before, the search for segments that may meet listed every pair once for each
-grid cell the two share and sorted the list to drop the repeats. Now it drops
-them as they come up. The test against chance and the merging of nodes also do
-less work per pixel and per node; the test against chance does not run in this
-benchmark. The graphs are the same: the positions, types and connections of the
-nodes and edges were compared with the earlier version on rendered flights and
-on ETH3D photos. An image with thousands of segments builds there in about half
-the time.
+| 750 | 7.5 ms | 5.5 ms |
+| 1500 | 26 ms | 19 ms |
+| 6000 | 620 ms | 421 ms |
 
 ```bash
 bazel run -c opt //libs/lfd:bench_line_graph -- \

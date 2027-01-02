@@ -26,6 +26,11 @@ stands a node with a type, such as a corner, a T or a crossing. Its position is 
 least-squares fit to the lines that meet, each weighted by how certain it is, and comes
 with a covariance.
 
+**Short segments.** A photo with much texture gives many segments of a few pixels. With
+`LineGraphOptions::min_length` they keep their edge but join no junction, which makes the
+build several times faster and drops the junctions between them
+([numbers](../results/line-graph.md#short-segments)).
+
 **The test against chance.** A branch of a junction stays only if enough gradients along
 it point across the segment, to the side of its contrast. `LineGraph::constraints()`
 exports the junctions that remain, for a reconstruction.

@@ -60,12 +60,17 @@ std::vector<Image> imagePair(std::size_t count) {
   return ret;
 }
 
-/// Builds the graph of one image's segments, without gradients to test its junctions against.
+/// Builds the graph of one image's segments. The junctions are tested against gradients of noise, which most of
+/// them fail.
 void BM_LineGraphBuild(benchmark::State& state) {
   const std::vector<Image> images = imagePair(static_cast<std::size_t>(state.range(0)));
+  cv::Mat gx(600, 800, CV_32F), gy(600, 800, CV_32F);
+  cv::RNG rng(7);
+  rng.fill(gx, cv::RNG::NORMAL, 0, 1);
+  rng.fill(gy, cv::RNG::NORMAL, 0, 1);
   const lsfm::LineGraphBuilder<float> builder;
   for (auto _ : state)  // NOLINT(clang-analyzer-deadcode.DeadStores)
-    benchmark::DoNotOptimize(builder.build(images[0].segments));
+    benchmark::DoNotOptimize(builder.build(images[0].segments, gx, gy));
 }
 
 /// Matches two images, all of the work included.

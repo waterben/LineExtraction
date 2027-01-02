@@ -32,7 +32,9 @@ x and y of the start and of the end point, turned as their graph turns them, and
 ``DIR/<pair>_b.npy`` hold one unit row per segment. ``point_matches.py`` and
 ``disk_descriptors.py`` beside this script write both kinds of files.
 
-``--timing`` scores nothing, but times the matching of the HPatches graphs.
+``--timing`` scores nothing, but times the matching of the HPatches graphs, and
+the building of the graphs of the same photos at their full size with the
+detector's default thresholds, which is where graphs get large.
 
 Usage::
 
@@ -131,6 +133,9 @@ TIMING_THREADS: tuple[int, ...] = (1, 4)
 
 #: Times each pair is matched by ``--timing``; the median counts.
 TIMING_RUNS = 5
+
+#: Values of ``LineGraphOptions.min_length`` whose build ``--timing`` measures.
+BUILD_LENGTHS: tuple[int, ...] = (0, 5, 8)
 
 
 @dataclass
@@ -791,6 +796,55 @@ def format_timing(sequences: Sequence[str]) -> str:
     return "\n".join(lines)
 
 
+def time_building(sequences: Sequence[str]) -> str:
+    """Time the building of the graphs of full-size HPatches photos.
+
+    The first two photos of each sequence are detected with the detector's
+    default thresholds. Only the build is timed, on one thread, as the median of
+    :data:`TIMING_RUNS` runs.
+
+    :param sequences: HPatches sequences.
+    :return: A Markdown table.
+    """
+    import le_lsd  # type: ignore[import-untyped]
+
+    from lsfm.data import TestImages
+
+    images = TestImages()
+    paths = [p for name in sequences for p in images.hpatches_pair(name, 2)[:2]]
+    # a build without min_length takes every segment only, and can still be timed
+    known = hasattr(le_lsd.LineGraphOptions(), "min_length")
+    lengths = [length for length in BUILD_LENGTHS if known or not length]
+    seconds: dict[int, list[float]] = {length: [] for length in lengths}
+    junctions = dict.fromkeys(lengths, 0)
+    segments = 0
+    for path in paths:
+        detector = le_lsd.LsdEL()
+        detector.detect(np.array(Image.open(path).convert("L")))
+        segments += len(detector.line_segments())
+        for length in lengths:
+            options = le_lsd.LineGraphOptions()
+            if length:
+                options.min_length = length
+            builder = le_lsd.LineGraphBuilder(options)
+            runs = []
+            for _ in range(TIMING_RUNS):
+                start = time.perf_counter()
+                graph = builder.build(detector)
+                runs.append(time.perf_counter() - start)
+            seconds[length].append(float(np.median(runs)))
+            junctions[length] += len(graph.constraints())
+    lines = ["| min_length | Build per image | Junctions per image |", "|---" * 3 + "|"]
+    for length in lengths:
+        lines.append(
+            f"| {length} | {1000 * np.mean(seconds[length]):.0f} ms "
+            f"| {junctions[length] / len(paths):.0f} |"
+        )
+    size = segments / len(paths)
+    lines += ["", f"{len(paths)} photos, {size:.0f} segments per photo."]
+    return "\n".join(lines)
+
+
 def _run(
     function: Callable[[Any], tuple[Any, Any]], work: Sequence[Any], jobs: int
 ) -> list[tuple[Any, Any]]:
@@ -867,6 +921,8 @@ def main() -> None:
         parser.error(f"--descriptors: {args.descriptors} is not a folder")
     if args.timing:
         print(format_timing(args.sequences))
+        print()
+        print(time_building(args.sequences))
         return
     run = functools.partial(_run, jobs=args.jobs)
     folders = {
