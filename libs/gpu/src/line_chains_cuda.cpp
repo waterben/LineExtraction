@@ -5,12 +5,14 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include <gpu/detail/device_line_chains.hpp>
+#include <gpu/detail/device_view_check.hpp>
 
 #if defined(LSFM_WITH_CUDA)
 #  include "chain_edges.hpp"
 #  include "chain_kernel.hpp"
 #  include "device_derivatives.hpp"
 #  include "device_frame_buffers.hpp"
+#  include "device_view_cuda.hpp"
 #  include "lbd_descriptors.hpp"
 #  include "lbd_kernel.hpp"
 #  include "magnitude_kernel.hpp"
@@ -61,10 +63,16 @@ class IntArray {
 
   /// @brief Append the first elements to a buffer.
   /// @return The first `int` behind them.
-  int copy_to(cv::cuda::GpuMat& buffer, int offset, int count) const {
+  int copy_to(cv::cuda::GpuMat& buffer, int offset, int count, cv::cuda::Stream& stream) const {
     if (count == 0) return offset;
     cv::cuda::GpuMat target = buffer.colRange(offset, offset + count * kInts);
-    data_.colRange(0, count * kInts).copyTo(target);
+    const cv::cuda::GpuMat source = data_.colRange(0, count * kInts);
+    // Without a stream OpenCV waits for the copy, with one it queues it there.
+    if (stream.cudaPtr() == nullptr) {
+      source.copyTo(target);
+    } else {
+      source.copyTo(target, stream);
+    }
     return offset + count * kInts;
   }
 
@@ -85,12 +93,12 @@ class IntArray {
 /// @brief Takes the time of the stages one after another, if anyone asks for it.
 class StageClock {
  public:
-  explicit StageClock(bool enabled) : enabled_(enabled) {}
+  StageClock(bool enabled, cv::cuda::Stream& stream) : enabled_(enabled), stream_(stream) {}
 
   /// @brief Wait for the device and store the time since the last call.
   void stop(double& milliseconds) {
     if (!enabled_) return;
-    cv::cuda::Stream::Null().waitForCompletion();
+    stream_.waitForCompletion();
     const Clock::time_point now = Clock::now();
     milliseconds = std::chrono::duration<double, std::milli>(now - last_).count();
     last_ = now;
@@ -100,6 +108,7 @@ class StageClock {
   using Clock = std::chrono::steady_clock;
 
   bool enabled_;
+  cv::cuda::Stream& stream_;
   Clock::time_point last_ = Clock::now();
 };
 
@@ -110,7 +119,9 @@ struct DeviceLineChains::Impl {
 
   int device;
   DeviceMemoryPool scratch;
-  int kernel_size = 0;  // the taps `derivatives` was made with
+  cv::cuda::Stream stream = cv::cuda::Stream::Null();  // of the last detection, which `describe` goes on
+  DeviceStream on_stream{};                            // the same, as the kernels take it
+  int kernel_size = 0;                                 // the taps `derivatives` was made with
   std::unique_ptr<DeviceDerivatives> derivatives{};
   cv::cuda::GpuMat magnitude{};
   cv::cuda::GpuMat direction_map{};
@@ -126,26 +137,58 @@ struct DeviceLineChains::Impl {
 
 DeviceLineChains::DeviceLineChains(int device) : impl_(std::make_unique<Impl>(device)) {}
 
-LineChains DeviceLineChains::detect(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times) {
+LineChains DeviceLineChains::detect(const cv::Mat& image,
+                                    const ChainSettings& settings,
+                                    ChainTimes* times,
+                                    DeviceStream stream) {
   check_chain_image(image);
   CV_Assert(!image.isSubmatrix());
-  return find(image, settings, times, [&](DeviceDerivatives& derivatives) { derivatives.process(image); });
+  return find(image.size(), settings, times, stream, [&](DeviceDerivatives& derivatives, cv::cuda::Stream& on) {
+    if (on.cudaPtr() == nullptr) {
+      derivatives.process(image);
+    } else {
+      derivatives.process(image, on);
+    }
+  });
 }
 
-LineChains DeviceLineChains::detect(DeviceFrame& frame, const ChainSettings& settings, ChainTimes* times) {
+LineChains DeviceLineChains::detect(const DeviceImageView& image,
+                                    const ChainSettings& settings,
+                                    ChainTimes* times,
+                                    DeviceStream stream) {
+  check_device_image(image, impl_->device, "LsdChains");
+  CV_Assert(image.rows <= std::numeric_limits<short>::max() && image.cols <= std::numeric_limits<short>::max());
+  return find(cv::Size(image.cols, image.rows), settings, times, stream,
+              [&](DeviceDerivatives& derivatives, cv::cuda::Stream& on) {
+                const cv::cuda::GpuMat wrapped = as_gpu_mat(image);
+                if (on.cudaPtr() == nullptr) {
+                  derivatives.process(wrapped);
+                } else {
+                  derivatives.process(wrapped, on);
+                }
+              });
+}
+
+LineChains DeviceLineChains::detect(DeviceFrame& frame,
+                                    const ChainSettings& settings,
+                                    ChainTimes* times,
+                                    DeviceStream stream) {
   CV_Assert(frame.impl_->device == impl_->device);
-  check_chain_image(frame.host());
-  return find(frame.host(), settings, times, [&](DeviceDerivatives& derivatives) {
+  const cv::Size size = frame.impl_->image.size();
+  CV_Assert(size.width > 0 && size.height > 0);
+  return find(size, settings, times, stream, [&](DeviceDerivatives& derivatives, cv::cuda::Stream& on) {
     frame.wait();
-    derivatives.process(frame.impl_->image);
+    if (on.cudaPtr() == nullptr) {
+      derivatives.process(frame.impl_->image);
+    } else {
+      derivatives.process(frame.impl_->image, on);
+    }
   });
 }
 
 template <class Derive>
-LineChains DeviceLineChains::find(const cv::Mat& image,
-                                  const ChainSettings& settings,
-                                  ChainTimes* times,
-                                  Derive derive) {
+LineChains DeviceLineChains::find(
+    cv::Size size_, const ChainSettings& settings, ChainTimes* times, DeviceStream stream, Derive derive) {
   check_split_settings(settings);
   check_max_gap(settings.max_gap);
   const ChainEdgeSetup setup = chain_edge_setup(settings);
@@ -153,35 +196,41 @@ LineChains DeviceLineChains::find(const cv::Mat& image,
   if (times != nullptr) *times = measured;
   Impl& device = *impl_;
   device.pixels.clear();
-  if (is_all_frame(image)) return LineChains{};
+  if (is_all_frame(size_)) return LineChains{};
 
   cv::cuda::setDevice(device.device);
+  device.stream = opencv_stream(stream);
+  device.on_stream = stream;
+  cv::cuda::Stream& on = device.stream;
+  const StreamHandle handle = stream_handle(stream);
   if (device.kernel_size != settings.kernel_size) {
     device.derivatives = std::make_unique<DeviceDerivatives>(setup.derivative, setup.smoothing, device.device);
     device.kernel_size = settings.kernel_size;
   }
 
-  StageClock clock(times != nullptr);
-  derive(*device.derivatives);
-  device.magnitude.create(image.size(), CV_32SC1);
-  device.direction_map.create(image.size(), CV_8SC1);
-  device.seeds.create(image.size(), CV_8UC1);
+  StageClock clock(times != nullptr, on);
+  derive(*device.derivatives, on);
+  device.magnitude.create(size_, CV_32SC1);
+  device.direction_map.create(size_, CV_8SC1);
+  device.seeds.create(size_, CV_8UC1);
   const auto gx = as_device_image<const short>(device.derivatives->gx());
   const auto gy = as_device_image<const short>(device.derivatives->gy());
-  square_magnitude(gx, gy, image.rows, image.cols, as_device_image<int>(device.magnitude));
+  square_magnitude(gx, gy, size_.height, size_.width, as_device_image<int>(device.magnitude), handle);
   Suppression suppression;
   suppression.low = setup.low;
   suppression.high = setup.high;
-  suppress_on_device(gx, gy, image.rows, image.cols, suppression, as_device_image<const int>(device.magnitude),
-                     as_device_image<signed char>(device.direction_map), as_device_image<unsigned char>(device.seeds));
+  suppress_on_device(gx, gy, size_.height, size_.width, suppression, as_device_image<const int>(device.magnitude),
+                     as_device_image<signed char>(device.direction_map), as_device_image<unsigned char>(device.seeds),
+                     handle);
   clock.stop(measured.edges);
 
-  const int size = image.rows * image.cols;
+  const int size = size_.height * size_.width;
   ChainPoint* const points = device.points.reserve(size);
   PointRange* const chains = device.chains.reserve(size / 2);
-  const ChainCounts counts = link_on_device(
-      as_device_image<const signed char>(device.direction_map), as_device_image<const int>(device.magnitude),
-      image.rows, image.cols, settings.min_pixels, settings.max_gap, setup.high, device.scratch, points, chains);
+  const ChainCounts counts =
+      link_on_device(as_device_image<const signed char>(device.direction_map),
+                     as_device_image<const int>(device.magnitude), size_.height, size_.width, settings.min_pixels,
+                     settings.max_gap, setup.high, device.scratch, points, chains, handle);
   clock.stop(measured.link);
 
   LineChains out;
@@ -190,16 +239,16 @@ LineChains DeviceLineChains::find(const cv::Mat& image,
     int piece_count = counts.chains;
     if (settings.corner_rule) {
       PointRange* const cut = device.pieces.reserve(counts.points);
-      piece_count = cut_on_device(points, counts.points, chains, counts.chains, device.scratch, cut);
+      piece_count = cut_on_device(points, counts.points, chains, counts.chains, device.scratch, cut, handle);
       pieces = cut;
     }
     PointRange* const ranges = device.ranges.reserve(counts.points);
     const int range_count = split_on_device(points, counts.points, pieces, piece_count, settings.min_pixels,
-                                            settings.error_distance, device.scratch, ranges);
+                                            settings.error_distance, device.scratch, ranges, handle);
     clock.stop(measured.split);
 
     FittedRange* const segments = device.segments.reserve(range_count);
-    fit_on_device(points, counts.points, ranges, range_count, device.scratch, segments);
+    fit_on_device(points, counts.points, ranges, range_count, device.scratch, segments, handle);
     clock.stop(measured.fit);
 
     out.points.resize(static_cast<std::size_t>(counts.points));
@@ -211,11 +260,16 @@ LineChains DeviceLineChains::find(const cv::Mat& image,
     CV_Assert(total <= std::numeric_limits<int>::max());
     const int ints = static_cast<int>(total);
     cv::cuda::ensureSizeIsEnough(1, ints, CV_32SC1, device.packed);
-    int offset = device.points.copy_to(device.packed, 0, counts.points);
-    offset = device.chains.copy_to(device.packed, offset, counts.chains);
-    device.segments.copy_to(device.packed, offset, range_count);
+    int offset = device.points.copy_to(device.packed, 0, counts.points, on);
+    offset = device.chains.copy_to(device.packed, offset, counts.chains, on);
+    device.segments.copy_to(device.packed, offset, range_count, on);
     cv::Mat host;
-    device.packed.colRange(0, ints).download(host);
+    if (handle == nullptr) {
+      device.packed.colRange(0, ints).download(host);
+    } else {
+      device.packed.colRange(0, ints).download(host, on);
+      on.waitForCompletion();
+    }
     offset = IntArray<ChainPoint>::read(host, 0, out.points);
     offset = IntArray<PointRange>::read(host, offset, out.chains);
     IntArray<FittedRange>::read(host, offset, out.segments);
@@ -246,7 +300,8 @@ cv::Mat DeviceLineChains::describe(const LbdBands<float>& bands) {
   const LbdWeights weights{bands.bands(), bands.band_width(), bands.local_weights().data(),
                            bands.global_weights().data()};
   cv::Mat sums(count, bands.size(), CV_32FC1);
-  lbd_band_sums_of_chains(chains, device.pixels, weights, device.scratch, sums.ptr<float>());
+  lbd_band_sums_of_chains(chains, device.pixels, weights, device.scratch, sums.ptr<float>(),
+                          stream_handle(device.on_stream));
 
   int kept = 0;
   for (int segment = 0; segment != count; ++segment) {
@@ -265,9 +320,17 @@ DeviceLineChains::DeviceLineChains(int device) : impl_() {
   throw std::out_of_range("DeviceLineChains: no CUDA device " + std::to_string(device) + ", this build has no CUDA");
 }
 
-LineChains DeviceLineChains::detect(const cv::Mat&, const ChainSettings&, ChainTimes*) { return LineChains{}; }
+LineChains DeviceLineChains::detect(const cv::Mat&, const ChainSettings&, ChainTimes*, DeviceStream) {
+  return LineChains{};
+}
 
-LineChains DeviceLineChains::detect(DeviceFrame&, const ChainSettings&, ChainTimes*) { return LineChains{}; }
+LineChains DeviceLineChains::detect(const DeviceImageView&, const ChainSettings&, ChainTimes*, DeviceStream) {
+  return LineChains{};
+}
+
+LineChains DeviceLineChains::detect(DeviceFrame&, const ChainSettings&, ChainTimes*, DeviceStream) {
+  return LineChains{};
+}
 
 cv::Mat DeviceLineChains::describe(const LbdBands<float>&) { return cv::Mat(); }
 

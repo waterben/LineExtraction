@@ -38,19 +38,30 @@ DeviceDerivatives::DeviceDerivatives(const cv::Mat& derivative, const cv::Mat& s
 void DeviceDerivatives::process(const cv::Mat& img) {
   cv::cuda::setDevice(device_);
   src_.upload(img);
-  filter(src_);
+  filter(src_, stream_);
 }
 
 void DeviceDerivatives::process(const cv::cuda::GpuMat& img) {
   cv::cuda::setDevice(device_);
-  filter(img);
+  filter(img, stream_);
 }
 
-void DeviceDerivatives::filter(const cv::cuda::GpuMat& img) {
-  filter_x_->apply(img, gx32_, stream_);
-  filter_y_->apply(img, gy32_, stream_);
-  gx32_.convertTo(gx16_, CV_16S, stream_);
-  gy32_.convertTo(gy16_, CV_16S, stream_);
+void DeviceDerivatives::process(const cv::cuda::GpuMat& img, cv::cuda::Stream& stream) {
+  cv::cuda::setDevice(device_);
+  filter(img, stream);
+}
+
+void DeviceDerivatives::process(const cv::Mat& img, cv::cuda::Stream& stream) {
+  cv::cuda::setDevice(device_);
+  src_.upload(img, stream);
+  filter(src_, stream);
+}
+
+void DeviceDerivatives::filter(const cv::cuda::GpuMat& img, cv::cuda::Stream& stream) {
+  filter_x_->apply(img, gx32_, stream);
+  filter_y_->apply(img, gy32_, stream);
+  gx32_.convertTo(gx16_, CV_16S, stream);
+  gy32_.convertTo(gy16_, CV_16S, stream);
 }
 
 }  // namespace detail

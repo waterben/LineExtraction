@@ -10,6 +10,7 @@
 #pragma once
 
 #include "device_image.hpp"
+#include "stream_handle.hpp"
 
 namespace lsfm {
 namespace detail {
@@ -24,8 +25,12 @@ constexpr int kMaxDeviceBins = 4096;
 /// @param cols The columns of every image.
 /// @param magnitude Receives `gx * gx + gy * gy`.
 /// @throws std::runtime_error When a CUDA call fails.
-void square_magnitude(
-    DeviceImage<const short> gx, DeviceImage<const short> gy, int rows, int cols, DeviceImage<int> magnitude);
+void square_magnitude(DeviceImage<const short> gx,
+                      DeviceImage<const short> gy,
+                      int rows,
+                      int cols,
+                      DeviceImage<int> magnitude,
+                      StreamHandle stream = nullptr);
 
 /// @brief Count magnitudes into bins on the current device and its default stream, as `ThresholdOtsu` does.
 ///

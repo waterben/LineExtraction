@@ -86,11 +86,15 @@ __global__ void find_max(DeviceImage<const int> magnitude, int rows, int cols, i
 
 }  // namespace
 
-void square_magnitude(
-    DeviceImage<const short> gx, DeviceImage<const short> gy, int rows, int cols, DeviceImage<int> magnitude) {
+void square_magnitude(DeviceImage<const short> gx,
+                      DeviceImage<const short> gy,
+                      int rows,
+                      int cols,
+                      DeviceImage<int> magnitude,
+                      StreamHandle stream) {
   static_cast<void>(cudaGetLastError());
   const dim3 tile(32, 8);
-  square<<<grid_over(rows, cols, 8, 32), tile>>>(gx, gy, rows, cols, magnitude);
+  square<<<grid_over(rows, cols, 8, 32), tile, 0, stream>>>(gx, gy, rows, cols, magnitude);
   check(cudaGetLastError(), kStage, "launch the magnitude kernel");
 }
 

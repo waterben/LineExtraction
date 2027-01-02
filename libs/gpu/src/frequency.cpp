@@ -5,6 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include "device_frequency.hpp"
+#include <gpu/detail/device_view_check.hpp>
 #include <gpu/detail/frequency_bank.hpp>
 #include <gpu/frequency.hpp>
 #include <imgproc/pc_lgf.hpp>
@@ -96,6 +97,13 @@ CpuPhaseCongruency make_cpu(const PhaseCongruencySpec& spec) {
                             spec.k, spec.cut_off, spec.gain, spec.deviation_gain, spec.noise_method);
 }
 
+/// @brief The choice of an operator whose bank has too few scales for the device path.
+std::optional<BackendChoice> too_few_scales(const PhaseCongruencySpec& spec) {
+  if (spec.scales >= 2) return std::nullopt;
+  return BackendChoice{Backend::kCpu, "the filter bank has " + std::to_string(spec.scales) +
+                                          " scale, fewer than the 2 the frequency spread needs"};
+}
+
 /// @brief What the switched operators share: the choice per image, the device state and the downloaded results.
 struct SwitchedState {
   BackendPolicy policy;
@@ -125,12 +133,18 @@ struct SwitchedState {
   }
 
   /// @brief Choose the backend for an image and run it on the device when that is the choice.
-  /// @param img The image, already validated.
+  /// @param size The size of the image, which was validated.
+  /// @param on_device Whether the image is on the device already.
   /// @param cpu_only The choice of an operator that cannot run on a device, which the policy is then not asked about.
   /// @param make_bank Builds the filter bank of an image size.
+  /// @param run Hands the image to the device operator.
   /// @return False when the image has to run on the CPU, which the caller does.
-  template <class MakeBank>
-  bool run_on_device(const cv::Mat& img, std::optional<BackendChoice> cpu_only, const MakeBank& make_bank) {
+  template <class MakeBank, class Run>
+  bool run_on_device(cv::Size size,
+                     bool on_device_input,
+                     std::optional<BackendChoice> cpu_only,
+                     const MakeBank& make_bank,
+                     const Run& run) {
     have.fill(false);
     // A download writes into an image of the same size, so release what a caller may still hold.
     cache.fill(cv::Mat());
@@ -141,7 +155,8 @@ struct SwitchedState {
     } else {
       Workload work;
       work.operation = operation;
-      work.pixels = static_cast<std::uint64_t>(img.total());
+      work.pixels = static_cast<std::uint64_t>(size.width) * static_cast<std::uint64_t>(size.height);
+      work.on_device = on_device_input;
       chosen = choose_backend(policy, work, context);
     }
     if (chosen.backend == Backend::kCuda) {
@@ -152,11 +167,11 @@ struct SwitchedState {
         }
         if (device) {
           // The bank is built and uploaded only when the image size changes.
-          if (bank_size != img.size()) {
-            device->set_bank(make_bank(img.size()));
-            bank_size = img.size();
+          if (bank_size != size) {
+            device->set_bank(make_bank(size));
+            bank_size = size;
           }
-          device->process(img);
+          run(*device);
           choice = std::move(chosen);
           return true;
         }
@@ -292,13 +307,26 @@ SwitchedQuadratureLgf::SwitchedQuadratureLgf(const QuadratureLgfSpec& spec,
 
 SwitchedQuadratureLgf::~SwitchedQuadratureLgf() = default;
 
-void SwitchedQuadratureLgf::process(const cv::Mat& img) {
+void SwitchedQuadratureLgf::process(const cv::Mat& img) { process(img, DeviceStream()); }
+
+void SwitchedQuadratureLgf::process(const cv::Mat& img, DeviceStream stream) {
   if (img.empty() || img.type() != CV_8UC1) {
     throw std::invalid_argument("SwitchedQuadratureLgf needs a non-empty single-channel 8-bit image");
   }
   Impl& impl = *impl_;
   const auto make_bank = [&impl](const cv::Size& size) { return detail::make_quadrature_lgf_bank(size, impl.spec); };
-  if (!impl.state.run_on_device(img, std::nullopt, make_bank)) impl.cpu.process(img);
+  const auto run = [&](detail::DeviceFrequency& device) { device.process(img, stream); };
+  if (!impl.state.run_on_device(img.size(), false, std::nullopt, make_bank, run)) impl.cpu.process(img);
+}
+
+void SwitchedQuadratureLgf::process(const DeviceImageView& img, DeviceStream stream) {
+  Impl& impl = *impl_;
+  detail::check_device_image(img, impl.state.policy.device, "SwitchedQuadratureLgf");
+  const auto make_bank = [&impl](const cv::Size& size) { return detail::make_quadrature_lgf_bank(size, impl.spec); };
+  const auto run = [&](detail::DeviceFrequency& device) { device.process(img, stream); };
+  if (!impl.state.run_on_device(cv::Size(img.cols, img.rows), true, std::nullopt, make_bank, run)) {
+    impl.cpu.process(detail::download_device_image(img, stream));
+  }
 }
 
 Backend SwitchedQuadratureLgf::backend() const { return impl_->state.choice.backend; }
@@ -384,19 +412,28 @@ SwitchedPhaseCongruency::SwitchedPhaseCongruency(const PhaseCongruencySpec& spec
 
 SwitchedPhaseCongruency::~SwitchedPhaseCongruency() = default;
 
-void SwitchedPhaseCongruency::process(const cv::Mat& img) {
+void SwitchedPhaseCongruency::process(const cv::Mat& img) { process(img, DeviceStream()); }
+
+void SwitchedPhaseCongruency::process(const cv::Mat& img, DeviceStream stream) {
   if (img.empty() || img.type() != CV_8UC1) {
     throw std::invalid_argument("SwitchedPhaseCongruency needs a non-empty single-channel 8-bit image");
   }
   Impl& impl = *impl_;
-  std::optional<BackendChoice> cpu_only;
-  if (impl.spec.scales < 2) {
-    cpu_only = BackendChoice{Backend::kCpu, "the filter bank has " + std::to_string(impl.spec.scales) +
-                                                " scale, fewer than the 2 the frequency spread needs"};
-  }
   const auto make_bank = [&impl](const cv::Size& size) { return detail::make_phase_congruency_bank(size, impl.spec); };
-  if (!impl.state.run_on_device(img, std::move(cpu_only), make_bank)) {
+  const auto run = [&](detail::DeviceFrequency& device) { device.process(img, stream); };
+  if (!impl.state.run_on_device(img.size(), false, too_few_scales(impl.spec), make_bank, run)) {
     std::visit([&img](auto& op) { op.process(img); }, impl.cpu);
+  }
+}
+
+void SwitchedPhaseCongruency::process(const DeviceImageView& img, DeviceStream stream) {
+  Impl& impl = *impl_;
+  detail::check_device_image(img, impl.state.policy.device, "SwitchedPhaseCongruency");
+  const auto make_bank = [&impl](const cv::Size& size) { return detail::make_phase_congruency_bank(size, impl.spec); };
+  const auto run = [&](detail::DeviceFrequency& device) { device.process(img, stream); };
+  if (!impl.state.run_on_device(cv::Size(img.cols, img.rows), true, too_few_scales(impl.spec), make_bank, run)) {
+    const cv::Mat host = detail::download_device_image(img, stream);
+    std::visit([&host](auto& op) { op.process(host); }, impl.cpu);
   }
 }
 

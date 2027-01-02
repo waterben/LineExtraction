@@ -37,6 +37,16 @@ class DeviceDerivatives {
   /// @param img A single-channel 8-bit image on the device.
   void process(const cv::cuda::GpuMat& img);
 
+  /// @brief The same on a stream of the caller's, which then holds the derivatives' work.
+  /// @param img A single-channel 8-bit image on the device, which is read on the stream.
+  /// @param stream A stream that is not `Stream::Null()`.
+  void process(const cv::cuda::GpuMat& img, cv::cuda::Stream& stream);
+
+  /// @brief Make the device current, upload an image on a stream of the caller's and filter it there.
+  /// @param img A single-channel 8-bit host image, which has to stay unchanged until the stream reached the upload.
+  /// @param stream A stream that is not `Stream::Null()`.
+  void process(const cv::Mat& img, cv::cuda::Stream& stream);
+
   /// @brief The last image that was uploaded here.
   /// @return A `CV_8U` device image.
   [[nodiscard]] const cv::cuda::GpuMat& image() const { return src_; }
@@ -50,7 +60,7 @@ class DeviceDerivatives {
   [[nodiscard]] const cv::cuda::GpuMat& gy() const { return gy16_; }
 
  private:
-  void filter(const cv::cuda::GpuMat& img);
+  void filter(const cv::cuda::GpuMat& img, cv::cuda::Stream& stream);
 
   int device_;
   // Without a stream OpenCV waits for everything the device does after each filter, uploads for other work included.

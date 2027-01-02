@@ -7,6 +7,7 @@
 #include "device_frequency.hpp"
 
 #if defined(LSFM_WITH_CUDA)
+#  include "device_view_cuda.hpp"
 #  include <opencv2/core/cuda.hpp>
 #  include <opencv2/cudaarithm.hpp>
 
@@ -61,6 +62,8 @@ class CudaDeviceFrequency final : public DeviceFrequency {
     cv::cuda::createContinuous(dft_, CV_32FC2, product_);
     zero_.create(dft_, CV_32F);
     zero_.setTo(cv::Scalar(0));
+    // The bank is read on whatever stream the next image comes with, so it has to be there.
+    cv::cuda::Stream::Null().waitForCompletion();
 
     // The derived results are computed when first read. Their memory is taken here, where running out of it still
     // falls back to the CPU.
@@ -74,22 +77,40 @@ class CudaDeviceFrequency final : public DeviceFrequency {
     }
   }
 
-  void process(const cv::Mat& img) override {
+  void process(const cv::Mat& img, DeviceStream stream) override {
     CV_Assert(img.size() == image_ && !scales_.empty());
     cv::cuda::setDevice(device_);
-    have_odd_ = have_direction_ = have_energy_ = have_phase_ = have_congruency_ = false;
-
+    stream_ = opencv_stream(stream);
     // The upload of a region of a larger image copies the region only, which is what the CPU filter sees.
-    source_.upload(img);
-    source_.convertTo(real_, CV_32F);
+    if (stream.handle() == nullptr) {
+      source_.upload(img);
+    } else {
+      source_.upload(img, stream_);
+    }
+    filter(source_);
+  }
+
+  void process(const DeviceImageView& img, DeviceStream stream) override {
+    CV_Assert(cv::Size(img.cols, img.rows) == image_ && !scales_.empty());
+    cv::cuda::setDevice(device_);
+    stream_ = opencv_stream(stream);
+    // Read only: the header points into the caller's memory.
+    filter(as_gpu_mat(img));
+  }
+
+ private:
+  /// @brief Transform an image on the device and compute what every result comes from.
+  void filter(const cv::cuda::GpuMat& image) {
+    have_odd_ = have_direction_ = have_energy_ = have_phase_ = have_congruency_ = false;
+    image.convertTo(real_, CV_32F, stream_);
     const bool pad = image_ != dft_;
     if (pad) {
       cv::cuda::copyMakeBorder(real_, padded_, 0, dft_.height - image_.height, 0, dft_.width - image_.width,
-                               cv::BORDER_REPLICATE);
+                               cv::BORDER_REPLICATE, cv::Scalar(), stream_);
     }
     const std::array<cv::cuda::GpuMat, 2> planes{pad ? padded_ : real_, zero_};
-    cv::cuda::merge(planes.data(), planes.size(), input_);
-    forward_->compute(input_, spectrum_);
+    cv::cuda::merge(planes.data(), planes.size(), input_, stream_);
+    forward_->compute(input_, spectrum_, stream_);
 
     if (congruency_) {
       accumulate();
@@ -99,30 +120,32 @@ class CudaDeviceFrequency final : public DeviceFrequency {
     }
   }
 
+
+ public:
   void fetch(FrequencyResult which, cv::Mat& out) override {
     cv::cuda::setDevice(device_);
     switch (which) {
       case FrequencyResult::kEven:
-        even_.download(out);
+        download(even_, out);
         break;
       case FrequencyResult::kOddX:
-        ox_.download(out);
+        download(ox_, out);
         break;
       case FrequencyResult::kOddY:
-        oy_.download(out);
+        download(oy_, out);
         break;
       case FrequencyResult::kOdd:
-        odd_magnitude().download(out);
+        download(odd_magnitude(), out);
         break;
       case FrequencyResult::kDirection:
         if (!have_direction_) {
           angle(ox_, oy_, direction_);
           have_direction_ = true;
         }
-        direction_.download(out);
+        download(direction_, out);
         break;
       case FrequencyResult::kEnergy:
-        energy().download(out);
+        download(energy(), out);
         break;
       case FrequencyResult::kPhase:
         if (!have_phase_) {
@@ -130,7 +153,7 @@ class CudaDeviceFrequency final : public DeviceFrequency {
           angle(odd_magnitude(), even_, phase_);
           have_phase_ = true;
         }
-        phase_.download(out);
+        download(phase_, out);
         break;
       case FrequencyResult::kPhaseCongruency:
         CV_Assert(congruency_.has_value());
@@ -139,24 +162,29 @@ class CudaDeviceFrequency final : public DeviceFrequency {
           have_congruency_ = true;
         }
         // phase_congruency leaves its result here, where it stays until the next image.
-        scratch_c_.download(out);
+        download(scratch_c_, out);
         break;
     }
   }
 
  private:
+  void download(const cv::cuda::GpuMat& from, cv::Mat& to) {
+    from.download(to, stream_);
+    stream_.waitForCompletion();
+  }
+
   /// @brief The even and the odd response of one scale, cropped from the transform's size to the image's.
   void respond(const DeviceScale& scale) {
     const cv::Rect region(cv::Point(0, 0), image_);
 
-    cv::cuda::multiply(spectrum_, scale.even, product_);
-    inverse_->compute(product_, response_);
-    cv::cuda::split(response_, even_planes_.data());
+    cv::cuda::multiply(spectrum_, scale.even, product_, 1, -1, stream_);
+    inverse_->compute(product_, response_, stream_);
+    cv::cuda::split(response_, even_planes_.data(), stream_);
     even_ = even_planes_[0](region);
 
-    cv::cuda::mulSpectrums(spectrum_, scale.odd, product_, 0);
-    inverse_->compute(product_, response_);
-    cv::cuda::split(response_, odd_planes_.data());
+    cv::cuda::mulSpectrums(spectrum_, scale.odd, product_, 0, false, stream_);
+    inverse_->compute(product_, response_, stream_);
+    cv::cuda::split(response_, odd_planes_.data(), stream_);
     ox_ = odd_planes_[swap_odd_ ? 1 : 0](region);
     oy_ = odd_planes_[swap_odd_ ? 0 : 1](region);
   }
@@ -167,24 +195,24 @@ class CudaDeviceFrequency final : public DeviceFrequency {
     const int scales = static_cast<int>(scales_.size());
     for (std::size_t s = 0; s != scales_.size(); ++s) {
       respond(scales_[s]);
-      cv::cuda::magnitude(ox_, oy_, amplitude_);
-      cv::cuda::magnitude(amplitude_, even_, amplitude_);
+      cv::cuda::magnitude(ox_, oy_, amplitude_, stream_);
+      cv::cuda::magnitude(amplitude_, even_, amplitude_, stream_);
       if (s == 0) {
         // The first scale overwrites what the image before left.
-        even_.copyTo(sum_even_);
-        ox_.copyTo(sum_ox_);
-        oy_.copyTo(sum_oy_);
-        amplitude_.copyTo(sum_amplitude_);
-        amplitude_.copyTo(max_amplitude_);
+        even_.copyTo(sum_even_, stream_);
+        ox_.copyTo(sum_ox_, stream_);
+        oy_.copyTo(sum_oy_, stream_);
+        amplitude_.copyTo(sum_amplitude_, stream_);
+        amplitude_.copyTo(max_amplitude_, stream_);
         // The estimate runs on the host with the CPU operators' own functions, on one downloaded plane.
-        if (needs_first_amplitude(*congruency_)) amplitude_.download(host_amplitude_);
+        if (needs_first_amplitude(*congruency_)) download(amplitude_, host_amplitude_);
         threshold_ = noise_threshold(host_amplitude_, scales, *congruency_);
       } else {
-        cv::cuda::add(sum_even_, even_, sum_even_);
-        cv::cuda::add(sum_ox_, ox_, sum_ox_);
-        cv::cuda::add(sum_oy_, oy_, sum_oy_);
-        cv::cuda::add(sum_amplitude_, amplitude_, sum_amplitude_);
-        cv::cuda::max(max_amplitude_, amplitude_, max_amplitude_);
+        cv::cuda::add(sum_even_, even_, sum_even_, cv::noArray(), -1, stream_);
+        cv::cuda::add(sum_ox_, ox_, sum_ox_, cv::noArray(), -1, stream_);
+        cv::cuda::add(sum_oy_, oy_, sum_oy_, cv::noArray(), -1, stream_);
+        cv::cuda::add(sum_amplitude_, amplitude_, sum_amplitude_, cv::noArray(), -1, stream_);
+        cv::cuda::max(max_amplitude_, amplitude_, max_amplitude_, stream_);
       }
     }
     // Every result is read from the sums.
@@ -206,42 +234,42 @@ class CudaDeviceFrequency final : public DeviceFrequency {
     cv::cuda::GpuMat& c = scratch_c_;
 
     // t, which rounding can put above 1, where it has no arc cosine.
-    cv::cuda::add(sum_amplitude_, eps, a);
-    cv::cuda::divide(local, a, a);
-    cv::cuda::min(a, one, a);
+    cv::cuda::add(sum_amplitude_, eps, a, cv::noArray(), -1, stream_);
+    cv::cuda::divide(local, a, a, 1, -1, stream_);
+    cv::cuda::min(a, one, a, stream_);
     // cudaarithm has no acos: acos(t) is the angle of (t, sqrt(1 - t^2)). (1 - t)(1 + t) keeps the precision of
     // 1 - t near 1, which 1 - t * t loses.
-    cv::cuda::subtract(one, a, b);
-    cv::cuda::add(a, one, c);
-    cv::cuda::multiply(b, c, b);
-    cv::cuda::sqrt(b, b);
-    cv::cuda::phase(a, b, b, false);
+    cv::cuda::subtract(one, a, b, cv::noArray(), -1, stream_);
+    cv::cuda::add(a, one, c, cv::noArray(), -1, stream_);
+    cv::cuda::multiply(b, c, b, 1, -1, stream_);
+    cv::cuda::sqrt(b, b, stream_);
+    cv::cuda::phase(a, b, b, false, stream_);
     // The phase deviation factor, max(1 - gain * acos(t), 0).
-    cv::cuda::multiply(b, cv::Scalar(-p.deviation_gain), b);
-    cv::cuda::add(b, one, b);
-    cv::cuda::max(b, zero, b);
+    cv::cuda::multiply(b, cv::Scalar(-p.deviation_gain), b, 1, -1, stream_);
+    cv::cuda::add(b, one, b, cv::noArray(), -1, stream_);
+    cv::cuda::max(b, zero, b, stream_);
     // Times max(energy - T, 0) / (energy + eps).
-    cv::cuda::subtract(local, cv::Scalar(threshold_), a);
-    cv::cuda::max(a, zero, a);
-    cv::cuda::multiply(b, a, b);
-    cv::cuda::add(local, eps, a);
-    cv::cuda::divide(b, a, b);
+    cv::cuda::subtract(local, cv::Scalar(threshold_), a, cv::noArray(), -1, stream_);
+    cv::cuda::max(a, zero, a, stream_);
+    cv::cuda::multiply(b, a, b, 1, -1, stream_);
+    cv::cuda::add(local, eps, a, cv::noArray(), -1, stream_);
+    cv::cuda::divide(b, a, b, 1, -1, stream_);
     // The frequency spread weight, 1 / (1 + exp((cut_off - width) * gain)).
-    cv::cuda::add(max_amplitude_, eps, a);
-    cv::cuda::divide(sum_amplitude_, a, a);
-    cv::cuda::subtract(a, one, a);
-    cv::cuda::multiply(a, cv::Scalar(1.0 / (static_cast<int>(scales_.size()) - 1)), a);
-    cv::cuda::subtract(cv::Scalar(p.cut_off), a, a);
-    cv::cuda::multiply(a, cv::Scalar(p.gain), a);
-    cv::cuda::exp(a, a);
-    cv::cuda::add(a, one, a);
-    cv::cuda::divide(one, a, a);
-    cv::cuda::multiply(b, a, c);
+    cv::cuda::add(max_amplitude_, eps, a, cv::noArray(), -1, stream_);
+    cv::cuda::divide(sum_amplitude_, a, a, 1, -1, stream_);
+    cv::cuda::subtract(a, one, a, cv::noArray(), -1, stream_);
+    cv::cuda::multiply(a, cv::Scalar(1.0 / (static_cast<int>(scales_.size()) - 1)), a, 1, -1, stream_);
+    cv::cuda::subtract(cv::Scalar(p.cut_off), a, a, cv::noArray(), -1, stream_);
+    cv::cuda::multiply(a, cv::Scalar(p.gain), a, 1, -1, stream_);
+    cv::cuda::exp(a, a, stream_);
+    cv::cuda::add(a, one, a, cv::noArray(), -1, stream_);
+    cv::cuda::divide(one, a, a, 1, -1, stream_);
+    cv::cuda::multiply(b, a, c, 1, -1, stream_);
   }
 
   const cv::cuda::GpuMat& energy() {
     if (!have_energy_) {
-      cv::cuda::magnitude(odd_magnitude(), even_, energy_);
+      cv::cuda::magnitude(odd_magnitude(), even_, energy_, stream_);
       have_energy_ = true;
     }
     return energy_;
@@ -249,7 +277,7 @@ class CudaDeviceFrequency final : public DeviceFrequency {
 
   const cv::cuda::GpuMat& odd_magnitude() {
     if (!have_odd_) {
-      cv::cuda::magnitude(ox_, oy_, odd_);
+      cv::cuda::magnitude(ox_, oy_, odd_, stream_);
       have_odd_ = true;
     }
     return odd_;
@@ -258,12 +286,13 @@ class CudaDeviceFrequency final : public DeviceFrequency {
   /// @brief `atan2(y, x)` in radians from -pi to pi, as the CPU's `Polar::phase`.
   void angle(const cv::cuda::GpuMat& x, const cv::cuda::GpuMat& y, cv::cuda::GpuMat& out) {
     // phase gives 0 to 2 pi; fold what is above pi to the range of atan2.
-    cv::cuda::phase(x, y, out, false);
-    cv::cuda::compare(out, cv::Scalar(kPi), mask_, cv::CMP_GT);
-    cv::cuda::subtract(out, cv::Scalar(2.0 * kPi), out, mask_);
+    cv::cuda::phase(x, y, out, false, stream_);
+    cv::cuda::compare(out, cv::Scalar(kPi), mask_, cv::CMP_GT, stream_);
+    cv::cuda::subtract(out, cv::Scalar(2.0 * kPi), out, mask_, -1, stream_);
   }
 
   int device_;
+  cv::cuda::Stream stream_ = cv::cuda::Stream::Null();  // of the last image
   cv::Size image_{};
   cv::Size dft_{};
   bool swap_odd_ = false;

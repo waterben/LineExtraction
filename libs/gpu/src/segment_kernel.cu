@@ -33,10 +33,15 @@ struct MarkChain {
 /// @param point_count The number of points.
 /// @param scratch Device memory for the scan.
 /// @param chain_of Receives the number of the chain of every point.
-void find_chains(const PointRange* chains, int chain_count, int point_count, ScratchAllocator& scratch, int* chain_of) {
-  fill_bytes(chain_of, 0, point_count);
-  for_each_index(chain_count, MarkChain{chains, chain_of}, "launch the kernel that marks the chains");
-  thrust::inclusive_scan(thrust::cuda::par(scratch), chain_of, chain_of + point_count, chain_of,
+void find_chains(const PointRange* chains,
+                 int chain_count,
+                 int point_count,
+                 ScratchAllocator& scratch,
+                 int* chain_of,
+                 StreamHandle stream) {
+  fill_bytes(chain_of, 0, point_count, stream);
+  for_each_index(chain_count, MarkChain{chains, chain_of}, "launch the kernel that marks the chains", stream);
+  thrust::inclusive_scan(thrust::cuda::par(scratch).on(stream), chain_of, chain_of + point_count, chain_of,
                          thrust::maximum<int>());
 }
 
@@ -81,20 +86,22 @@ int cut(const ChainPoint* points,
         const PointRange* chains,
         int chain_count,
         std::pmr::memory_resource& memory,
-        PointRange* pieces) {
+        PointRange* pieces,
+        StreamHandle stream) {
   ScratchAllocator scratch{&memory};
   const DeviceArray<int> chain_of(memory, point_count);
   const DeviceArray<int> marks(memory, point_count);
   const DeviceArray<int> begins(memory, point_count);
-  find_chains(chains, chain_count, point_count, scratch, chain_of.get());
-  fill_bytes(marks.get(), 0, point_count);
+  find_chains(chains, chain_count, point_count, scratch, chain_of.get(), stream);
+  fill_bytes(marks.get(), 0, point_count, stream);
   for_each_index(point_count, MarkPieces{points, chains, chain_of.get(), marks.get()},
-                 "launch the kernel that finds sharp corners");
+                 "launch the kernel that finds sharp corners", stream);
   const auto first = thrust::make_counting_iterator(0);
-  const int* const last =
-      thrust::copy_if(thrust::cuda::par(scratch), first, first + point_count, begins.get(), BeginsPiece{marks.get()});
+  const int* const last = thrust::copy_if(thrust::cuda::par(scratch).on(stream), first, first + point_count,
+                                          begins.get(), BeginsPiece{marks.get()});
   const int count = static_cast<int>(last - begins.get());
-  for_each_index(count, EndPiece{begins.get(), count, point_count, pieces}, "launch the kernel that ends pieces");
+  for_each_index(count, EndPiece{begins.get(), count, point_count, pieces}, "launch the kernel that ends pieces",
+                 stream);
   return count;
 }
 
@@ -219,7 +226,8 @@ int split(const ChainPoint* points,
           int min_pixels,
           float error_distance,
           std::pmr::memory_resource& memory,
-          PointRange* ranges) {
+          PointRange* ranges,
+          StreamHandle stream) {
   ScratchAllocator scratch{&memory};
   // Every range begins at another point, so no level has more ranges than there are points.
   const DeviceArray<PointRange> first_open(memory, point_count);
@@ -233,25 +241,28 @@ int split(const ChainPoint* points,
   PointRange* open = first_open.get();
   PointRange* next_open = second_open.get();
 
-  fill_bytes(ends.get(), 0, point_count);
-  fill_bytes(open_count.get(), 0, 1);
+  fill_bytes(ends.get(), 0, point_count, stream);
+  fill_bytes(open_count.get(), 0, 1, stream);
   const NextLevel first{min_pixels, error_distance, open, open_count.get(), ends.get()};
-  for_each_index(chain_count, TakeChain{first, chains, places.get()}, "launch the kernel that takes the chains");
-  find_chains(chains, chain_count, point_count, scratch, owners.get());
-  for_each_index(point_count, FirstOwner{places.get(), open, owners.get()}, "launch the first kernel of the split");
+  for_each_index(chain_count, TakeChain{first, chains, places.get()}, "launch the kernel that takes the chains",
+                 stream);
+  find_chains(chains, chain_count, point_count, scratch, owners.get(), stream);
+  for_each_index(point_count, FirstOwner{places.get(), open, owners.get()}, "launch the first kernel of the split",
+                 stream);
 
-  for (int count = read_value(open_count.get()); count > 0; count = read_value(open_count.get())) {
-    fill_bytes(farthest.get(), 0, count);
-    for_each_index(point_count, OfferDistance{points, open, owners.get(), farthest.get()},
-                   "launch the distance kernel");
-    fill_bytes(open_count.get(), 0, 1);
+  for (int count = read_value(open_count.get(), stream); count > 0; count = read_value(open_count.get(), stream)) {
+    fill_bytes(farthest.get(), 0, count, stream);
+    for_each_index(point_count, OfferDistance{points, open, owners.get(), farthest.get()}, "launch the distance kernel",
+                   stream);
+    fill_bytes(open_count.get(), 0, 1, stream);
     const NextLevel next{min_pixels, error_distance, next_open, open_count.get(), ends.get()};
-    for_each_index(count, SplitRange{next, points, open, farthest.get(), parts.get()}, "launch the splitting kernel");
+    for_each_index(count, SplitRange{next, points, open, farthest.get(), parts.get()}, "launch the splitting kernel",
+                   stream);
     for_each_index(point_count, NextOwner{parts.get(), next_open, owners.get()},
-                   "launch the kernel that hands points on");
+                   "launch the kernel that hands points on", stream);
     std::swap(open, next_open);
   }
-  return list_ranges(ends.get(), point_count, memory, ranges);
+  return list_ranges(ends.get(), point_count, memory, ranges, stream);
 }
 
 // ----- Fitting -------------------------------------------------------------------------------------------------------
@@ -296,12 +307,13 @@ int cut_on_device(const ChainPoint* points,
                   const PointRange* chains,
                   int chain_count,
                   std::pmr::memory_resource& memory,
-                  PointRange* pieces) {
+                  PointRange* pieces,
+                  StreamHandle stream) {
   if (point_count == 0 || chain_count == 0) return 0;
   // An error an earlier, unrelated call left behind is not this one's.
   static_cast<void>(cudaGetLastError());
   try {
-    return cut(points, point_count, chains, chain_count, memory, pieces);
+    return cut(points, point_count, chains, chain_count, memory, pieces, stream);
   } catch (const thrust::system_error& error) {
     static_cast<void>(cudaGetLastError());
     throw std::runtime_error(std::string(kChainStage) + ": cannot cut the chains: " + error.what());
@@ -315,12 +327,13 @@ int split_on_device(const ChainPoint* points,
                     int min_pixels,
                     float error_distance,
                     std::pmr::memory_resource& memory,
-                    PointRange* ranges) {
+                    PointRange* ranges,
+                    StreamHandle stream) {
   if (point_count == 0 || chain_count == 0) return 0;
   // An error an earlier, unrelated call left behind is not this one's.
   static_cast<void>(cudaGetLastError());
   try {
-    return split(points, point_count, chains, chain_count, min_pixels, error_distance, memory, ranges);
+    return split(points, point_count, chains, chain_count, min_pixels, error_distance, memory, ranges, stream);
   } catch (const thrust::system_error& error) {
     static_cast<void>(cudaGetLastError());
     throw std::runtime_error(std::string(kChainStage) + ": cannot split the chains: " + error.what());
@@ -332,16 +345,17 @@ void fit_on_device(const ChainPoint* points,
                    const PointRange* ranges,
                    int range_count,
                    std::pmr::memory_resource& memory,
-                   FittedRange* fitted) {
+                   FittedRange* fitted,
+                   StreamHandle stream) {
   if (range_count == 0) return;
   static_cast<void>(cudaGetLastError());
   try {
     ScratchAllocator scratch{&memory};
     const DeviceArray<FitSums> before(memory, point_count + 1);
     const auto first = thrust::make_counting_iterator(0);
-    thrust::transform_exclusive_scan(thrust::cuda::par(scratch), first, first + point_count + 1, before.get(),
-                                     SumsOfPoint{points, point_count}, FitSums{}, AddSums{});
-    for_each_index(range_count, FitRange{points, ranges, before.get(), fitted}, "launch the fitting kernel");
+    thrust::transform_exclusive_scan(thrust::cuda::par(scratch).on(stream), first, first + point_count + 1,
+                                     before.get(), SumsOfPoint{points, point_count}, FitSums{}, AddSums{});
+    for_each_index(range_count, FitRange{points, ranges, before.get(), fitted}, "launch the fitting kernel", stream);
   } catch (const thrust::system_error& error) {
     static_cast<void>(cudaGetLastError());
     throw std::runtime_error(std::string(kChainStage) + ": cannot fit the ranges: " + error.what());

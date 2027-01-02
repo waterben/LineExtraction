@@ -221,13 +221,14 @@ void sum_in_launches(const DeviceGradient<T>& gradient,
                      PutRegions put_regions,
                      const LbdWeights& weights,
                      std::pmr::memory_resource& memory,
-                     float* sums) {
+                     float* sums,
+                     StreamHandle stream) {
   const int rows = weights.bands * weights.band_width;
   const std::size_t local_count = 3 * static_cast<std::size_t>(weights.band_width);
   const DeviceBlock local_weights(memory, local_count * sizeof(float));
   const DeviceBlock row_weights(memory, static_cast<std::size_t>(rows) * sizeof(float));
-  upload(weights.local, local_count * sizeof(float), local_weights.as<void>(), kStage);
-  upload(weights.rows, static_cast<std::size_t>(rows) * sizeof(float), row_weights.as<void>(), kStage);
+  upload(weights.local, local_count * sizeof(float), local_weights.as<void>(), kStage, stream);
+  upload(weights.rows, static_cast<std::size_t>(rows) * sizeof(float), row_weights.as<void>(), kStage, stream);
 
   const std::size_t sums_per_region = static_cast<std::size_t>(kSumsPerBand) * static_cast<std::size_t>(weights.bands);
   for (std::size_t first = 0; first != count;) {
@@ -238,16 +239,23 @@ void sum_in_launches(const DeviceGradient<T>& gradient,
     const DeviceBlock band_sums(memory, taken * sums_per_region * sizeof(float));
     put_regions(first, taken, regions.as<LbdRegion>());
 
-    sum_rows<T><<<blocks_for(taken * static_cast<std::size_t>(rows)), kThreadsPerBlock>>>(
+    sum_rows<T><<<blocks_for(taken * static_cast<std::size_t>(rows)), kThreadsPerBlock, 0, stream>>>(
         gradient, regions.as<LbdRegion>(), taken, rows, row_weights.as<float>(), row_sums.as<RowSums>());
     check(cudaGetLastError(), kStage, "launch the row kernel");
-    sum_bands<<<blocks_for(taken * static_cast<std::size_t>(weights.bands)), kThreadsPerBlock>>>(
+    sum_bands<<<blocks_for(taken * static_cast<std::size_t>(weights.bands)), kThreadsPerBlock, 0, stream>>>(
         row_sums.as<RowSums>(), taken, weights.bands, weights.band_width, local_weights.as<float>(),
         band_sums.as<float>());
     check(cudaGetLastError(), kStage, "launch the band kernel");
-    check(cudaMemcpy(sums + first * sums_per_region, band_sums.as<void>(), taken * sums_per_region * sizeof(float),
-                     cudaMemcpyDeviceToHost),
-          kStage, "download the band sums");
+    float* const target = sums + first * sums_per_region;
+    const std::size_t bytes = taken * sums_per_region * sizeof(float);
+    // The download ends the launch's work on the stream, so the blocks can go back to the pool.
+    if (stream == nullptr) {
+      check(cudaMemcpy(target, band_sums.as<void>(), bytes, cudaMemcpyDeviceToHost), kStage, "download the band sums");
+    } else {
+      check(cudaMemcpyAsync(target, band_sums.as<void>(), bytes, cudaMemcpyDeviceToHost, stream), kStage,
+            "download the band sums");
+      check(cudaStreamSynchronize(stream), kStage, "wait for the band sums");
+    }
     first = end;
   }
 }
@@ -278,14 +286,15 @@ void lbd_band_sums_on_device(const HostGradient<T>& gradient,
       [&](std::size_t first, std::size_t count, LbdRegion* target) {
         upload(regions.data() + first, count * sizeof(LbdRegion), target, kStage);
       },
-      weights, memory, sums);
+      weights, memory, sums, nullptr);
 }
 
 void lbd_band_sums_of_chains(const ChainRegions& chains,
                              const std::vector<int>& pixels,
                              const LbdWeights& weights,
                              std::pmr::memory_resource& memory,
-                             float* sums) {
+                             float* sums,
+                             StreamHandle stream) {
   // An error an earlier, unrelated call left behind is not this one's.
   static_cast<void>(cudaGetLastError());
   const int rows = weights.bands * weights.band_width;
@@ -295,11 +304,11 @@ void lbd_band_sums_of_chains(const ChainRegions& chains,
       // From one point to the next a chain advances by at most the diagonal of a pixel.
       [&](std::size_t segment) { return std::int64_t{3} * pixels[segment] / 2; },
       [&](std::size_t first, std::size_t count, LbdRegion* target) {
-        find_regions<<<blocks_for(count), kThreadsPerBlock>>>(chains.points, chains.segments + first, count, rows,
-                                                              target);
+        find_regions<<<blocks_for(count), kThreadsPerBlock, 0, stream>>>(chains.points, chains.segments + first, count,
+                                                                         rows, target);
         check(cudaGetLastError(), kStage, "launch the kernel that places the regions");
       },
-      weights, memory, sums);
+      weights, memory, sums, stream);
 }
 
 template void lbd_band_sums_on_device<short>(const HostGradient<short>&,

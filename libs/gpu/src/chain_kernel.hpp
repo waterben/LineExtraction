@@ -10,6 +10,7 @@
 #pragma once
 
 #include "device_image.hpp"
+#include "stream_handle.hpp"
 #include <gpu/detail/chain_types.hpp>
 
 #include <memory_resource>
@@ -46,7 +47,8 @@ struct ChainCounts {
                                          int high,
                                          std::pmr::memory_resource& memory,
                                          ChainPoint* points,
-                                         PointRange* chains);
+                                         PointRange* chains,
+                                         StreamHandle stream = nullptr);
 
 }  // namespace detail
 }  // namespace lsfm

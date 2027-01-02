@@ -11,6 +11,7 @@
 
 #include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/device_view.hpp>
 #include <lfd/detail/lbd_bands.hpp>
 #include <opencv2/core.hpp>
 
@@ -54,23 +55,45 @@ class DeviceLineChains {
   /// @param settings The settings.
   /// @param times Receives how long each stage took. The device then finishes a stage before the next one is started,
   /// so all of them together take longer than without. May be null.
+  /// @param stream The stream the upload and the work run on.
   /// @return The points, the chains and the segments of `detect_line_chains`.
   /// @throws cv::Exception For what `detect_line_chains` refuses, and for a region of a larger image, whose surrounding
   /// pixels the CPU would read.
   /// @throws std::runtime_error When a CUDA call of the kernels fails.
   /// @throws std::bad_alloc When the device memory does not suffice for the kernels. OpenCV holds the images and the
   /// results on the device and does the copies; it reports both failures as a `cv::Exception`.
-  [[nodiscard]] LineChains detect(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times = nullptr);
+  [[nodiscard]] LineChains detect(const cv::Mat& image,
+                                  const ChainSettings& settings,
+                                  ChainTimes* times = nullptr,
+                                  DeviceStream stream = {});
+
+  /// @brief Do the same for an image that is on the device, which is read on the stream and not copied.
+  /// @param image A view `check_device_image` accepts for the device of this object.
+  /// @param settings The settings.
+  /// @param times As in the other overload; there is no upload.
+  /// @param stream The stream the work runs on.
+  /// @return The points, the chains and the segments of `detect_line_chains`.
+  /// @throws std::invalid_argument For a view of another image or device.
+  /// @throws std::runtime_error When a CUDA call of the kernels fails.
+  /// @throws std::bad_alloc When the device memory does not suffice for the kernels.
+  [[nodiscard]] LineChains detect(const DeviceImageView& image,
+                                  const ChainSettings& settings,
+                                  ChainTimes* times = nullptr,
+                                  DeviceStream stream = {});
 
   /// @brief Do the same for a frame whose upload was started, after waiting for that upload.
   /// @param frame The frame, on the device of this object.
   /// @param settings The settings.
   /// @param times As in the other overload; the upload is what of it was left to wait for.
+  /// @param stream The stream the work runs on.
   /// @return The points, the chains and the segments of `detect_line_chains`.
   /// @throws cv::Exception As the other overload does, and for a frame without an image or on another device.
   /// @throws std::runtime_error When a CUDA call of the kernels fails.
   /// @throws std::bad_alloc When the device memory does not suffice for the kernels.
-  [[nodiscard]] LineChains detect(DeviceFrame& frame, const ChainSettings& settings, ChainTimes* times = nullptr);
+  [[nodiscard]] LineChains detect(DeviceFrame& frame,
+                                  const ChainSettings& settings,
+                                  ChainTimes* times = nullptr,
+                                  DeviceStream stream = {});
 
   /// @brief Compute the LBD descriptors of the segments the last `detect` found, from the segments and the gradient it
   /// left in device memory.
@@ -83,9 +106,9 @@ class DeviceLineChains {
   [[nodiscard]] cv::Mat describe(const LbdBands<float>& bands);
 
  private:
-  // Find the chains of an image that was checked, whose derivatives `derive` computes.
+  // Find the chains of an image that was checked, whose derivatives `derive` computes, on a stream.
   template <class Derive>
-  LineChains find(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times, Derive derive);
+  LineChains find(cv::Size size, const ChainSettings& settings, ChainTimes* times, DeviceStream stream, Derive derive);
 
   struct Impl;
   std::unique_ptr<Impl> impl_;

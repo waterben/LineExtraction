@@ -10,6 +10,7 @@
 #pragma once
 
 #include <gpu/backend.hpp>
+#include <gpu/device_view.hpp>
 #include <imgproc/gradient.hpp>
 #include <opencv2/core.hpp>
 
@@ -103,6 +104,23 @@ class SwitchedGradient : public Gradient<uchar, short, float, float> {
   /// @param img A single-channel 8-bit image.
   /// @throws std::invalid_argument When the image is not `CV_8UC1` or is empty.
   void process(const cv::Mat& img) override;
+
+  /// @brief The same, with the work on the device on a stream.
+  /// @param img A single-channel 8-bit image.
+  /// @param stream The stream the upload, the filters and later downloads run on; it must outlive the reading of the
+  /// results.
+  /// @throws std::invalid_argument As `process` does.
+  void process(const cv::Mat& img, DeviceStream stream);
+
+  /// @brief Compute the gradient of an image that is on the policy's device, without copying it to the host.
+  ///
+  /// The results are those `process` gives for the same pixels. In mode auto the device is taken whatever the size.
+  /// Where the policy takes the CPU, or the device fails, the image is copied to the host first.
+  /// @param img A view of a `CV_8UC1` image, which is read on the stream.
+  /// @param stream The stream the work and later downloads run on; it must outlive the reading of the results.
+  /// @throws std::invalid_argument For a view of another image or of memory not on the policy's device.
+  /// @throws cv::Exception When the image cannot be copied to the host for the CPU.
+  void process(const DeviceImageView& img, DeviceStream stream = {});
 
   /// @brief The backend of the last `process`.
   /// @return The CPU before the first call.

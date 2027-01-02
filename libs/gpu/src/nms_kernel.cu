@@ -90,12 +90,13 @@ void suppress_on_device(DeviceImage<const short> gx,
                         const Suppression& suppression,
                         DeviceImage<const int> magnitude,
                         DeviceImage<signed char> direction_map,
-                        DeviceImage<unsigned char> seeds) {
+                        DeviceImage<unsigned char> seeds,
+                        StreamHandle stream) {
   // An error an earlier, unrelated call left behind is not this one's.
   static_cast<void>(cudaGetLastError());
   const dim3 tile(kTileCols, kTileRows);
   const dim3 grid = grid_over(rows, cols, kTileRows, kTileCols);
-  suppress<<<grid, tile>>>(gx, gy, rows, cols, suppression, magnitude, direction_map, seeds);
+  suppress<<<grid, tile, 0, stream>>>(gx, gy, rows, cols, suppression, magnitude, direction_map, seeds);
   check(cudaGetLastError(), "edge source", "launch the suppression kernel");
 }
 

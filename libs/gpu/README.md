@@ -38,6 +38,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedStereoLineMatcher** | `gpu/line_matcher.hpp` | The matches of the lines of a rectified stereo image pair, from the candidate pairs to the check of both directions on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedMotionLineMatcher** | `gpu/line_matcher.hpp` | The same for the lines of two frames of a video |
 | **LsdChains** | `gpu/lsd_chains.hpp` | A line segment detector that links edge pixels by local rules, from the image to the segments on the CPU or on a CUDA device as the policy decides per image |
+| **DeviceImageView**, **DeviceStream** | `gpu/device_view.hpp` | An image that is on the device already, and the CUDA stream the work runs on |
 | **LineStream** | `gpu/line_stream.hpp` | Detects the segments of `LsdChains` frame after frame in the background, for a camera or a video, with their LBD descriptors where asked for |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_edges** | `gpu/calibrate.hpp` | Times the edge sources of the Sobel, Scharr and Laplace kind the same way and adds them to the device's `Calibration` |
@@ -133,6 +134,47 @@ default.
 loads the calibration, once per device and process; mode `cpu` touches no GPU. In mode `cuda` on a machine without a usable
 device, the choice is the CPU and one warning goes to `std::cerr`.
 
+## Images on the device, and streams
+
+An image that is on a CUDA device already, say from a renderer, a camera driver or an
+earlier stage, does not have to go through host memory. `gpu/device_view.hpp` has a view of
+it, which owns nothing and names no CUDA type, and `DeviceStream`, which holds a
+`cudaStream_t`:
+
+```cpp
+#include <gpu/device_view.hpp>
+
+cv::cuda::GpuMat image = ...;                                       // CV_8UC1
+cv::cuda::Stream stream(cudaStreamNonBlocking);
+const auto view = lsfm::DeviceImageView::of(image);                 // no copy
+const lsfm::DeviceStream on(stream.cudaPtr());
+
+lsfm::LsdChains<float> detector(lsfm::BackendPolicy::from_environment());
+detector.detect(view, on);                                          // returns when the segments are here
+```
+
+`LsdChains`, `LineStream::push`, `SwitchedGradient`, `SwitchedQuadratureLgf` and
+`SwitchedPhaseCongruency` take a view, and each of them takes a stream for a host image too.
+Their results are those of the same pixels in host memory. In mode `auto` the device is
+taken for a view whatever its size, since nothing is copied. Where the policy takes the CPU,
+or the device fails, the image is copied to the host first. A view is an image of its own: a
+region of a larger device image is read without the pixels around it. A view of host memory,
+or of memory of another device than the policy's, is refused with `std::invalid_argument`.
+
+The image is read on the stream, after what was queued there before; whoever wrote it on
+another stream or from the host orders that write before the call. The calls of `LsdChains`
+return when the segments are in host memory, and `LineStream::push` returns once the copy of
+the frame is queued, so work queued on the same stream afterwards may change the frame.
+
+Work given a stream of its own runs there alone, so two detectors on two threads overlap.
+Without one, everything runs on the default stream and they take turns, unless the program is
+built with CUDA's per-thread default stream. A stream has to be non-blocking
+(`cudaStreamNonBlocking`) to run beside the default one. `LineStream` detects on a
+non-blocking stream of its own. The memory the kernels read is taken from a pool of the
+object, so a stream given to one object has to outlive its calls.
+
+How much this saves is in [the report](../../docs/results/gpu-device-input.md).
+
 ## The switched gradient
 
 `SwitchedGradient` is a `GradientI<uchar, short, float, float>`: `gx` and `gy`
@@ -155,8 +197,8 @@ than the kernel's reach (half its taps) on a side also runs on the CPU: the GPU
 filters reflect a border once, the CPU's periodically.
 An image that is a region of a larger one runs on the CPU too, which reads the
 pixels around the region from its parent. The device saturates the derivatives to
-`short` before the magnitude and the direction, as the CPU does. The input is a host image, so no header names
-a CUDA type; a stage that keeps its image on the device is a later step.
+`short` before the magnitude and the direction, as the CPU does. The input is a host image or, as a
+[view](#images-on-the-device-and-streams), one on the device; no header names a CUDA type.
 The Gaussian's `scale` defaults to 100: the CPU class's default of 1 rounds a
 `short` kernel to zero.
 

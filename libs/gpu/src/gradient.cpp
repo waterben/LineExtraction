@@ -6,6 +6,7 @@
 //*****************************************************************************************
 #include "device_gradient.hpp"
 #include "device_support.hpp"
+#include <gpu/detail/device_view_check.hpp>
 #include <gpu/gradient.hpp>
 #include <imgproc/derivative.hpp>
 #include <imgproc/derivative_gradient.hpp>
@@ -133,6 +134,34 @@ struct SwitchedGradient::Impl {
 
   bool on_device() const { return choice.backend == Backend::kCuda; }
 
+  /// @brief Run an image on the device where that was chosen, and say where it ran.
+  /// @param choice The choice so far.
+  /// @param run Hands the image to the device gradient.
+  /// @return True when the device has the results; else the CPU has to compute them.
+  template <class Run>
+  bool run_on_device(BackendChoice choice_, const Run& run) {
+    if (choice_.backend == Backend::kCuda) {
+      try {
+        if (!device) device = detail::make_device_gradient(kernels.derivative, kernels.smoothing, policy.device);
+        if (device) {
+          run(*device);
+          choice = std::move(choice_);
+          return true;
+        }
+        choice_ = BackendChoice{Backend::kCpu, "this build has no CUDA gradient"};
+      } catch (const std::exception& e) {
+        // A device error leaves no half-written result behind: the image runs on the CPU and says why.
+        device.reset();
+        choice_ = BackendChoice{Backend::kCpu, std::string("the device failed (") + e.what() + "); ran on the CPU"};
+      }
+    }
+    choice = std::move(choice_);
+    return false;
+  }
+
+  /// @brief Forget the results of the last image.
+  void forget() { have_gx = have_gy = have_mag = have_dir = false; }
+
   /// @brief Download one result of the device gradient the first time it is read.
   const cv::Mat& fetch(detail::DeviceResult which, cv::Mat& cache, bool& have) const {
     if (!have) {
@@ -152,12 +181,14 @@ SwitchedGradient::SwitchedGradient(const GradientSpec& spec, const BackendPolicy
 
 SwitchedGradient::~SwitchedGradient() = default;
 
-void SwitchedGradient::process(const cv::Mat& img) {
+void SwitchedGradient::process(const cv::Mat& img) { process(img, DeviceStream()); }
+
+void SwitchedGradient::process(const cv::Mat& img, DeviceStream stream) {
   if (img.empty() || img.type() != CV_8UC1) {
     throw std::invalid_argument("SwitchedGradient needs a non-empty single-channel 8-bit image");
   }
   Impl& impl = *impl_;
-  impl.have_gx = impl.have_gy = impl.have_mag = impl.have_dir = false;
+  impl.forget();
 
   BackendChoice choice;
   std::optional<std::string> reason = detail::reason_to_filter_on_cpu(img, impl.kernels.derivative.total());
@@ -171,26 +202,36 @@ void SwitchedGradient::process(const cv::Mat& img) {
     choice = choose_backend(impl.policy, work, impl.context);
   }
 
-  if (choice.backend == Backend::kCuda) {
-    try {
-      if (!impl.device) {
-        impl.device = detail::make_device_gradient(impl.kernels.derivative, impl.kernels.smoothing, impl.policy.device);
-      }
-      if (impl.device) {
-        impl.device->process(img);
-        impl.choice = std::move(choice);
-        return;
-      }
-      choice = BackendChoice{Backend::kCpu, "this build has no CUDA gradient"};
-    } catch (const std::exception& e) {
-      // A device error leaves no half-written result behind: the image runs on the CPU and says why.
-      impl.device.reset();
-      choice = BackendChoice{Backend::kCpu, std::string("the device failed (") + e.what() + "); ran on the CPU"};
-    }
+  if (impl.run_on_device(std::move(choice), [&](detail::DeviceGradient& device) { device.process(img, stream); })) {
+    return;
   }
-  impl.choice = std::move(choice);
-
   std::visit([&img](auto& gradient) { gradient.process(img); }, impl.cpu);
+}
+
+void SwitchedGradient::process(const DeviceImageView& img, DeviceStream stream) {
+  Impl& impl = *impl_;
+  detail::check_device_image(img, impl.policy.device, "SwitchedGradient");
+  impl.forget();
+
+  BackendChoice choice;
+  std::optional<std::string> reason =
+      detail::reason_to_filter_on_cpu(cv::Size(img.cols, img.rows), impl.kernels.derivative.total());
+  if (!reason) reason = impl.reason_for_kernels;
+  if (reason) {
+    choice = BackendChoice{Backend::kCpu, *std::move(reason)};
+  } else {
+    Workload work;
+    work.operation = impl.operation;
+    work.pixels = static_cast<std::uint64_t>(img.rows) * static_cast<std::uint64_t>(img.cols);
+    work.on_device = true;
+    choice = choose_backend(impl.policy, work, impl.context);
+  }
+
+  if (impl.run_on_device(std::move(choice), [&](detail::DeviceGradient& device) { device.process(img, stream); })) {
+    return;
+  }
+  const cv::Mat host = detail::download_device_image(img, stream);
+  std::visit([&host](auto& gradient) { gradient.process(host); }, impl.cpu);
 }
 
 Backend SwitchedGradient::backend() const { return impl_->choice.backend; }

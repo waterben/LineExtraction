@@ -13,6 +13,7 @@
 #include <gpu/backend.hpp>
 #include <gpu/detail/chain_switch.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/device_view.hpp>
 #include <lsd/lsd_base.hpp>
 #include <lsd/lsd_cc.hpp>
 #include <opencv2/core.hpp>
@@ -172,6 +173,29 @@ class LsdChains : public LsdBase<FT> {
   void detect(const cv::Mat& image) override {
     this->clearData();
     this->lineSegments_ = detail::to_line_segments<FT>(switch_.detect(image, settings_));
+  }
+
+  /// @brief The same, with the work on the device on a stream, so that it runs beside work on other streams.
+  /// @param image The image, as in `detect`.
+  /// @param stream The stream the upload and the kernels run on, on the policy's device.
+  /// @throws std::invalid_argument As `detect` does.
+  void detect(const cv::Mat& image, DeviceStream stream) {
+    this->clearData();
+    this->lineSegments_ = detail::to_line_segments<FT>(switch_.detect(image, settings_, stream));
+  }
+
+  /// @brief Find the line segments of an image that is on the policy's device, without copying it to the host.
+  ///
+  /// The segments are those `detect` finds in the same pixels. In mode auto the device is taken whatever the size of
+  /// the image. Where the policy takes the CPU, or the device fails, the image is copied to the host first.
+  /// @param image A view of a `CV_8UC1` image with 1 to 32767 rows and columns, which is read on the stream.
+  /// @param stream The stream the work runs on; the call returns when it is done.
+  /// @throws std::invalid_argument For a view of another image, or of memory not on the policy's device, and when the
+  /// upper threshold is below the lower one. The detector then holds no lines.
+  /// @throws cv::Exception When the image cannot be copied to the host for the CPU.
+  void detect(const DeviceImageView& image, DeviceStream stream = {}) {
+    this->clearData();
+    this->lineSegments_ = detail::to_line_segments<FT>(switch_.detect(image, settings_, stream));
   }
 
   /// @brief The backend of the last `detect`.

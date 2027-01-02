@@ -49,5 +49,10 @@ void check_max_gap(int max_gap);
 /// @return True for fewer than three rows or columns; such an image has no edge pixel.
 [[nodiscard]] inline bool is_all_frame(const cv::Mat& image) { return image.rows < 3 || image.cols < 3; }
 
+/// @brief The same for the size of an image.
+/// @param size The size.
+/// @return True for fewer than three rows or columns.
+[[nodiscard]] inline bool is_all_frame(const cv::Size& size) { return size.height < 3 || size.width < 3; }
+
 }  // namespace detail
 }  // namespace lsfm

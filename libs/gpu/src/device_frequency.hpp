@@ -10,6 +10,7 @@
 #pragma once
 
 #include <gpu/detail/frequency_bank.hpp>
+#include <gpu/device_view.hpp>
 #include <opencv2/core.hpp>
 
 #include <cstddef>
@@ -46,9 +47,16 @@ class DeviceFrequency {
 
   /// @brief Upload an image and compute the responses of the bank on the device.
   /// @param img A single-channel 8-bit host image of the bank's image size.
-  virtual void process(const cv::Mat& img) = 0;
+  /// @param stream The stream the work runs on, which `fetch` takes too.
+  virtual void process(const cv::Mat& img, DeviceStream stream) = 0;
 
-  /// @brief Download one result of the last `process`; a derived result is computed on the device when first asked for.
+  /// @brief Compute the responses of the bank for an image that is on the device.
+  /// @param img A view `check_device_image` accepts, of the bank's image size.
+  /// @param stream The stream the work runs on, which `fetch` takes too.
+  virtual void process(const DeviceImageView& img, DeviceStream stream) = 0;
+
+  /// @brief Download one result of the last `process`, on its stream; a derived result is computed on the device when
+  /// first asked for.
   /// @param which The result.
   /// @param[out] out The host image.
   virtual void fetch(FrequencyResult which, cv::Mat& out) = 0;

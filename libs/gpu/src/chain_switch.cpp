@@ -7,6 +7,7 @@
 #include "device_support.hpp"
 #include <gpu/detail/chain_switch.hpp>
 #include <gpu/detail/device_line_chains.hpp>
+#include <gpu/detail/device_view_check.hpp>
 #include <gpu/lsd_chains.hpp>
 
 #include <cmath>
@@ -99,6 +100,32 @@ BackendChoice choose_chain_backend(const cv::Mat& image,
   return chosen;
 }
 
+void check_detector_image(const DeviceImageView& image, int device) {
+  check_device_image(image, device, "LsdChains");
+  if (image.rows > kLargestSide || image.cols > kLargestSide) {
+    throw std::invalid_argument("LsdChains takes at most " + std::to_string(kLargestSide) + " rows and columns, got " +
+                                std::to_string(image.cols) + "x" + std::to_string(image.rows));
+  }
+}
+
+BackendChoice choose_chain_backend(const DeviceImageView& image,
+                                   const ChainSettings& settings,
+                                   const BackendPolicy& policy,
+                                   const BackendContext& context) {
+  Workload work;
+  work.operation = lsd_chains_operation();
+  work.pixels = static_cast<std::uint64_t>(image.rows) * static_cast<std::uint64_t>(image.cols);
+  work.on_device = true;
+  BackendChoice chosen = choose_backend(policy, work, context);
+  if (chosen.backend == Backend::kCuda) {
+    const auto taps = static_cast<std::size_t>(settings.kernel_size);
+    if (std::optional<std::string> reason = reason_to_filter_on_cpu(cv::Size(image.cols, image.rows), taps)) {
+      return BackendChoice{Backend::kCpu, std::move(*reason)};
+    }
+  }
+  return chosen;
+}
+
 BackendChoice device_failed(const std::exception& error) {
   return BackendChoice{Backend::kCpu, std::string("the device failed (") + error.what() + "); ran on the CPU"};
 }
@@ -119,7 +146,7 @@ ChainSwitch::ChainSwitch(const BackendPolicy& policy, const BackendContext& cont
 
 ChainSwitch::~ChainSwitch() = default;
 
-LineChains ChainSwitch::detect(const cv::Mat& image, const ChainSettings& settings) {
+LineChains ChainSwitch::detect(const cv::Mat& image, const ChainSettings& settings, DeviceStream stream) {
   check_detector_image(image);
   check_chain_settings(settings);
   check_threshold_order(settings);
@@ -130,7 +157,7 @@ LineChains ChainSwitch::detect(const cv::Mat& image, const ChainSettings& settin
   if (choice.backend == Backend::kCuda) {
     try {
       if (!impl.device) impl.device = std::make_unique<DeviceLineChains>(impl.policy.device);
-      found = impl.device->detect(image, settings);
+      found = impl.device->detect(image, settings, nullptr, stream);
     } catch (const std::exception& e) {
       // The device state may hold less than its bookkeeping says, so the next image starts with a new one.
       impl.device.reset();
@@ -138,6 +165,29 @@ LineChains ChainSwitch::detect(const cv::Mat& image, const ChainSettings& settin
     }
   }
   if (choice.backend == Backend::kCpu) found = detect_line_chains(image, settings);
+
+  impl.choice = std::move(choice);
+  return found;
+}
+
+LineChains ChainSwitch::detect(const DeviceImageView& image, const ChainSettings& settings, DeviceStream stream) {
+  Impl& impl = *impl_;
+  check_detector_image(image, impl.policy.device);
+  check_chain_settings(settings);
+  check_threshold_order(settings);
+
+  BackendChoice choice = choose_chain_backend(image, settings, impl.policy, impl.context);
+  LineChains found;
+  if (choice.backend == Backend::kCuda) {
+    try {
+      if (!impl.device) impl.device = std::make_unique<DeviceLineChains>(impl.policy.device);
+      found = impl.device->detect(image, settings, nullptr, stream);
+    } catch (const std::exception& e) {
+      impl.device.reset();
+      choice = device_failed(e);
+    }
+  }
+  if (choice.backend == Backend::kCpu) found = detect_line_chains(download_device_image(image, stream), settings);
 
   impl.choice = std::move(choice);
   return found;
