@@ -14,6 +14,7 @@ Usage::
 
     bazel run //evaluation/python:junction_benchmark
     bazel run //evaluation/python:junction_benchmark -- --limit 20 --jobs 4
+    bazel run //evaluation/python:junction_benchmark -- --min-length 8
 
 Output:
     Two Markdown tables printed to stdout.
@@ -148,10 +149,11 @@ def rendered_cases(limit: int | None) -> list[Case]:
     return cases
 
 
-def score_image(job: tuple[int, Case]) -> tuple[int, np.ndarray]:
+def score_image(job: tuple[int, Case, float]) -> tuple[int, np.ndarray]:
     """Count the junctions found in one image and those that match.
 
-    :param job: Index of the image in its dataset and its case.
+    :param job: Index of the image in its dataset, its case and the shortest
+        segment that takes part in junctions.
     :return: Number of known junctions, and one row ``(found, matched per
         tolerance)`` for each of :data:`MIN_BRANCHES` and a last one for the
         random junctions.
@@ -160,13 +162,15 @@ def score_image(job: tuple[int, Case]) -> tuple[int, np.ndarray]:
 
     from lsfm.synthetic import evaluate_junctions
 
-    index, (image, known) = job
+    index, (image, known), min_length = job
     if isinstance(image, Path):
         image = np.array(Image.open(image).convert("L"))
 
     detector = le_lsd.LsdEL()
     detector.detect(image)
-    junctions = le_lsd.LineGraphBuilder().build(detector).constraints()
+    options = le_lsd.LineGraphOptions()
+    options.min_length = min_length
+    junctions = le_lsd.LineGraphBuilder(options).build(detector).constraints()
     lengths = np.array([s.length for s in detector.line_segments()])
     offsets = junctions.offsets
     second = np.array(
@@ -193,15 +197,18 @@ def score_image(job: tuple[int, Case]) -> tuple[int, np.ndarray]:
     return len(known), np.array(rows)
 
 
-def score_dataset(cases: list[Case], jobs: int) -> tuple[int, int, np.ndarray]:
+def score_dataset(
+    cases: list[Case], jobs: int, min_length: float
+) -> tuple[int, int, np.ndarray]:
     """Sum the counts of all images of a dataset.
 
     :param cases: The images with their known junctions.
     :param jobs: Number of processes.
+    :param min_length: Shortest segment that takes part in junctions, in pixels.
     :return: Number of images, of known junctions, and the summed rows of
         :func:`score_image`.
     """
-    work = list(enumerate(cases))
+    work = [(index, case, min_length) for index, case in enumerate(cases)]
     if jobs > 1:
         with multiprocessing.Pool(jobs) as pool:
             results = pool.map(score_image, work, chunksize=1)
@@ -278,6 +285,13 @@ def main() -> None:
     parser.add_argument(
         "--jobs", type=_positive, default=1, help="Processes (default: 1)."
     )
+    parser.add_argument(
+        "--min-length",
+        type=float,
+        default=0.0,
+        help="Shortest segment that takes part in junctions, in pixels "
+        "(default: 0, every segment).",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -295,10 +309,10 @@ def main() -> None:
             )
             continue
         log.info("Scoring %s: %d images", title, len(cases))
-        scores[title] = score_dataset(cases, args.jobs)
+        scores[title] = score_dataset(cases, args.jobs, args.min_length)
     cases = rendered_cases(args.limit)
     log.info("Scoring the rendered scene: %d views", len(cases))
-    scores["Rendered church"] = score_dataset(cases, args.jobs)
+    scores["Rendered church"] = score_dataset(cases, args.jobs, args.min_length)
 
     print(format_tables(scores))
 

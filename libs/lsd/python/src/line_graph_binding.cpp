@@ -92,6 +92,7 @@ void bindOptions(py::module_& m, const std::string& suffix) {
   using Options = LineGraphOptions<FT>;
   py::class_<Options>(m, ("LineGraphOptions" + suffix).c_str(), "Settings of LineGraphBuilder; lengths are in pixels.")
       .def(py::init<>(), "Create the default settings.")
+      .def_readwrite("min_length", &Options::min_length, "Shortest segment that takes part in a junction.")
       .def_readwrite("max_gap", &Options::max_gap, "Farthest a segment may end before a junction.")
       .def_readwrite("max_overshoot", &Options::max_overshoot,
                      "Farthest a segment may run past a junction and still end at it.")

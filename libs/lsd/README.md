@@ -531,6 +531,12 @@ for others the uncertainty is a rule of thumb from the segment's length. Only
 `LsdCC`, `LsdCP`, `LsdEL` and `LsdEP` also tell the edge chains; for others a
 corner is reported as `L`.
 
+On textured photos most of the build goes into very short segments.
+`LineGraphOptions::min_length` leaves those shorter than it out of the junctions,
+while each keeps its edge. At 8 px the build is about three times faster than
+with every segment (0, the default), and junctions between short pieces are lost.
+See the [line graph report](../../docs/results/line-graph.md#short-segments).
+
 `LineGraph::constraints()` exports the validated junctions for a reconstruction,
 as flat arrays: junction `j`, seen at `positions[j]` with `covariances[j]`, lies
 on the lines `lines[offsets[j]]` to `lines[offsets[j + 1] - 1]`. Where

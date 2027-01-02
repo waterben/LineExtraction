@@ -412,6 +412,22 @@ TEST(LineGraph, SetsUnusableSegmentsApart) {
   }
 }
 
+TEST(LineGraph, LeavesShortSegmentsOutOfJunctions) {
+  // A corner of two long segments, and a short one that ends at it too.
+  const std::vector<Segment> segments{segment(10, 50, 50, 50), segment(50, 50, 50, 90), segment(50, 50, 55, 45)};
+
+  EXPECT_EQ(Builder().build(segments).constraints(false).lines, (std::vector<std::size_t>{0, 1, 2}));
+
+  Options longer;
+  longer.min_length = 8;
+  const Graph graph = Builder(longer).build(segments);
+  EXPECT_EQ(graph.constraints(false).lines, (std::vector<std::size_t>{0, 1}));
+  // The short segment keeps its edge, between two endpoints of its own.
+  ASSERT_EQ(graph.edges().size(), 3U);
+  EXPECT_EQ(graph.nodes()[graph.edges()[2].start].type, LineNodeType::Endpoint);
+  EXPECT_EQ(graph.nodes()[graph.edges()[2].end].type, LineNodeType::Endpoint);
+}
+
 TEST(LineGraph, TakesSegmentsWithSwappedEndPoints) {
   const std::vector<Segment> segments{segment(10, 50, 49, 50), segment(50, 10, 50, 49), segment(51, 51, 90, 90)};
   std::vector<Segment> swapped = segments;
@@ -609,6 +625,10 @@ TEST(LineGraph, RefusesInvalidInput) {
   Options point;
   point.uncertainty.min_point_std = 0;
   EXPECT_THROW(Builder{point}, std::invalid_argument);
+
+  Options length;
+  length.min_length = -1;
+  EXPECT_THROW(Builder{length}, std::invalid_argument);
 
   const std::vector<Segment> segments{segment(10, 50, 50, 50)};
   const std::vector<cv::Point> points{{10, 50}, {50, 50}};
