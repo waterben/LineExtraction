@@ -98,6 +98,57 @@ at least a given length:
 - No published figure uses the same junctions, so these numbers are not
   compared with other methods.
 
+### Short segments
+
+Textured photos give many short segments, and searching them for junctions costs
+most of the build. `LineGraphOptions::min_length` leaves segments shorter than it
+out of the search. It is 0 by default, which takes every segment. Each segment
+keeps its edge either way, so `LineGraphMatcher` matches the same lines; only
+junctions change.
+
+```bash
+bazel run -c opt //evaluation/python:junction_benchmark -- --min-length 5
+bazel run -c opt //evaluation/python:junction_benchmark -- --min-length 8
+```
+
+Measured on 2027-01-02, precision and recall in percent:
+
+| Dataset | `min_length` | Found/img | P 3 px | R 3 px | P 5 px | R 5 px |
+|---|---|---|---|---|---|---|
+| Wireframe | 0 | 229.4 | 13.9 | 48.5 | 15.9 | 55.2 |
+| Wireframe | 5 | 220.5 | 14.4 | 48.0 | 16.3 | 54.7 |
+| Wireframe | 8 | 160.3 | 17.7 | 43.1 | 20.0 | 48.7 |
+| Rendered church | 0 | 263.3 | 4.1 | 91.5 | 4.2 | 93.6 |
+| Rendered church | 5 | 244.5 | 4.4 | 91.5 | 4.5 | 93.2 |
+| Rendered church | 8 | 101.3 | 10.4 | 90.4 | 10.6 | 91.5 |
+
+- **5 px costs almost nothing:** about half a point of recall.
+- **8 px drops real junctions.** On Wireframe the recall falls by 5 points, since
+  some annotated junctions join short pieces. Junctions whose second-longest
+  segment has 20 px or more stay within 0.5 points.
+- So 8 px suits a caller that only uses junctions of long segments, and the
+  default keeps all of them.
+
+### Time to build the graph
+
+```bash
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --timing
+```
+
+The second table times the build on the first two photos of the ten HPatches
+sequences, at their full size and with the detector's default thresholds: 21,011
+segments per photo on average. One thread, on a virtual machine with four cores
+of an Intel Xeon at 2.8 GHz, measured on 2027-01-02:
+
+| `min_length` | Build per image | Junctions per image |
+|---|---|---|
+| 0, before the faster pair search | 307 ms | 1399 |
+| 0 | 163 ms | 1399 |
+| 5 | 109 ms | 1334 |
+| 8 | 50 ms | 874 |
+
+The faster pair search finds the same pairs, so the graph is the same.
+
 ## Matching
 
 ### What is compared
