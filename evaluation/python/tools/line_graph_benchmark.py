@@ -812,16 +812,18 @@ def time_building(sequences: Sequence[str]) -> str:
 
     images = TestImages()
     paths = [p for name in sequences for p in images.hpatches_pair(name, 2)[:2]]
-    seconds: dict[int, list[float]] = {length: [] for length in BUILD_LENGTHS}
-    junctions = dict.fromkeys(BUILD_LENGTHS, 0)
+    # a build without min_length takes every segment only, and can still be timed
+    known = hasattr(le_lsd.LineGraphOptions(), "min_length")
+    lengths = [length for length in BUILD_LENGTHS if known or not length]
+    seconds: dict[int, list[float]] = {length: [] for length in lengths}
+    junctions = dict.fromkeys(lengths, 0)
     segments = 0
     for path in paths:
         detector = le_lsd.LsdEL()
         detector.detect(np.array(Image.open(path).convert("L")))
         segments += len(detector.line_segments())
-        for length in BUILD_LENGTHS:
+        for length in lengths:
             options = le_lsd.LineGraphOptions()
-            # left alone at 0, the default, so that older builds can be timed too
             if length:
                 options.min_length = length
             builder = le_lsd.LineGraphBuilder(options)
@@ -833,7 +835,7 @@ def time_building(sequences: Sequence[str]) -> str:
             seconds[length].append(float(np.median(runs)))
             junctions[length] += len(graph.constraints())
     lines = ["| min_length | Build per image | Junctions per image |", "|---" * 3 + "|"]
-    for length in BUILD_LENGTHS:
+    for length in lengths:
         lines.append(
             f"| {length} | {1000 * np.mean(seconds[length]):.0f} ms "
             f"| {junctions[length] / len(paths):.0f} |"
