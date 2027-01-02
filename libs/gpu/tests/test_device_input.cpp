@@ -285,9 +285,9 @@ struct Gate {
 template <class Process>
 void process_behind_a_held_stream(const Process& process,
                                   const cv::cuda::GpuMat& first,
-                                  const cv::cuda::GpuMat& second) {
-  cv::cuda::Stream held = non_blocking_stream();
-  cv::cuda::Stream other = non_blocking_stream();
+                                  const cv::cuda::GpuMat& second,
+                                  cv::cuda::Stream& held,
+                                  cv::cuda::Stream& other) {
   process(first, held);  // makes the filters and the buffers
   held.waitForCompletion();
   Gate gate;
@@ -310,6 +310,9 @@ TEST(DeviceInput, ASecondStreamDoesNotRunIntoTheWorkOfTheFirst) {
   cv::flip(one, two, 1);
   const cv::cuda::GpuMat first(one);
   const cv::cuda::GpuMat second(two);
+  // The results are read on the second stream, so both streams have to live as long as the objects are read.
+  cv::cuda::Stream held = non_blocking_stream();
+  cv::cuda::Stream other = non_blocking_stream();
 
   lsfm::SwitchedGradient expected_gradient(lsfm::GradientSpec(), policy_of(BackendMode::kCuda));
   expected_gradient.process(two);
@@ -318,7 +321,7 @@ TEST(DeviceInput, ASecondStreamDoesNotRunIntoTheWorkOfTheFirst) {
       [&](const cv::cuda::GpuMat& image, cv::cuda::Stream& on) {
         gradient.process(DeviceImageView::of(image), lsfm::DeviceStream(on.cudaPtr()));
       },
-      first, second);
+      first, second, held, other);
   EXPECT_EQ(cv::norm(gradient.magnitude(), expected_gradient.magnitude(), cv::NORM_INF), 0.0);
 
   lsfm::SwitchedQuadratureLgf expected_filter(lsfm::QuadratureLgfSpec(), policy_of(BackendMode::kCuda));
@@ -328,7 +331,7 @@ TEST(DeviceInput, ASecondStreamDoesNotRunIntoTheWorkOfTheFirst) {
       [&](const cv::cuda::GpuMat& image, cv::cuda::Stream& on) {
         filter.process(DeviceImageView::of(image), lsfm::DeviceStream(on.cudaPtr()));
       },
-      first, second);
+      first, second, held, other);
   EXPECT_EQ(cv::norm(filter.energy(), expected_filter.energy(), cv::NORM_INF), 0.0);
 }
 

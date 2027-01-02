@@ -171,9 +171,10 @@ Without one, everything runs on the default stream and they take turns, unless t
 built with CUDA's per-thread default stream. A stream has to be non-blocking
 (`cudaStreamNonBlocking`) to run beside the default one. `LineStream` detects on a
 non-blocking stream of its own. The memory the kernels read is taken from a pool of the
-object, so a stream given to one object has to outlive its calls. The switched gradient and the
-frequency-domain operators return before their work is done; a call on another stream first
-waits on the host for what the object queued before, since both use the same buffers.
+object, so a stream given to one object has to outlive its calls and the reading of their results.
+The switched gradient and the frequency-domain operators return before their work is done; a call
+on another stream first waits on the host for what the object queued before, since both use the
+same buffers.
 
 How much this saves is in [the report](../../docs/results/gpu-device-input.md).
 
