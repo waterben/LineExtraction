@@ -33,7 +33,8 @@ void print_usage(std::ostream& out) {
          "\n"
          "Times on a CUDA device, as medians in ms over N runs (200 by default):\n"
          "  the detection of LsdChains from host memory, from an image on the device, and from one on the device\n"
-         "  with a stream of its own; the gradient and the read of its magnitude the same way; and the time for N\n"
+         "  with a stream of its own, and one that leaves its results on the device; the gradient and the read of its "
+         "magnitude the same way; and the time for N\n"
          "  detections of each of two detectors on two threads, on the default stream and on two streams.\n"
          "The sizes are 1920x1080 and 3840x2160 by default.\n";
 }
@@ -104,6 +105,12 @@ void measure(const cv::Size& size, int runs) {
     row("detect, image on the device", median_of(runs, [&] { detector.detect(view); }));
     row("detect, image on the device, own stream", median_of(runs, [&] { detector.detect(view, on); }));
     std::cout << "  " << detector.lineSegments().size() << " segments\n";
+    lsfm::DeviceLines kept;
+    row("detect, results stay on the device", median_of(runs, [&] { kept = detector.detectToDevice(view); }));
+    row("the same, then the segments copied to the host", median_of(runs, [&] {
+          kept = detector.detectToDevice(view);
+          static_cast<void>(kept.lineSegments());
+        }));
   }
   {
     lsfm::SwitchedGradient gradient(lsfm::GradientSpec(), policy);

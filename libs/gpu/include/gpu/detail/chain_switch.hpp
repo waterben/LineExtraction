@@ -12,6 +12,7 @@
 
 #include <gpu/backend.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/device_lines.hpp>
 #include <gpu/device_view.hpp>
 #include <opencv2/core.hpp>
 
@@ -117,6 +118,29 @@ class ChainSwitch {
                                   const ChainSettings& settings,
                                   DeviceStream stream = {});
 
+  /// @brief Find what `detect` finds and leave it on the device. Only the device can do that, so there is no fallback
+  /// to the CPU, and mode auto takes the device whatever the size.
+  /// @param image The image, as in `detect`.
+  /// @param settings The settings.
+  /// @param stream The stream the work runs on.
+  /// @return The handle to the result.
+  /// @throws std::invalid_argument As `detect` does.
+  /// @throws std::runtime_error When the policy takes the CPU, with the reason, or a CUDA call fails.
+  [[nodiscard]] DeviceLines detect_to_device(const cv::Mat& image,
+                                             const ChainSettings& settings,
+                                             DeviceStream stream = {});
+
+  /// @brief The same for an image that is on the policy's device.
+  /// @param image The view.
+  /// @param settings The settings.
+  /// @param stream The stream the work runs on.
+  /// @return The handle to the result.
+  /// @throws std::invalid_argument As `detect` does.
+  /// @throws std::runtime_error As in the other overload.
+  [[nodiscard]] DeviceLines detect_to_device(const DeviceImageView& image,
+                                             const ChainSettings& settings,
+                                             DeviceStream stream = {});
+
   /// @brief The choice of the last `detect` and why.
   /// @return The choice; its backend is the CPU before the first call.
   [[nodiscard]] const BackendChoice& choice() const;
@@ -131,6 +155,10 @@ class ChainSwitch {
   void forget();
 
  private:
+  // The part of `detect_to_device` both kinds of image share, after the image was checked.
+  template <class Image>
+  DeviceLines run_on_device(const Image& image, cv::Size size, const ChainSettings& settings, DeviceStream stream);
+
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

@@ -201,6 +201,55 @@ LineChains ChainSwitch::detect(const DeviceImageView& image, const ChainSettings
   return found;
 }
 
+DeviceLines ChainSwitch::detect_to_device(const cv::Mat& image, const ChainSettings& settings, DeviceStream stream) {
+  check_detector_image(image);
+  // A region of a larger image is detected as an image of its own, since the result holds no pixels around it.
+  return run_on_device(image.isSubmatrix() ? image.clone() : image, image.size(), settings, stream);
+}
+
+DeviceLines ChainSwitch::detect_to_device(const DeviceImageView& image,
+                                          const ChainSettings& settings,
+                                          DeviceStream stream) {
+  check_detector_image(image, impl_->policy.device);
+  return run_on_device(image, cv::Size(image.cols, image.rows), settings, stream);
+}
+
+template <class Image>
+DeviceLines ChainSwitch::run_on_device(const Image& image,
+                                       cv::Size size,
+                                       const ChainSettings& settings,
+                                       DeviceStream stream) {
+  check_chain_settings(settings);
+  check_threshold_order(settings);
+  Impl& impl = *impl_;
+  forget();
+
+  Workload work;
+  work.operation = lsd_chains_operation();
+  work.pixels = static_cast<std::uint64_t>(size.width) * static_cast<std::uint64_t>(size.height);
+  work.on_device = true;  // the result is wanted there
+  BackendChoice choice = choose_backend(impl.policy, work, impl.context);
+  if (choice.backend == Backend::kCuda) {
+    const auto taps = static_cast<std::size_t>(settings.kernel_size);
+    if (std::optional<std::string> reason = reason_to_filter_on_cpu(size, taps)) {
+      choice = BackendChoice{Backend::kCpu, std::move(*reason)};
+    }
+  }
+  impl.choice = choice;
+  if (choice.backend != Backend::kCuda) {
+    throw std::runtime_error("LsdChains::detectToDevice needs a CUDA device: " + choice.reason);
+  }
+  try {
+    if (!impl.device) impl.device = std::make_unique<DeviceLineChains>(impl.policy.device);
+    return impl.device->detect_to_device(image, settings, stream);
+  } catch (const std::exception& e) {
+    impl.device.reset();
+    impl.choice = device_failed(e);
+    impl.choice.reason = std::string("the device failed (") + e.what() + ")";
+    throw;
+  }
+}
+
 const BackendChoice& ChainSwitch::choice() const { return impl_->choice; }
 
 const ChainGradient& ChainSwitch::gradient() const {

@@ -372,6 +372,27 @@ In Python it is `detector.line_graph(le_lsd.LineGraphBuilder())`. Which junction
 this finds, compared with other detectors, is in the
 [line graph report](../../docs/results/line-graph.md#other-detectors).
 
+### Results that stay on the device
+
+`detectToDevice` takes an image, on the host or on the device, and leaves what it finds in
+device memory: the gradient, the edge map, the points, the chains and the segments.
+`gpu/device_lines.hpp` has the handle, `DeviceLines`, which owns that memory and names no
+CUDA type:
+
+```cpp
+const lsfm::DeviceLines lines = detector.detectToDevice(view, stream);
+lines.waitOn(other);                        // work queued on `other` now sees the results
+run_kernel(lines.gx(), lines.deviceSegments(), lines.segmentCount(), other);
+const auto& segments = lines.lineSegments();  // copied to the host on request
+```
+
+Only single counters are read back during the detection. The memory stays until the last
+copy of the handle is destroyed, also while the detector detects further images, and then
+the detector uses it again; so keep the handle until the work that reads it is done. A
+second detection may run on another stream. Only the device can do this, so there is no
+fallback to the CPU: without a device the call throws `std::runtime_error`, and mode
+`auto` takes the device whatever the size. `LineStream` does not give handles yet.
+
 ### How the chains are linked
 
 `gpu/detail/line_chains.hpp` holds the CPU form, whose every rule reads a

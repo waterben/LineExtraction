@@ -103,6 +103,32 @@ from the detector, and Python SHALL offer the same as `line_graph`.
 - **WHEN** an image is detected on the device and on the CPU
 - **THEN** the points, the chains and the gradient are equal
 
+### Requirement: A detection can leave its results on the device
+
+`detectToDevice` SHALL find what `detect` finds and return a `DeviceLines` handle to
+the gradient, the edge map, the points, the chains and the segments in device memory,
+reading back nothing but single counters. The handle SHALL give them on the host when
+asked, equal to those of `detect`. Its memory MUST NOT change while a copy of the
+handle lives, also after further detections and after the detector is destroyed. The
+results SHALL become ready on the stream of the call, and another stream SHALL be
+able to wait for them. Without a device, or where the policy takes the CPU, the call
+MUST throw `std::runtime_error`. The public header MUST name no CUDA type.
+
+#### Scenario: The handle holds what a detection finds
+
+- **WHEN** an image is detected with `detectToDevice` and with `detect`
+- **THEN** the segments, points, ranges and gradient are equal
+
+#### Scenario: A handle is kept across detections
+
+- **WHEN** a handle is kept and further images are detected
+- **THEN** the handle's results are those of its own image
+
+#### Scenario: No device
+
+- **WHEN** the mode is `cpu`
+- **THEN** `detectToDevice` throws `std::runtime_error`
+
 ### Requirement: The device finds the segments of the CPU
 
 On a CUDA device `detect` SHALL return as many segments as on the CPU, in the

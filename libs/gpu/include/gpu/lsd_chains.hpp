@@ -15,6 +15,7 @@
 #include <gpu/backend.hpp>
 #include <gpu/detail/chain_switch.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/device_lines.hpp>
 #include <gpu/device_view.hpp>
 #include <lsd/lsd_base.hpp>
 #include <lsd/lsd_cc.hpp>
@@ -205,6 +206,32 @@ class LsdChains : public LsdExt<FT, Vec2, Vec2i> {
   void detect(const DeviceImageView& image, DeviceStream stream = {}) {
     this->clearData();
     keep(switch_.detect(image, settings_, stream), image.cols);
+  }
+
+  /// @brief Find what `detect` finds and leave it in device memory: gradient, edge map, points, chains and segments.
+  ///
+  /// Nothing but single counters is read back; the handle copies what is asked for. The detector then holds no lines
+  /// of its own. Only the device can do this: there is no fallback to the CPU, and mode auto takes the device whatever
+  /// the size of the image.
+  /// @param image The image, as in `detect`.
+  /// @param stream The stream the work runs on, on which the result becomes ready.
+  /// @return The handle, whose memory stays until its last copy is destroyed.
+  /// @throws std::invalid_argument As `detect` does.
+  /// @throws std::runtime_error When the policy takes the CPU, with the reason, or a CUDA call fails.
+  [[nodiscard]] DeviceLines detectToDevice(const cv::Mat& image, DeviceStream stream = {}) {
+    this->clearData();
+    return switch_.detect_to_device(image, settings_, stream);
+  }
+
+  /// @brief The same for an image that is on the policy's device.
+  /// @param image The view, which is read on the stream.
+  /// @param stream The stream the work runs on.
+  /// @return The handle.
+  /// @throws std::invalid_argument As `detect` does.
+  /// @throws std::runtime_error As in the other overload.
+  [[nodiscard]] DeviceLines detectToDevice(const DeviceImageView& image, DeviceStream stream = {}) {
+    this->clearData();
+    return switch_.detect_to_device(image, settings_, stream);
   }
 
   /// @brief The pixels of the chains, chain after chain, each from its head on.

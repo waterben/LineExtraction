@@ -12,6 +12,7 @@
 #  include "chain_kernel.hpp"
 #  include "device_derivatives.hpp"
 #  include "device_frame_buffers.hpp"
+#  include "device_lines_state.hpp"
 #  include "device_view_cuda.hpp"
 #  include "lbd_descriptors.hpp"
 #  include "lbd_kernel.hpp"
@@ -26,6 +27,9 @@
 #  include <cstdint>
 #  include <cstring>
 #  include <limits>
+#  include <memory>
+#  include <optional>
+#  include <utility>
 #  include <vector>
 #else
 #  include <stdexcept>
@@ -134,6 +138,9 @@ struct DeviceLineChains::Impl {
   IntArray<FittedRange> segments{};
   cv::cuda::GpuMat packed{};
   std::vector<int> pixels{};  // of each of the last image's segments
+  std::shared_ptr<DeviceLinesPool> results = std::make_shared<DeviceLinesPool>();  // of `detect_to_device`
+  // Behind the copies into the last result, which read the work buffers and may still run on another stream.
+  std::optional<cv::cuda::Event> result_copied{};
 };
 
 DeviceLineChains::DeviceLineChains(int device) : impl_(std::make_unique<Impl>(device)) {}
@@ -187,9 +194,91 @@ LineChains DeviceLineChains::detect(DeviceFrame& frame,
   });
 }
 
+DeviceLines DeviceLineChains::detect_to_device(const cv::Mat& image,
+                                               const ChainSettings& settings,
+                                               DeviceStream stream) {
+  check_chain_image(image);
+  CV_Assert(!image.isSubmatrix());
+  DeviceLines result;
+  static_cast<void>(find(
+      image.size(), settings, nullptr, stream,
+      [&](DeviceDerivatives& derivatives, cv::cuda::Stream& on) {
+        if (on.cudaPtr() == nullptr) {
+          derivatives.process(image);
+        } else {
+          derivatives.process(image, on);
+        }
+      },
+      &result));
+  return result;
+}
+
+DeviceLines DeviceLineChains::detect_to_device(const DeviceImageView& image,
+                                               const ChainSettings& settings,
+                                               DeviceStream stream) {
+  check_device_image(image, impl_->device, "LsdChains");
+  CV_Assert(image.rows <= std::numeric_limits<short>::max() && image.cols <= std::numeric_limits<short>::max());
+  DeviceLines result;
+  static_cast<void>(find(
+      cv::Size(image.cols, image.rows), settings, nullptr, stream,
+      [&](DeviceDerivatives& derivatives, cv::cuda::Stream& on) {
+        const cv::cuda::GpuMat wrapped = as_gpu_mat(image);
+        if (on.cudaPtr() == nullptr) {
+          derivatives.process(wrapped);
+        } else {
+          derivatives.process(wrapped, on);
+        }
+      },
+      &result));
+  return result;
+}
+
+DeviceLines DeviceLineChains::make_result(cv::Size size, int points, int chains, int segments, bool has_gradient) {
+  Impl& device = *impl_;
+  cv::cuda::Stream& on = device.stream;
+  auto state = std::make_shared<DeviceLines::State>();
+  state->size = size;
+  state->device = device.device;
+  state->stream = device.on_stream;
+  state->has_gradient = has_gradient;
+  state->points = points;
+  state->chains = chains;
+  state->segments = segments;
+  state->buffers = device.results->take();
+  DeviceLinesBuffers& buffers = *state->buffers;
+  // Without a stream OpenCV waits for each copy, with one it queues it there.
+  const auto copy = [&on](const cv::cuda::GpuMat& from, cv::cuda::GpuMat& to) {
+    if (on.cudaPtr() == nullptr) {
+      from.copyTo(to);
+    } else {
+      from.copyTo(to, on);
+    }
+  };
+  if (has_gradient) {
+    copy(device.derivatives->gx(), buffers.gx);
+    copy(device.derivatives->gy(), buffers.gy);
+    copy(device.direction_map, buffers.direction_map);
+  }
+  const auto fill = [&on](const auto& array, cv::cuda::GpuMat& to, int count, int ints) {
+    if (count == 0) return;
+    cv::cuda::ensureSizeIsEnough(1, count * ints, CV_32SC1, to);
+    array.copy_to(to, 0, count, on);
+  };
+  fill(device.points, buffers.points, points, IntArray<ChainPoint>::kInts);
+  fill(device.chains, buffers.chains, chains, IntArray<PointRange>::kInts);
+  fill(device.segments, buffers.segments, segments, IntArray<FittedRange>::kInts);
+  state->ready.record(on);
+  device.result_copied = state->ready;
+  return DeviceLines(std::move(state));
+}
+
 template <class Derive>
-LineChains DeviceLineChains::find(
-    cv::Size size_, const ChainSettings& settings, ChainTimes* times, DeviceStream stream, Derive derive) {
+LineChains DeviceLineChains::find(cv::Size size_,
+                                  const ChainSettings& settings,
+                                  ChainTimes* times,
+                                  DeviceStream stream,
+                                  Derive derive,
+                                  DeviceLines* keep) {
   check_split_settings(settings);
   check_max_gap(settings.max_gap);
   const ChainEdgeSetup setup = chain_edge_setup(settings);
@@ -198,13 +287,19 @@ LineChains DeviceLineChains::find(
   Impl& device = *impl_;
   device.pixels.clear();
   device.has_gradient = false;
-  if (is_all_frame(size_)) return LineChains{};
+  if (is_all_frame(size_) && keep == nullptr) return LineChains{};
 
   cv::cuda::setDevice(device.device);
   device.stream = opencv_stream(stream);
   device.on_stream = stream;
   cv::cuda::Stream& on = device.stream;
   const StreamHandle handle = stream_handle(stream);
+  // The work buffers are written below; a copy out of them on another stream has to be done first.
+  if (device.result_copied) on.waitEvent(*device.result_copied);
+  if (is_all_frame(size_)) {
+    *keep = make_result(size_, 0, 0, 0, false);
+    return LineChains{};
+  }
   if (device.kernel_size != settings.kernel_size) {
     device.derivatives = std::make_unique<DeviceDerivatives>(setup.derivative, setup.smoothing, device.device);
     device.kernel_size = settings.kernel_size;
@@ -237,6 +332,7 @@ LineChains DeviceLineChains::find(
   clock.stop(measured.link);
 
   LineChains out;
+  int range_total = 0;
   if (counts.points > 0) {
     const PointRange* pieces = chains;
     int piece_count = counts.chains;
@@ -253,6 +349,13 @@ LineChains DeviceLineChains::find(
     FittedRange* const segments = device.segments.reserve(range_count);
     fit_on_device(points, counts.points, ranges, range_count, device.scratch, segments, handle);
     clock.stop(measured.fit);
+    range_total = range_count;
+  }
+
+  if (keep != nullptr) {
+    *keep = make_result(size_, counts.points, counts.points > 0 ? counts.chains : 0, range_total, true);
+  } else if (counts.points > 0) {
+    const int range_count = range_total;
 
     out.points.resize(static_cast<std::size_t>(counts.points));
     out.chains.resize(static_cast<std::size_t>(counts.chains));
@@ -349,6 +452,14 @@ LineChains DeviceLineChains::detect(const DeviceImageView&, const ChainSettings&
 
 LineChains DeviceLineChains::detect(DeviceFrame&, const ChainSettings&, ChainTimes*, DeviceStream) {
   return LineChains{};
+}
+
+DeviceLines DeviceLineChains::detect_to_device(const cv::Mat&, const ChainSettings&, DeviceStream) {
+  return DeviceLines{};
+}
+
+DeviceLines DeviceLineChains::detect_to_device(const DeviceImageView&, const ChainSettings&, DeviceStream) {
+  return DeviceLines{};
 }
 
 ChainGradient DeviceLineChains::gradient() { return ChainGradient{}; }

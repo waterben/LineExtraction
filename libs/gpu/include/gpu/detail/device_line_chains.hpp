@@ -11,6 +11,7 @@
 
 #include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/device_lines.hpp>
 #include <gpu/device_view.hpp>
 #include <lfd/detail/lbd_bands.hpp>
 #include <opencv2/core.hpp>
@@ -95,6 +96,31 @@ class DeviceLineChains {
                                   ChainTimes* times = nullptr,
                                   DeviceStream stream = {});
 
+  /// @brief Find what `detect` finds and leave it on the device: nothing but single counters is read back. The
+  /// result has buffers of its own, so later detections do not change it.
+  /// @param image The image, as in `detect`.
+  /// @param settings The settings.
+  /// @param stream The stream the work runs on, on which the result becomes ready.
+  /// @return The handle to the result.
+  /// @throws cv::Exception As `detect` does.
+  /// @throws std::runtime_error When a CUDA call of the kernels fails.
+  /// @throws std::bad_alloc When the device memory does not suffice for the kernels.
+  [[nodiscard]] DeviceLines detect_to_device(const cv::Mat& image,
+                                             const ChainSettings& settings,
+                                             DeviceStream stream = {});
+
+  /// @brief The same for an image that is on the device.
+  /// @param image A view `check_device_image` accepts for the device of this object.
+  /// @param settings The settings.
+  /// @param stream The stream the work runs on.
+  /// @return The handle to the result.
+  /// @throws std::invalid_argument For a view of another image or device.
+  /// @throws std::runtime_error When a CUDA call of the kernels fails.
+  /// @throws std::bad_alloc When the device memory does not suffice for the kernels.
+  [[nodiscard]] DeviceLines detect_to_device(const DeviceImageView& image,
+                                             const ChainSettings& settings,
+                                             DeviceStream stream = {});
+
   /// @brief Copy the gradient the last `detect` computed to host memory, on the stream of that detection.
   /// @return The two derivatives, in matrices of their own; empty ones before the first `detect` and for an image of
   /// fewer than three rows or columns.
@@ -112,9 +138,18 @@ class DeviceLineChains {
   [[nodiscard]] cv::Mat describe(const LbdBands<float>& bands);
 
  private:
-  // Find the chains of an image that was checked, whose derivatives `derive` computes, on a stream.
+  // Find the chains of an image that was checked, whose derivatives `derive` computes, on a stream. With `keep`, the
+  // result stays on the device in the handle it points to, and the chains returned are empty.
   template <class Derive>
-  LineChains find(cv::Size size, const ChainSettings& settings, ChainTimes* times, DeviceStream stream, Derive derive);
+  LineChains find(cv::Size size,
+                  const ChainSettings& settings,
+                  ChainTimes* times,
+                  DeviceStream stream,
+                  Derive derive,
+                  DeviceLines* keep = nullptr);
+
+  // The handle to the result the last `find` left in the work buffers.
+  DeviceLines make_result(cv::Size size, int points, int chains, int segments, bool has_gradient);
 
   struct Impl;
   std::unique_ptr<Impl> impl_;
