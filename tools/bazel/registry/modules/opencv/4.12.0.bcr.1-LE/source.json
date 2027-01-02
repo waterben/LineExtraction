@@ -12,7 +12,8 @@
   },
   "patches": {
     "system_includes.patch": "sha256-CM1tbtbUNgTzFbjmbeDREEyaS1n3Ob0tff0dHV7VcYA=",
-    "cuda13_device_prop.patch": "sha256-59cElq/iHQlkt91x+e3p73XyBFiQKx3EoMu6Zjigl5Q="
+    "cuda13_device_prop.patch": "sha256-59cElq/iHQlkt91x+e3p73XyBFiQKx3EoMu6Zjigl5Q=",
+    "sse_unaligned_lut.patch": "sha256-+DbcR6KOrgz9eLlI21VioyhivoN7CT17F11vBACCgdU="
   },
   "patch_strip": 1
 }
