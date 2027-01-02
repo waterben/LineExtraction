@@ -79,14 +79,26 @@ build --config=werror
 
 # ── Sanitizers: available, never on by default ─────────────────────────────
 # `make sanitize-cpp SANITIZER=asan` runs the C++ suites under one of them.
+# In a CUDA build --copt does not reach the host compiler nvcc calls, so each
+# also hands its flags to the .cu files through rules_cuda's host_copts.
 build:asan --copt=-fsanitize=address --copt=-fno-omit-frame-pointer --linkopt=-fsanitize=address
 build:asan --copt=-O1 --copt=-g
-test:asan --test_env=ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1
+build:asan --@rules_cuda//cuda:host_copts=-fsanitize=address
+build:asan --@rules_cuda//cuda:host_copts=-fno-omit-frame-pointer
+build:asan --@rules_cuda//cuda:host_copts=-g
+# The CUDA driver maps memory inside ASan's shadow gap; without
+# protect_shadow_gap=0 no CUDA call succeeds.
+test:asan --test_env=ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1:protect_shadow_gap=0
 build:ubsan --copt=-fsanitize=undefined --copt=-fno-sanitize-recover=all --linkopt=-fsanitize=undefined
 build:ubsan --copt=-O1 --copt=-g
+build:ubsan --@rules_cuda//cuda:host_copts=-fsanitize=undefined
+build:ubsan --@rules_cuda//cuda:host_copts=-fno-sanitize-recover=all
+build:ubsan --@rules_cuda//cuda:host_copts=-g
 test:ubsan --test_env=UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 # ThreadSanitizer, for code that starts threads. Not combinable with asan.
 build:tsan --copt=-fsanitize=thread --copt=-O1 --copt=-g --linkopt=-fsanitize=thread
+build:tsan --@rules_cuda//cuda:host_copts=-fsanitize=thread
+build:tsan --@rules_cuda//cuda:host_copts=-g
 test:tsan --test_env=TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1
 # OpenCV's pthreads pool reads a worker's flags without a lock, a race its
 # own source works around only for Clang builds; one OpenCV thread keeps

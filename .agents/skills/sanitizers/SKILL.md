@@ -45,7 +45,7 @@ what looks for a sanitizer finding.
 
 | `SANITIZER=` | Detects | Runtime options (`--test_env`) |
 | --- | --- | --- |
-| `asan` | use-after-free, buffer overflow, double free, leaks | `ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1` |
+| `asan` | use-after-free, buffer overflow, double free, leaks | `ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1:protect_shadow_gap=0` |
 | `ubsan` | signed overflow, a bad shift, a null or misaligned access, an out-of-range conversion | `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`, compiled with `-fno-sanitize-recover=all` |
 | `tsan` | data races, lock-order inversions | `TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1` |
 
