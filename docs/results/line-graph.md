@@ -98,6 +98,33 @@ at least a given length:
 - No published figure uses the same junctions, so these numbers are not
   compared with other methods.
 
+## Building time
+
+How long `LineGraphBuilder` takes, measured 2027-01-02 on 4 cores of an Intel
+Xeon at 2.8 GHz, built with `-c opt`, one thread. The segments are random,
+spread over 800 x 600 px, without gradients, so the test against chance is not
+in the time. Median of 5 repetitions.
+
+| Segments | Before | Now |
+|---|---|---|
+| 750 | 4.2 ms | 2.8 ms |
+| 1500 | 15.3 ms | 8.9 ms |
+| 6000 | 472 ms | 288 ms |
+
+Before, the search for segments that may meet listed every pair once for each
+grid cell the two share and sorted the list to drop the repeats. Now it drops
+them as they come up. The test against chance and the merging of nodes also do
+less work per pixel and per node; the test against chance does not run in this
+benchmark. The graphs are the same: the positions, types and connections of the
+nodes and edges were compared with the earlier version on rendered flights and
+on ETH3D photos. An image with thousands of segments builds there in about half
+the time.
+
+```bash
+bazel run -c opt //libs/lfd:bench_line_graph -- \
+  --benchmark_filter=Build --benchmark_repetitions=5
+```
+
 ## Matching
 
 ### What is compared

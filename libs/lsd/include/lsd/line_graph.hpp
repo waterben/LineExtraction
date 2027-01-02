@@ -423,7 +423,7 @@ class LineGraphBuilder {
     /// @brief Whether the geometry is finite and has a direction.
     /// @return False for a segment that can take part in no junction.
     bool usable() const {
-      return std::isfinite(d) && std::isfinite(begin) && std::isfinite(end) && std::hypot(nx, ny) > 0.5;
+      return std::isfinite(d) && std::isfinite(begin) && std::isfinite(end) && nx * nx + ny * ny > 0.25;
     }
     /// @brief Position of a point's foot on the line.
     /// @param p The point.
@@ -553,17 +553,44 @@ class LineGraphBuilder {
       entries.erase(std::unique(begin, entries.end()), entries.end());
     }
     std::sort(entries.begin(), entries.end());
+    return pairsWithinCells(entries, rays.size());
+  }
 
-    std::vector<std::pair<std::size_t, std::size_t>> pairs;
+  // Pairs of segments that share a cell, sorted and each once, from cell entries sorted by cell and segment. Two
+  // segments side by side share many cells, so the repeats are dropped as they come up rather than sorted out of
+  // the full list afterwards.
+  static std::vector<std::pair<std::size_t, std::size_t>> pairsWithinCells(
+      const std::vector<std::pair<std::pair<std::int64_t, std::int64_t>, std::size_t>>& entries, std::size_t segments) {
+    // per entry the end of its cell, and the entries of each segment
+    std::vector<std::size_t> cell_end(entries.size());
+    std::vector<std::size_t> offset(segments + 1, 0);
     for (std::size_t b = 0; b != entries.size();) {
       std::size_t e = b;
-      while (e != entries.size() && entries[e].first == entries[b].first) ++e;
-      for (std::size_t i = b; i != e; ++i)
-        for (std::size_t j = i + 1; j != e; ++j) pairs.emplace_back(entries[i].second, entries[j].second);
+      while (e != entries.size() && entries[e].first == entries[b].first) ++offset[entries[e++].second + 1];
+      std::fill(cell_end.begin() + static_cast<std::ptrdiff_t>(b), cell_end.begin() + static_cast<std::ptrdiff_t>(e),
+                e);
       b = e;
     }
-    std::sort(pairs.begin(), pairs.end());
-    pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+    for (std::size_t i = 0; i != segments; ++i) offset[i + 1] += offset[i];
+    std::vector<std::size_t> own(entries.size()), next = offset;
+    for (std::size_t k = 0; k != entries.size(); ++k) own[next[entries[k].second]++] = k;
+
+    std::vector<std::pair<std::size_t, std::size_t>> pairs;
+    std::vector<std::size_t> seen(segments, segments), others;
+    for (std::size_t i = 0; i != segments; ++i) {
+      others.clear();
+      for (std::size_t o = offset[i]; o != offset[i + 1]; ++o) {
+        // the later entries of a cell are the segments after i
+        for (std::size_t k = own[o] + 1; k != cell_end[own[o]]; ++k) {
+          const std::size_t j = entries[k].second;
+          if (seen[j] == i) continue;
+          seen[j] = i;
+          others.push_back(j);
+        }
+      }
+      std::sort(others.begin(), others.end());
+      for (const std::size_t j : others) pairs.emplace_back(i, j);
+    }
     return pairs;
   }
 
@@ -777,6 +804,8 @@ class LineGraphBuilder {
       for (std::size_t j = i + 1; j != order.size(); ++j) {
         const Point& q = clusters[order[j]].position;
         if (q.x - p.x > radius) break;
+        // the clusters near in x lie all over the image's height, and most are too far in y
+        if (std::abs(q.y - p.y) > radius) continue;
         const double distance = std::hypot(q.x - p.x, q.y - p.y);
         if (distance <= radius) near.push_back({distance, {order[i], order[j]}});
       }
@@ -889,7 +918,8 @@ class LineGraphBuilder {
         if (x < 0 || y < 0 || x >= gx.cols || y >= gx.rows) continue;
         ++tested;
         const double dx = static_cast<double>(gx.at<float>(y, x)), dy = static_cast<double>(gy.at<float>(y, x));
-        const double norm = std::hypot(dx, dy);
+        // not std::hypot: the gradients are floats, so the squares cannot overflow, and this is far faster
+        const double norm = std::sqrt(dx * dx + dy * dy);
         if (norm > 0 && sign * (dx * ray.nx + dy * ray.ny) >= min_cosine * norm) ++aligned;
       }
     }
