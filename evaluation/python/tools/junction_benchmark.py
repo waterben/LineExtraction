@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Score the junctions of ``LineGraph`` on photos and rendered scenes.
 
-Detects segments with ``LsdEL``, builds their ``LineGraph`` and compares the
-positions of its validated junctions with
+Detects segments with ``LsdEL``, or with the detector of ``--detector``, builds
+their ``LineGraph`` and compares the positions of its validated junctions with
 
 - the junctions that the annotated segments of the Wireframe and York Urban
   photos imply, and
@@ -15,6 +15,7 @@ Usage::
     bazel run //evaluation/python:junction_benchmark
     bazel run //evaluation/python:junction_benchmark -- --limit 20 --jobs 4
     bazel run //evaluation/python:junction_benchmark -- --min-length 8
+    bazel run //evaluation/python:junction_benchmark -- --detector chains
 
 Output:
     Two Markdown tables printed to stdout.
@@ -38,6 +39,10 @@ TOLERANCES: tuple[float, ...] = (3.0, 5.0)
 
 #: Least lengths in pixels of a junction's second-longest segment.
 MIN_BRANCHES: tuple[int, ...] = (0, 20, 50)
+
+#: The detectors that can be scored; ``chains`` is ``le_gpu.LsdChains``, whose
+#: segments are the same on the CPU and on a CUDA device.
+DETECTORS: tuple[str, ...] = ("lsdel", "lsdcc", "chains")
 
 #: Photo sets: title, ground truth file, ``TestImages`` method and setup script.
 PHOTO_SETS: tuple[tuple[str, str, str, str], ...] = (
@@ -149,29 +154,49 @@ def rendered_cases(limit: int | None) -> list[Case]:
     return cases
 
 
-def score_image(job: tuple[int, Case, float]) -> tuple[int, np.ndarray]:
+def detect_junctions(name: str, image: np.ndarray, min_length: float) -> Any:
+    """Detect segments with one detector and give their junction constraints.
+
+    :param name: One of :data:`DETECTORS`.
+    :param image: Gray values.
+    :param min_length: Shortest segment that takes part in junctions, in pixels.
+    :return: The segments' lengths and the constraints of their line graph.
+    """
+    import le_lsd  # type: ignore[import-untyped]
+
+    options = le_lsd.LineGraphOptions()
+    options.min_length = min_length
+    builder = le_lsd.LineGraphBuilder(options)
+    if name == "chains":
+        import le_gpu  # type: ignore[import-untyped]
+
+        detector = le_gpu.LsdChains()
+        detector.detect(image)
+        graph = detector.line_graph(builder)
+    else:
+        detector = le_lsd.LsdEL() if name == "lsdel" else le_lsd.LsdCC()
+        detector.detect(image)
+        graph = builder.build(detector)
+    lengths = np.array([s.length for s in detector.line_segments()])
+    return lengths, graph.constraints()
+
+
+def score_image(job: tuple[int, Case, float, str]) -> tuple[int, np.ndarray]:
     """Count the junctions found in one image and those that match.
 
-    :param job: Index of the image in its dataset, its case and the shortest
-        segment that takes part in junctions.
+    :param job: Index of the image in its dataset, its case, the shortest
+        segment that takes part in junctions and the detector.
     :return: Number of known junctions, and one row ``(found, matched per
         tolerance)`` for each of :data:`MIN_BRANCHES` and a last one for the
         random junctions.
     """
-    import le_lsd  # type: ignore[import-untyped]
-
     from lsfm.synthetic import evaluate_junctions
 
-    index, (image, known), min_length = job
+    index, (image, known), min_length, name = job
     if isinstance(image, Path):
         image = np.array(Image.open(image).convert("L"))
 
-    detector = le_lsd.LsdEL()
-    detector.detect(image)
-    options = le_lsd.LineGraphOptions()
-    options.min_length = min_length
-    junctions = le_lsd.LineGraphBuilder(options).build(detector).constraints()
-    lengths = np.array([s.length for s in detector.line_segments()])
+    lengths, junctions = detect_junctions(name, image, min_length)
     offsets = junctions.offsets
     second = np.array(
         [
@@ -198,17 +223,18 @@ def score_image(job: tuple[int, Case, float]) -> tuple[int, np.ndarray]:
 
 
 def score_dataset(
-    cases: list[Case], jobs: int, min_length: float
+    cases: list[Case], jobs: int, min_length: float, detector: str
 ) -> tuple[int, int, np.ndarray]:
     """Sum the counts of all images of a dataset.
 
     :param cases: The images with their known junctions.
     :param jobs: Number of processes.
     :param min_length: Shortest segment that takes part in junctions, in pixels.
+    :param detector: One of :data:`DETECTORS`.
     :return: Number of images, of known junctions, and the summed rows of
         :func:`score_image`.
     """
-    work = [(index, case, min_length) for index, case in enumerate(cases)]
+    work = [(index, case, min_length, detector) for index, case in enumerate(cases)]
     if jobs > 1:
         with multiprocessing.Pool(jobs) as pool:
             results = pool.map(score_image, work, chunksize=1)
@@ -292,6 +318,12 @@ def main() -> None:
         help="Shortest segment that takes part in junctions, in pixels "
         "(default: 0, every segment).",
     )
+    parser.add_argument(
+        "--detector",
+        choices=DETECTORS,
+        default="lsdel",
+        help="The detector of the segments (default: %(default)s).",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -309,10 +341,12 @@ def main() -> None:
             )
             continue
         log.info("Scoring %s: %d images", title, len(cases))
-        scores[title] = score_dataset(cases, args.jobs, args.min_length)
+        scores[title] = score_dataset(cases, args.jobs, args.min_length, args.detector)
     cases = rendered_cases(args.limit)
     log.info("Scoring the rendered scene: %d views", len(cases))
-    scores["Rendered church"] = score_dataset(cases, args.jobs, args.min_length)
+    scores["Rendered church"] = score_dataset(
+        cases, args.jobs, args.min_length, args.detector
+    )
 
     print(format_tables(scores))
 

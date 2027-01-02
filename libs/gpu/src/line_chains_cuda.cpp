@@ -122,6 +122,7 @@ struct DeviceLineChains::Impl {
   cv::cuda::Stream stream = cv::cuda::Stream::Null();  // of the last detection, which `describe` goes on
   DeviceStream on_stream{};                            // the same, as the kernels take it
   int kernel_size = 0;                                 // the taps `derivatives` was made with
+  bool has_gradient = false;                           // whether `derivatives` holds the last image's
   std::unique_ptr<DeviceDerivatives> derivatives{};
   cv::cuda::GpuMat magnitude{};
   cv::cuda::GpuMat direction_map{};
@@ -196,6 +197,7 @@ LineChains DeviceLineChains::find(
   if (times != nullptr) *times = measured;
   Impl& device = *impl_;
   device.pixels.clear();
+  device.has_gradient = false;
   if (is_all_frame(size_)) return LineChains{};
 
   cv::cuda::setDevice(device.device);
@@ -210,6 +212,7 @@ LineChains DeviceLineChains::find(
 
   StageClock clock(times != nullptr, on);
   derive(*device.derivatives, on);
+  device.has_gradient = true;
   device.magnitude.create(size_, CV_32SC1);
   device.direction_map.create(size_, CV_8SC1);
   device.seeds.create(size_, CV_8UC1);
@@ -284,6 +287,22 @@ LineChains DeviceLineChains::find(
   return out;
 }
 
+ChainGradient DeviceLineChains::gradient() {
+  Impl& device = *impl_;
+  ChainGradient host;
+  if (!device.has_gradient) return host;
+  cv::cuda::setDevice(device.device);
+  if (device.on_stream.handle() == nullptr) {
+    device.derivatives->gx().download(host.dx);
+    device.derivatives->gy().download(host.dy);
+  } else {
+    device.derivatives->gx().download(host.dx, device.stream);
+    device.derivatives->gy().download(host.dy, device.stream);
+    device.stream.waitForCompletion();
+  }
+  return host;
+}
+
 cv::Mat DeviceLineChains::describe(const LbdBands<float>& bands) {
   Impl& device = *impl_;
   if (device.pixels.empty()) return cv::Mat(0, bands.size(), CV_32FC1);
@@ -331,6 +350,8 @@ LineChains DeviceLineChains::detect(const DeviceImageView&, const ChainSettings&
 LineChains DeviceLineChains::detect(DeviceFrame&, const ChainSettings&, ChainTimes*, DeviceStream) {
   return LineChains{};
 }
+
+ChainGradient DeviceLineChains::gradient() { return ChainGradient{}; }
 
 cv::Mat DeviceLineChains::describe(const LbdBands<float>&) { return cv::Mat(); }
 

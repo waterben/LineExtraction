@@ -528,8 +528,9 @@ for (const auto& node : graph.nodes()) {
 
 Any detector works. The support points come from detectors derived from `LsdExt`;
 for others the uncertainty is a rule of thumb from the segment's length. Only
-`LsdCC`, `LsdCP`, `LsdEL` and `LsdEP` also tell the edge chains; for others a
-corner is reported as `L`.
+`LsdCC`, `LsdCP`, `LsdEL`, `LsdEP` and `LsdChains` of
+[`lib_gpu`](../gpu/README.md#points-chains-and-the-line-graph) also tell the edge
+chains; for others a corner is reported as `L`.
 
 On textured photos most of the build goes into very short segments.
 `LineGraphOptions::min_length` leaves those shorter than it out of the junctions,

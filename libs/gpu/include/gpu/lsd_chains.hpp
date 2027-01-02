@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include <edge/edge_segment.hpp>
+#include <edge/index.hpp>
 #include <gpu/backend.hpp>
 #include <gpu/detail/chain_switch.hpp>
 #include <gpu/detail/line_chains.hpp>
@@ -19,7 +21,9 @@
 #include <opencv2/core.hpp>
 #include <utility/value.hpp>
 
+#include <cstddef>
 #include <string>
+#include <utility>
 
 namespace lsfm {
 
@@ -42,8 +46,10 @@ namespace lsfm {
 /// around it, and so do an image with a side of no more than half the kernel's taps, where the borders would differ,
 /// and one whose device run fails; `choice()` says why.
 ///
-/// Only the segments leave the device, so there are no auxiliary images: `imageData()` is empty. An object is used by
-/// one thread at a time.
+/// It is an `LsdExt`, so `LineGraphBuilder` builds the line graph of its last detection, with the chains and the
+/// gradient. The points and the chains are in host memory after `detect`. The gradient, which `imageData()` gives as
+/// `gx` and `gy`, is copied from the device on the first request and is that of the last detection. An object is used
+/// by one thread at a time.
 ///
 /// @code{cpp}
 /// lsfm::LsdChains<float> detector(lsfm::BackendPolicy::from_environment());
@@ -53,10 +59,13 @@ namespace lsfm {
 /// @tparam FT The floating-point type of the lines, `float` or `double`. The fitted lines are
 /// rounded to `float` for both.
 template <class FT>
-class LsdChains : public LsdBase<FT> {
+class LsdChains : public LsdExt<FT, Vec2, Vec2i> {
  public:
-  using LsdBase<FT>::detect;
-  using LsdBase<FT>::clearData;  ///< Forgets the lines of the last image
+  using LsdExt<FT, Vec2, Vec2i>::detect;
+  /// @brief The support points, the pixels of the chains.
+  using PointVector = typename LsdExt<FT, Vec2, Vec2i>::PointVector;
+  /// @brief The auxiliary images.
+  using ImageData = typename LsdExt<FT, Vec2, Vec2i>::ImageData;
 
   /// @brief Create a detector with the default settings that decides with the policy and this machine's context.
   /// @param policy What the caller asks for; the default is mode auto with the default threshold.
@@ -172,7 +181,7 @@ class LsdChains : public LsdBase<FT> {
   /// then holds no lines.
   void detect(const cv::Mat& image) override {
     this->clearData();
-    this->lineSegments_ = detail::to_line_segments<FT>(switch_.detect(image, settings_));
+    keep(switch_.detect(image, settings_), image.cols);
   }
 
   /// @brief The same, with the work on the device on a stream, so that it runs beside work on other streams.
@@ -181,7 +190,7 @@ class LsdChains : public LsdBase<FT> {
   /// @throws std::invalid_argument As `detect` does.
   void detect(const cv::Mat& image, DeviceStream stream) {
     this->clearData();
-    this->lineSegments_ = detail::to_line_segments<FT>(switch_.detect(image, settings_, stream));
+    keep(switch_.detect(image, settings_, stream), image.cols);
   }
 
   /// @brief Find the line segments of an image that is on the policy's device, without copying it to the host.
@@ -195,7 +204,80 @@ class LsdChains : public LsdBase<FT> {
   /// @throws cv::Exception When the image cannot be copied to the host for the CPU.
   void detect(const DeviceImageView& image, DeviceStream stream = {}) {
     this->clearData();
-    this->lineSegments_ = detail::to_line_segments<FT>(switch_.detect(image, settings_, stream));
+    keep(switch_.detect(image, settings_, stream), image.cols);
+  }
+
+  /// @brief The pixels of the chains, chain after chain, each from its head on.
+  /// @return The points of the last image, which `lineSupportSegments()` and `segments()` index.
+  [[nodiscard]] const PointVector& points() const override {
+    if (points_.empty() && !found_.points.empty()) {
+      points_.reserve(found_.points.size());
+      for (const detail::ChainPoint& point : found_.points) points_.emplace_back(point.x, point.y);
+    }
+    return points_;
+  }
+
+  /// @brief The range of `points()` each line segment was fitted to, in the order of `lineSegments()`.
+  /// @return The ranges; each runs from the segment's start point to its end point.
+  [[nodiscard]] const EdgeSegmentVector& lineSupportSegments() const override {
+    if (supports_.empty() && !found_.segments.empty()) {
+      supports_.reserve(found_.segments.size());
+      for (const detail::FittedRange& segment : found_.segments) supports_.push_back(as_segment(segment.range));
+    }
+    return supports_;
+  }
+
+  /// @brief The chains of linked edge pixels the segments were split from.
+  /// @return The ranges of `points()`, by ascending first pixel in row-major order.
+  [[nodiscard]] EdgeSegmentVector segments() const {
+    EdgeSegmentVector chains;
+    chains.reserve(found_.chains.size());
+    for (const detail::PointRange& chain : found_.chains) chains.push_back(as_segment(chain));
+    return chains;
+  }
+
+  /// @brief The pixels of `points()` as positions in the image in row-major order.
+  /// @return One index per point.
+  [[nodiscard]] const IndexVector& indexes() const override {
+    if (indexes_.empty() && !found_.points.empty()) {
+      indexes_.reserve(found_.points.size());
+      for (const detail::ChainPoint& point : found_.points) {
+        indexes_.push_back(static_cast<index_type>(point.y) * static_cast<index_type>(width_) +
+                           static_cast<index_type>(point.x));
+      }
+    }
+    return indexes_;
+  }
+
+  /// @brief The names of the auxiliary images.
+  /// @return `gx` and `gy`.
+  [[nodiscard]] const DataDescriptor& imageDataDescriptor() const override {
+    static const DataDescriptor descriptor{{"gx", "Gradient in x direction"}, {"gy", "Gradient in y direction"}};
+    return descriptor;
+  }
+
+  /// @brief The gradient of the last detection, the `CV_16S` Sobel derivatives the edges were found in.
+  /// @return `gx` and `gy`; both are empty before a detection and for an image of fewer than three rows or columns.
+  /// @throws cv::Exception When the gradient cannot be copied from the device.
+  [[nodiscard]] const ImageData& imageData() const override {
+    if (images_.empty()) {
+      const detail::ChainGradient& gradient = switch_.gradient();
+      images_ = ImageData{gradient.dx, gradient.dy};
+    }
+    return images_;
+  }
+
+  using LsdExt<FT, Vec2, Vec2i>::imageData;
+
+  /// @brief Forget the lines, the points and the gradient of the last image.
+  void clearData() override {
+    LsdBase<FT>::clearData();
+    found_ = detail::LineChains{};
+    points_.clear();
+    supports_.clear();
+    indexes_.clear();
+    images_.clear();
+    switch_.forget();
   }
 
   /// @brief The backend of the last `detect`.
@@ -207,6 +289,19 @@ class LsdChains : public LsdBase<FT> {
   [[nodiscard]] const BackendChoice& choice() const { return switch_.choice(); }
 
  private:
+  /// @brief Keep what a detection found and give its line segments.
+  /// @param found The points, the chains and the segments.
+  /// @param width The width of the image, which the indexes of the points count with.
+  void keep(detail::LineChains&& found, int width) {
+    found_ = std::move(found);
+    width_ = width;
+    this->lineSegments_ = detail::to_line_segments<FT>(found_);
+  }
+
+  static EdgeSegment as_segment(const detail::PointRange& range) {
+    return EdgeSegment(static_cast<std::size_t>(range.begin), static_cast<std::size_t>(range.end));
+  }
+
   /// @brief Change one setting, or none when its new value is refused.
   /// @tparam T The setting's type.
   /// @param field The setting.
@@ -273,6 +368,12 @@ class LsdChains : public LsdBase<FT> {
 
   detail::ChainSettings settings_{};
   detail::ChainSwitch switch_;
+  detail::LineChains found_{};
+  int width_ = 0;
+  mutable PointVector points_{};
+  mutable EdgeSegmentVector supports_{};
+  mutable IndexVector indexes_{};
+  mutable ImageData images_{};
 };
 
 }  // namespace lsfm

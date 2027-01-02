@@ -98,6 +98,47 @@ at least a given length:
 - No published figure uses the same junctions, so these numbers are not
   compared with other methods.
 
+### Other detectors
+
+The graph takes the segments, their support points, edge chains and gradient from
+the detector, so another detector gives other junctions. Measured on 2027-01-02
+with `--config=release`, with the default settings of each detector. York Urban
+was not available then.
+
+```bash
+bazel run --config=release //evaluation/python:junction_benchmark -- --detector lsdcc
+bazel run --config=release //evaluation/python:junction_benchmark -- --detector chains
+```
+
+Precision and recall in percent:
+
+| Dataset | Detector | Found/img | P 3 px | R 3 px | P 5 px | R 5 px |
+|---|---|---|---|---|---|---|
+| Wireframe | `LsdEL` | 229.5 | 13.9 | 48.5 | 15.9 | 55.2 |
+| Wireframe | `LsdCC` | 122.6 | 22.7 | 42.1 | 25.6 | 47.6 |
+| Wireframe | `LsdChains` | 117.1 | 23.0 | 40.9 | 26.1 | 46.4 |
+| Rendered church | `LsdEL` | 263.3 | 4.1 | 91.5 | 4.2 | 93.6 |
+| Rendered church | `LsdCC` | 84.5 | 12.1 | 87.5 | 12.3 | 88.6 |
+| Rendered church | `LsdChains` | 80.2 | 12.3 | 84.3 | 12.5 | 85.4 |
+
+Wireframe, junctions whose second-longest segment has at least a given length:
+
+| Second-longest segment | Detector | Found/img | P 3 px | R 3 px |
+|---|---|---|---|---|
+| >= 20 px | `LsdEL` | 37.4 | 40.0 | 22.7 |
+| >= 20 px | `LsdCC` | 35.4 | 43.0 | 23.1 |
+| >= 20 px | `LsdChains` | 34.6 | 42.6 | 22.4 |
+| >= 50 px | `LsdEL` | 6.2 | 63.2 | 5.9 |
+| >= 50 px | `LsdCC` | 6.4 | 62.4 | 6.0 |
+| >= 50 px | `LsdChains` | 6.0 | 62.9 | 5.7 |
+
+- **`LsdChains`, which runs on a CUDA device, finds fewer junctions than
+  `LsdEL`:** 40.9 % of the annotated ones against 48.5 % within 3 px. In turn
+  more of what it finds is annotated, 23.0 % against 13.9 %. It stays close to
+  `LsdCC`, whose way of linking pixels it follows.
+- **The difference is in the short segments.** For junctions of segments of
+  20 px or more the three detectors are within a point of recall.
+
 ### Short segments
 
 Textured photos give many short segments, and searching them for junctions costs

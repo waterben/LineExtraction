@@ -11,6 +11,7 @@
 #include <gpu/detail/line_chains.hpp>
 #include <gpu/environment.hpp>
 #include <gpu/lsd_chains.hpp>
+#include <lsd/line_graph.hpp>
 #include <lsd/lsd_cc.hpp>
 
 #include <gtest/gtest.h>
@@ -226,8 +227,8 @@ TEST(Detector, IsUsedThroughItsBaseClass) {
   expect_segments(detector->lineSegments(), expected);
   EXPECT_EQ(detector->lines().size(), expected.size());
   EXPECT_EQ(detector->endPoints().size(), expected.size());
-  EXPECT_TRUE(detector->imageData().empty());
-  EXPECT_TRUE(detector->imageDataDescriptor().empty());
+  ASSERT_EQ(detector->imageDataDescriptor().size(), 2U);
+  EXPECT_EQ(detector->imageData().size(), 2U);
 }
 
 TEST(Detector, GivesDoubleSegmentsToo) {
@@ -358,6 +359,66 @@ bool have_device() {
   return false;
 }
 
+TEST(Detector, GivesThePointsAndChainsOfItsSegments) {
+  LsdChains<float> detector(policy_of(BackendMode::kCpu), context_of(false));
+  EXPECT_TRUE(detector.points().empty());
+  EXPECT_TRUE(detector.imageData("gx").empty());
+  const cv::Mat image = noisy_shapes(cv::Size(320, 240));
+  detector.detect(image);
+
+  const auto& points = detector.points();
+  const auto& supports = detector.lineSupportSegments();
+  ASSERT_EQ(supports.size(), detector.lineSegments().size());
+  ASSERT_FALSE(supports.empty());
+  for (std::size_t i = 0; i != supports.size(); ++i) {
+    const lsfm::EdgeSegment& support = supports[i];
+    ASSERT_LE(support.end(), points.size());
+    ASSERT_GE(support.size(), 2U);
+    const LineSegment2f& segment = detector.lineSegments()[i];
+    // The segment ends where its first and last pixel lie along the line.
+    const auto& first = points[support.begin()];
+    const auto start = segment.startPoint();
+    EXPECT_LE(std::hypot(lsfm::getX(start) - static_cast<float>(lsfm::getX(first)),
+                         lsfm::getY(start) - static_cast<float>(lsfm::getY(first))),
+              detector.distance() + 1.F)
+        << i;
+  }
+
+  std::size_t chained = 0;
+  for (const lsfm::EdgeSegment& chain : detector.segments()) {
+    ASSERT_LE(chain.end(), points.size());
+    chained += chain.size();
+  }
+  EXPECT_EQ(chained, points.size());
+
+  ASSERT_EQ(detector.indexes().size(), points.size());
+  EXPECT_EQ(detector.indexes().front(), static_cast<std::size_t>(lsfm::getY(points.front())) * 320 +
+                                            static_cast<std::size_t>(lsfm::getX(points.front())));
+
+  const lsfm::detail::ChainEdges edges = lsfm::detail::find_edges(image, ChainSettings());
+  EXPECT_EQ(cv::norm(detector.imageData("gx"), edges.gradient.dx, cv::NORM_INF), 0.0);
+  EXPECT_EQ(cv::norm(detector.imageData("gy"), edges.gradient.dy, cv::NORM_INF), 0.0);
+
+  EXPECT_THROW(detector.detect(cv::Mat()), std::invalid_argument);
+  EXPECT_TRUE(detector.points().empty());
+  EXPECT_TRUE(detector.lineSupportSegments().empty());
+  EXPECT_TRUE(detector.segments().empty());
+  EXPECT_TRUE(detector.imageData("gx").empty());
+}
+
+TEST(Detector, ALineGraphIsBuiltFromItsDetection) {
+  LsdChains<float> detector(policy_of(BackendMode::kCpu), context_of(false));
+  cv::Mat image(200, 200, CV_8UC1, cv::Scalar(30));
+  cv::rectangle(image, cv::Rect(50, 50, 100, 100), cv::Scalar(220), cv::FILLED);
+  detector.detect(image);
+
+  const lsfm::LineGraph<float> graph = lsfm::LineGraphBuilder<float>().build(detector);
+  ASSERT_EQ(graph.edges().size(), detector.lineSegments().size());
+  for (const auto& edge : graph.edges()) EXPECT_GE(edge.chain, 0);
+  // The four corners of the rectangle, validated by the gradient.
+  EXPECT_EQ(graph.constraints().positions.size(), 4U);
+}
+
 TEST(DevicePath, DeviceMatchesCpu) {
   if (!have_device()) return;
   LsdChains<float> device(policy_of(BackendMode::kCuda), context_of(true));
@@ -384,6 +445,41 @@ TEST(DevicePath, DeviceMatchesCpu) {
     }
   }
   EXPECT_GT(segments, 1000U);
+}
+
+TEST(DevicePath, TheSupportAndTheGradientAreThoseOfTheCpu) {
+  if (!have_device()) return;
+  LsdChains<float> device(policy_of(BackendMode::kCuda), context_of(true));
+  LsdChains<float> cpu(policy_of(BackendMode::kCpu), context_of(false));
+  const cv::Mat image = noisy_shapes(cv::Size(640, 480));
+  device.detect(image);
+  cpu.detect(image);
+  ASSERT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;
+
+  EXPECT_EQ(device.points(), cpu.points());
+  ASSERT_EQ(device.segments().size(), cpu.segments().size());
+  for (std::size_t i = 0; i != cpu.segments().size(); ++i) {
+    EXPECT_EQ(device.segments()[i].begin(), cpu.segments()[i].begin()) << i;
+    EXPECT_EQ(device.segments()[i].end(), cpu.segments()[i].end()) << i;
+  }
+  EXPECT_EQ(cv::norm(device.imageData("gx"), cpu.imageData("gx"), cv::NORM_INF), 0.0);
+  EXPECT_EQ(cv::norm(device.imageData("gy"), cpu.imageData("gy"), cv::NORM_INF), 0.0);
+
+  // The next image replaces the gradient, also where the one before was read.
+  const cv::Mat flipped = [&] {
+    cv::Mat out;
+    cv::flip(image, out, 1);
+    return out;
+  }();
+  device.detect(flipped);
+  cpu.detect(flipped);
+  EXPECT_EQ(cv::norm(device.imageData("gx"), cpu.imageData("gx"), cv::NORM_INF), 0.0);
+#if !defined(LSFM_FAST_MATH)
+  const lsfm::LineGraph<float> from_device = lsfm::LineGraphBuilder<float>().build(device);
+  const lsfm::LineGraph<float> from_cpu = lsfm::LineGraphBuilder<float>().build(cpu);
+  EXPECT_EQ(from_device.nodes().size(), from_cpu.nodes().size());
+  EXPECT_EQ(from_device.incidences().size(), from_cpu.incidences().size());
+#endif
 }
 
 TEST(DevicePath, AnImageWithoutEdgesGivesNothing) {

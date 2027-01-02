@@ -352,6 +352,26 @@ descriptor that needs the gradient takes it from a `SwitchedGradient`. It is no
 switched `LsdCC`: its segments are close to that detector's and not the same ones
 ([comparison](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)).
 
+### Points, chains and the line graph
+
+`LsdChains<FT>` is an `LsdExt`, so the support of its segments is in host memory
+after `detect`, on either backend: `points()` are the pixels of the chains,
+`lineSupportSegments()` the range of them behind each segment and `segments()`
+the chains themselves. `imageData("gx")` and `imageData("gy")` give the Sobel
+derivatives the edges were found in; after a run on the device the first request
+copies them. `LineGraphBuilder` therefore takes the detector as it takes `LsdCC`:
+
+```cpp
+#include <lsd/line_graph.hpp>
+
+detector.detect(image);
+const auto graph = lsfm::LineGraphBuilder<float>().build(detector);
+```
+
+In Python it is `detector.line_graph(le_lsd.LineGraphBuilder())`. Which junctions
+this finds, compared with other detectors, is in the
+[line graph report](../../docs/results/line-graph.md#other-detectors).
+
 ### How the chains are linked
 
 `gpu/detail/line_chains.hpp` holds the CPU form, whose every rule reads a

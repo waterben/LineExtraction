@@ -121,6 +121,15 @@ class ChainSwitch {
   /// @return The choice; its backend is the CPU before the first call.
   [[nodiscard]] const BackendChoice& choice() const;
 
+  /// @brief The gradient of the last `detect`. Where that ran on the device, the first call copies it to the host.
+  /// @return The derivatives; empty ones where there is no detection, and for an image of fewer than three rows or
+  /// columns.
+  /// @throws cv::Exception When the copy from the device fails.
+  [[nodiscard]] const ChainGradient& gradient() const;
+
+  /// @brief Forget the gradient of the last detection.
+  void forget();
+
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

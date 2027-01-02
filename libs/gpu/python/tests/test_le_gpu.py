@@ -997,7 +997,11 @@ def test_lsd_chains_cpu_mode() -> None:
     assert detector.reason
     assert detector.operation == "lsd.chains"
     assert len(detector.lines()) == len(detector.line_segments()) == 4
-    assert detector.image_data() == []
+    gx, gy = detector.image_data()
+    assert gx.shape == gy.shape == (120, 160)
+    assert gx.dtype == np.int16
+    graph = detector.line_graph(le_lsd.LineGraphBuilder())
+    assert len(graph.constraints()) == 4
 
     # One segment along each side, whichever way it runs, up to the corners.
     sides = {"left": 0, "right": 0, "top": 0, "bottom": 0}

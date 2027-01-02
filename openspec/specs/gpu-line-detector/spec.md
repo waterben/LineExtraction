@@ -51,8 +51,8 @@ kernel's taps and where the device fails, and give that as the reason.
 
 ### Requirement: The line chain detector is a line segment detector with the settings of `LsdCC`
 
-`LsdChains<FT>` SHALL derive from `LsdBase<FT>` and give the segments through its
-interface. Its settings SHALL be the named values `nms_th_low`, `nms_th_high`,
+`LsdChains<FT>` SHALL derive from `LsdExt<FT>`, and so from `LsdBase<FT>`, and give
+the segments through their interface. Its settings SHALL be the named values `nms_th_low`, `nms_th_high`,
 `edge_min_pixels`, `edge_max_gap`, `split_error_distance`, `line_flags` and
 `grad_kernel_size`, with `LsdCC`'s defaults 0.004, 0.012, 10, 0, 2, 0 and 3. A threshold
 outside (0, 1], fewer than 2 pixels, a gap outside 0 to 32767, an error distance that
@@ -82,6 +82,26 @@ with more than 32767 rows or columns; no lines of an earlier image remain then.
 
 - **WHEN** `line_flags` is set to a value with another flag than `CC_CORNER_RULE`
 - **THEN** `std::invalid_argument` is thrown and the flags stay as they were
+
+### Requirement: The support of the segments is on the host
+
+After `detect`, on either backend, `points()` SHALL give the pixels of the kept
+chains, `segments()` the range of each chain, and `lineSupportSegments()` for each
+line segment, in order, the range of points it was fitted to. `imageData` SHALL
+give the Sobel derivatives `gx` and `gy` of the last image, copied from the device
+only when asked for. A failed `detect` MUST leave no points, ranges or gradient of
+an earlier image. `LineGraphBuilder` SHALL build the line graph of the detection
+from the detector, and Python SHALL offer the same as `line_graph`.
+
+#### Scenario: The line graph of a detection
+
+- **WHEN** a rectangle is detected and `LineGraphBuilder` builds from the detector
+- **THEN** every edge of the graph has its chain, and the four corners are junctions
+
+#### Scenario: The device run and the CPU run have the same support
+
+- **WHEN** an image is detected on the device and on the CPU
+- **THEN** the points, the chains and the gradient are equal
 
 ### Requirement: The device finds the segments of the CPU
 

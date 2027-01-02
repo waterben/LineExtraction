@@ -17,6 +17,7 @@
 #include <gpu/lr_descriptor.hpp>
 #include <gpu/lsd_chains.hpp>
 #include <gpu/matcher.hpp>
+#include <lsd/line_graph.hpp>
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 
@@ -783,8 +784,8 @@ void bind_gpu(py::module_& m) {
   py::class_<Chains, LsdBase<float>>(
       m, "LsdChains",
       "A line segment detector that links edge pixels by local rules, on the CPU or on a\n"
-      "CUDA device as the policy decides per image. It is a le_lsd.LsdBase without\n"
-      "auxiliary image data.\n\n"
+      "CUDA device as the policy decides per image. It is a le_lsd.LsdBase whose image\n"
+      "data is the gradient, gx and gy, that the edges were found in.\n\n"
       "Parameters (via set_value), with the meaning they have for le_lsd.LsdCC:\n"
       "    'nms_th_low': Lower gradient threshold\n"
       "    'nms_th_high': Upper gradient threshold\n"
@@ -813,6 +814,12 @@ void bind_gpu(py::module_& m) {
            "The segments of the last image, a list of le_geometry.LineSegment.")
       .def("lines", &Chains::lines, py::return_value_policy::copy,
            "The lines of the last image, a list of le_geometry.Line.")
+      .def(
+          "line_graph",
+          [](const Chains& detector, const LineGraphBuilder<float>& builder) { return builder.build(detector); },
+          py::arg("builder"),
+          "The le_lsd.LineGraph of the last image's segments, built by a le_lsd.LineGraphBuilder from their\n"
+          "support points, their chains and the gradient.")
       .def_property_readonly(
           "backend", [](const Chains& detector) { return backend_name(detector.backend()); },
           "'cpu' or 'cuda': where the last image ran.")

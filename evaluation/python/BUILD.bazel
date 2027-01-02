@@ -231,6 +231,7 @@ py_binary(
     deps = [
         "//libs/algorithm/python:le_algorithm_py",
         "//libs/geometry/python:le_geometry_py",
+        "//libs/gpu/python:le_gpu_py",
         "//libs/lsd/python:le_lsd_py",
         "//python/lsfm",
         "//python/lsfm/synthetic",

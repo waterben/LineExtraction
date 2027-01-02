@@ -135,6 +135,8 @@ struct ChainSwitch::Impl {
   BackendContext context;
   std::unique_ptr<DeviceLineChains> device{};
   BackendChoice choice{};
+  ChainGradient gradient{};
+  bool on_device = false;  // whether the gradient of the last detection is still to be copied from `device`
 
   Impl(const BackendPolicy& p, const BackendContext& c) : policy(p), context(c) {
     choice.reason = "nothing detected yet";
@@ -152,19 +154,21 @@ LineChains ChainSwitch::detect(const cv::Mat& image, const ChainSettings& settin
   check_threshold_order(settings);
 
   Impl& impl = *impl_;
+  forget();
   BackendChoice choice = choose_chain_backend(image, settings, impl.policy, impl.context);
   LineChains found;
   if (choice.backend == Backend::kCuda) {
     try {
       if (!impl.device) impl.device = std::make_unique<DeviceLineChains>(impl.policy.device);
       found = impl.device->detect(image, settings, nullptr, stream);
+      impl.on_device = true;
     } catch (const std::exception& e) {
       // The device state may hold less than its bookkeeping says, so the next image starts with a new one.
       impl.device.reset();
       choice = device_failed(e);
     }
   }
-  if (choice.backend == Backend::kCpu) found = detect_line_chains(image, settings);
+  if (choice.backend == Backend::kCpu) found = detect_line_chains(image, settings, &impl.gradient);
 
   impl.choice = std::move(choice);
   return found;
@@ -176,24 +180,42 @@ LineChains ChainSwitch::detect(const DeviceImageView& image, const ChainSettings
   check_chain_settings(settings);
   check_threshold_order(settings);
 
+  forget();
   BackendChoice choice = choose_chain_backend(image, settings, impl.policy, impl.context);
   LineChains found;
   if (choice.backend == Backend::kCuda) {
     try {
       if (!impl.device) impl.device = std::make_unique<DeviceLineChains>(impl.policy.device);
       found = impl.device->detect(image, settings, nullptr, stream);
+      impl.on_device = true;
     } catch (const std::exception& e) {
       impl.device.reset();
       choice = device_failed(e);
     }
   }
-  if (choice.backend == Backend::kCpu) found = detect_line_chains(download_device_image(image, stream), settings);
+  if (choice.backend == Backend::kCpu) {
+    found = detect_line_chains(download_device_image(image, stream), settings, &impl.gradient);
+  }
 
   impl.choice = std::move(choice);
   return found;
 }
 
 const BackendChoice& ChainSwitch::choice() const { return impl_->choice; }
+
+const ChainGradient& ChainSwitch::gradient() const {
+  Impl& impl = *impl_;
+  if (impl.on_device) {
+    impl.gradient = impl.device->gradient();
+    impl.on_device = false;
+  }
+  return impl.gradient;
+}
+
+void ChainSwitch::forget() {
+  impl_->gradient = ChainGradient{};
+  impl_->on_device = false;
+}
 
 }  // namespace detail
 }  // namespace lsfm

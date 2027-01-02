@@ -95,6 +95,12 @@ class DeviceLineChains {
                                   ChainTimes* times = nullptr,
                                   DeviceStream stream = {});
 
+  /// @brief Copy the gradient the last `detect` computed to host memory, on the stream of that detection.
+  /// @return The two derivatives, in matrices of their own; empty ones before the first `detect` and for an image of
+  /// fewer than three rows or columns.
+  /// @throws cv::Exception When the copy fails.
+  [[nodiscard]] ChainGradient gradient();
+
   /// @brief Compute the LBD descriptors of the segments the last `detect` found, from the segments and the gradient it
   /// left in device memory.
   /// @param bands The bands of the regions.
